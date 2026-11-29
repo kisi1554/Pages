@@ -114,6 +114,21 @@
   .confirm .in { background:var(--card); border-radius:24px; padding:20px; width:min(92vw,420px); text-align:center; font-size:21px; line-height:1.6; }
   .confirm .tools button { min-width:110px; }
 
+  /* おうちの ひと かくにん（こどもが かってに おせない ように） */
+  .gate { position:fixed; inset:0; z-index:45; background:rgba(60,40,10,.55); display:none; align-items:center; justify-content:center; padding:10px; }
+  .gate.on { display:flex; }
+  .gate .in { background:var(--card); border-radius:24px; padding:16px; width:min(94vw,440px); max-height:96vh; overflow:auto; text-align:center; }
+  .gate .kid { font-size:clamp(19px,5.4vw,24px); font-weight:bold; line-height:1.5; }
+  .gate .kid .hm { font-size:48px; display:block; }
+  .gate .adult { margin-top:10px; border-top:3px dashed #e0cf98; padding-top:10px; font-size:15px; color:var(--soft); line-height:1.6; }
+  .gate .q { font-size:34px; font-weight:bold; color:var(--ink); margin:6px 0; letter-spacing:.04em; }
+  .gate .q b { display:inline-block; min-width:90px; border-bottom:4px solid var(--brown); }
+  .gate .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:300px; margin:8px auto; }
+  .gate .pad button { height:56px; border-radius:14px; background:#fff; font-size:26px; box-shadow:0 3px 0 #e0cf98; }
+  .gate .pad button:active { background:#fff3a6; }
+  .gate .ng { color:var(--red); font-weight:bold; min-height:1.5em; }
+  .shake { animation:shake .3s linear 2; }
+
   /* いぬ の うごき */
   .dog .bow { transform-box:fill-box; transform-origin:85% 10%; }
   .dog.play .bow { animation:bow .45s ease-in-out infinite alternate; }
@@ -194,7 +209,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>🎻 あおちゃんの かん<ruby>字<rt>じ</rt></ruby>ドリル</h1>
+    <h1>🎻 あおちゃんの <span style="white-space:nowrap">かん<ruby>字<rt>じ</rt></ruby>ドリル</span></h1>
     <button class="ibtn" id="soundBtn" aria-label="おと">🔊</button>
     <button class="ibtn" id="setBtn" aria-label="おうちの ひと">⚙️</button>
   </header>
@@ -232,7 +247,7 @@
 <!-- きろく -->
 <div class="sheet" id="kiroku"><div class="in">
   <h2><span>📒 ドリルの きろく</span><button class="close" data-close>✕</button></h2>
-  <p class="note">やった <ruby>回<rt>かい</rt></ruby>を タップすると 💮 が つくよ。とばした ところも あとから つけられるよ。🎻 は わざを おぼえる <ruby>回<rt>かい</rt></ruby>。</p>
+  <p class="note">やった <ruby>回<rt>かい</rt></ruby>を タップして、おうちの ひとに まるつけ して もらうと 💮 が つくよ。とばした ところも あとから つけられるよ。🎻 は わざを おぼえる <ruby>回<rt>かい</rt></ruby>。</p>
   <div class="grid" id="grid"></div>
 </div></div>
 
@@ -267,6 +282,17 @@
   <button class="fin" id="showFin">すごい！</button>
   <div class="flash" id="flash"></div>
 </div>
+
+<div class="gate" id="gate"><div class="in">
+  <div class="kid" id="gKid"></div>
+  <div class="adult">
+    <div id="gFor">おうちの方へ：まるつけが すんだら こたえを 入れてください</div>
+    <div class="q" id="gQ"></div>
+    <div class="ng" id="gNg"></div>
+    <div class="pad" id="gPad"></div>
+  </div>
+  <div class="tools"><button id="gNo">やめる</button></div>
+</div></div>
 
 <div class="confirm" id="confirm"><div class="in"><div id="cMsg"></div>
   <div class="tools"><button id="cNo">やめる</button><button class="ok" id="cYes">はい</button></div></div></div>
@@ -512,6 +538,43 @@
   $("cNo").onclick = function () { $("confirm").classList.remove("on"); };
   $("cYes").onclick = function () { $("confirm").classList.remove("on"); var f = cYes; cYes = null; if (f) f(); };
 
+  // ---------- おうちの ひと かくにん ----------
+  // 2けた×1けた の かけざん。5〜6さいには とけないので、おとなが いる ときだけ すすめる
+  var gAns = 0, gIn = "", gOk = null;
+  (function () {
+    var h = "";
+    [1,2,3,4,5,6,7,8,9,"⌫",0,"OK"].forEach(function (k) { h += '<button data-g="' + k + '">' + k + '</button>'; });
+    $("gPad").innerHTML = h;
+  })();
+  function gNew() {
+    var a = 12 + Math.floor(Math.random() * 87), b = 3 + Math.floor(Math.random() * 7);
+    gAns = a * b; gIn = ""; $("gQ").innerHTML = a + " × " + b + " = <b></b>";
+  }
+  function gShow() { $("gQ").querySelector("b").textContent = gIn; }
+  function gate(kidHtml, forText, ok) {
+    $("gKid").innerHTML = kidHtml; $("gFor").textContent = forText; $("gNg").textContent = "";
+    gOk = ok; gNew(); $("gate").classList.add("on"); tone("tap");
+  }
+  $("gPad").onclick = function (e) {
+    var b = e.target.closest("[data-g]"); if (!b) return;
+    var k = b.dataset.g;
+    if (k === "⌫") gIn = gIn.slice(0, -1);
+    else if (k === "OK") {
+      if (gIn !== "" && +gIn === gAns) { $("gate").classList.remove("on"); var f = gOk; gOk = null; if (f) f(); return; }
+      $("gNg").textContent = "ちがうみたい。もういちど どうぞ";
+      var q = $("gQ"); q.classList.remove("shake"); void q.offsetWidth; q.classList.add("shake");
+      setTimeout(gNew, 600); return;
+    }
+    else if (gIn.length < 4) gIn += k;
+    gShow(); tone("tap");
+  };
+  $("gNo").onclick = function () { $("gate").classList.remove("on"); gOk = null; };
+  function gateDone(n, after) {
+    gate('<span class="hm">💮</span>' + n + 'かいめ おわった？<br>おうちの ひとに まるつけ して もらおう！',
+      "おうちの方へ：" + n + "回目の まるつけが すんだら、こたえを 入れてください",
+      function () { if (after) after(); markDone(n); });
+  }
+
   // ---------- できた ----------
   var queue = [];
   function markDone(n) {
@@ -539,7 +602,7 @@
   }
   $("doneBtn").onclick = function () {
     if (doneCount() >= S.total) { if (learned()) performMove(MOVES.length - 1, false); return; }
-    markDone(nextUndone());
+    gateDone(nextUndone());
   };
 
   // ---------- いぬを タップ ----------
@@ -628,12 +691,15 @@
   $("grid").onclick = function (e) {
     var b = e.target.closest("[data-n]"); if (!b) return;
     var n = +b.dataset.n;
-    if (S.done[n]) ask(n + "かいめの 💮 を とりけす？", function () {
+    if (S.done[n]) gate(n + "かいめの 💮 を とりけす？", "おうちの方へ：とりけす ときは こたえを 入れてください", function () {
       delete S.done[n]; S.seen = Math.min(S.seen, learned()); save(); renderGrid(); render();
     });
-    else ask(n + "かいめ できた？", function () { $("kiroku").classList.remove("on"); markDone(n); });
+    else gateDone(n, function () { $("kiroku").classList.remove("on"); });
   };
-  $("setBtn").onclick = function () { $("totNum").textContent = S.total; openSheet("settings"); };
+  $("setBtn").onclick = function () {
+    gate("⚙️ ここは おうちの ひと よう だよ", "おうちの方へ：せっていを ひらくには こたえを 入れてください",
+      function () { $("totNum").textContent = S.total; openSheet("settings"); });
+  };
   function setTotal(v) {
     S.total = Math.max(1, Math.min(120, v));
     for (var k in S.done) if (+k > S.total) delete S.done[k];
