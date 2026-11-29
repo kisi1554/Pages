@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>おぼえて ろせんず</title>
+<style>
+  :root {
+    --bg: #fff8ec; --ink: #2b2b3a; --sub: #6b6b80; --card: #ffffff;
+    --ok: #2f9e44; --ng: #e8590c; --accent: #1c7ed6; --line: #ddd3c0;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink); overflow: hidden;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  ruby rt { font-size: .5em; letter-spacing: 0; }
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; }
+  .screen.on { display: flex; }
+
+  /* ---- タイトル ---- */
+  #title { overflow-y: auto; align-items: center; padding: 16px 16px 32px; }
+  .logo { font-size: clamp(30px, 8vw, 52px); margin: 10px 0 2px; text-align: center; letter-spacing: .04em; }
+  .logo small { display: block; font-size: .4em; color: var(--sub); }
+  .lead { color: var(--sub); margin: 4px 0 14px; text-align: center; font-size: 17px; }
+  .courses { display: grid; gap: 12px; width: min(720px, 100%); grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .course {
+    display: flex; align-items: center; gap: 12px; text-align: left;
+    background: var(--card); border: 3px solid var(--c); border-radius: 20px; padding: 12px 14px; min-height: 86px;
+    box-shadow: 0 4px 0 var(--c);
+  }
+  .course:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--c); }
+  .course .num { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: bold; }
+  .course .nm { font-size: 19px; font-weight: bold; }
+  .course .ds { font-size: 14px; color: var(--sub); margin-top: 2px; }
+  .course .st { font-size: 18px; margin-top: 2px; letter-spacing: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 16px; }
+  .pill {
+    background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 10px 18px; min-height: 48px; font-size: 17px;
+  }
+  .pill.sel { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .setlbl { width: 100%; text-align: center; color: var(--sub); font-size: 15px; margin-top: 14px; }
+
+  /* ---- ゲーム ---- */
+  header {
+    flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; min-height: 56px;
+    background: #fff; border-bottom: 2px solid var(--line);
+  }
+  header .ttl { flex: 1; font-size: 18px; font-weight: bold; text-align: center; line-height: 1.25; }
+  .icon { width: 48px; height: 48px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-size: 22px; flex: none; }
+  #msg { flex: none; text-align: center; font-size: 18px; padding: 8px 10px 0; min-height: 36px; font-weight: bold; }
+  #timebar { flex: none; height: 10px; margin: 6px 16px 0; border-radius: 5px; background: #eee2cc; overflow: hidden; }
+  #timebar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffa94d, #ffd43b); transform-origin: left; }
+  #stage { flex: 1; position: relative; min-height: 0; }
+  #map { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--fs, 16px); }
+  #map svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .dot {
+    position: absolute; width: 1.3em; height: 1.3em; margin: -.65em 0 0 -.65em; border-radius: 50%;
+    background: #fff; border: .25em solid var(--lc, #333); z-index: 2;
+  }
+  .dot.xfer { width: 1.9em; height: 1.9em; margin: -.95em 0 0 -.95em; border: .3em solid #333; box-shadow: 0 0 0 .2em #fff, 0 0 0 .4em #333; }
+  .lab {
+    position: absolute; z-index: 3; white-space: nowrap; font-weight: bold; line-height: 1.1;
+    padding: .35em .45em; border-radius: .5em; text-align: center;
+  }
+  .lab.a-t { transform: translate(-50%, calc(-100% - 1.1em)); }
+  .lab.a-b { transform: translate(-50%, 1.1em); }
+  .lab.a-r { transform: translate(1.2em, -50%); }
+  .lab.a-l { transform: translate(calc(-100% - 1.2em), -50%); }
+  .lab .in { display: inline-block; transform-origin: 50% 100%; }
+  .lab.show { background: rgba(255,255,255,.92); }
+  .lab.slot {
+    min-width: 4.6em; min-height: 2.6em; display: flex; align-items: center; justify-content: center;
+    background: #fff; border: .15em dashed #b8ad98; cursor: pointer;
+  }
+  .lab.slot.empty::after { content: "？"; color: #c9bfa9; font-size: 1.1em; }
+  .lab.slot.filled { border-style: solid; border-color: #8f8574; }
+  .lab.slot.want { animation: want 1s ease-in-out infinite; border-color: var(--accent); }
+  .lab.slot.good { border-color: var(--ok); background: #ebfbee; box-shadow: 0 0 0 .2em #b2f2bb, 0 0 1.2em #ffe066; }
+  .lab.slot.good::before { content: "✓"; position: absolute; right: -.4em; top: -.6em; color: #fff; background: var(--ok); border-radius: 50%; width: 1.2em; height: 1.2em; font-size: .8em; display: grid; place-items: center; }
+  .lab.slot.bad { border-color: var(--ng); background: #fff4e6; }
+  .lab.slot.bad .in { animation: yura .45s ease-in-out 3; }
+  .lab.bow .in { animation: bow 1.1s ease-in-out both; }
+  @keyframes want { 50% { box-shadow: 0 0 0 .25em #a5d8ff; } }
+  @keyframes yura { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+  @keyframes bow { 0%,100% { transform: perspective(200px) rotateX(0); } 40%,60% { transform: perspective(200px) rotateX(55deg) translateY(.2em); } }
+  #train {
+    position: absolute; z-index: 5; font-size: 2em; margin: -.65em 0 0 -.55em; display: none;
+    transition: left .45s linear, top .45s linear; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25));
+  }
+  #train.warp { animation: warp .7s ease-in-out; }
+  @keyframes warp { 0% { transform: scale(1) rotate(0); opacity: 1; } 50% { transform: scale(.1) rotate(540deg); opacity: 0; } 100% { transform: scale(1) rotate(720deg); opacity: 1; } }
+  #bubble {
+    position: absolute; z-index: 6; display: none; background: #fff; border: 3px solid var(--ng); border-radius: 18px;
+    padding: 6px 12px; font-size: 1.1em; font-weight: bold; transform: translate(-50%, -150%); white-space: nowrap;
+  }
+  #cat { position: absolute; z-index: 8; font-size: min(26vw, 30vh); top: 50%; left: 0; display: none; pointer-events: none; }
+  #cat.walk { display: block; animation: catwalk 2.6s ease-in-out forwards; }
+  @keyframes catwalk {
+    0% { transform: translate(-30%, -50%) scaleX(-1); }
+    35% { transform: translate(120%, -55%) scaleX(-1); }
+    55% { transform: translate(150%, -50%) scaleX(-1); }
+    100% { transform: translate(110vw, -50%) scaleX(-1); }
+  }
+  #nya { position: absolute; z-index: 9; top: 6%; left: 50%; transform: translateX(-50%); font-size: 20px; white-space: nowrap; font-weight: bold; background: #fff; border-radius: 16px; padding: 4px 14px; border: 3px solid #f59f00; display: none; }
+
+  #tray {
+    flex: none; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-content: flex-start;
+    padding: 8px 10px; min-height: 76px; background: #fff3dc; border-top: 2px solid var(--line);
+  }
+  .sc {
+    background: #fff; border: 3px solid #8f8574; border-radius: 14px; min-height: 52px; min-width: 64px;
+    padding: 4px 10px; font-size: 18px; font-weight: bold; box-shadow: 0 3px 0 #8f8574;
+  }
+  .sc.sel { border-color: var(--accent); box-shadow: 0 0 0 4px #a5d8ff, 0 3px 0 var(--accent); transform: translateY(-4px); }
+  #bar { flex: none; display: flex; gap: 10px; justify-content: center; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  .big {
+    border: none; border-radius: 16px; min-height: 54px; padding: 8px 20px; font-size: 19px; font-weight: bold;
+    background: var(--accent); color: #fff; box-shadow: 0 4px 0 #1864ab;
+  }
+  .big.sub { background: #fff; color: var(--ink); border: 2px solid var(--line); box-shadow: 0 4px 0 var(--line); }
+  .big:disabled { opacity: .4; }
+  @media (max-width: 440px) { .big { font-size: 16px; padding: 8px 12px; } #bar { gap: 8px; } }
+  .big:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+
+  /* ---- まど ---- */
+  .modal { position: fixed; inset: 0; background: rgba(40,35,20,.45); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal.on { display: flex; }
+  .box { background: #fff; border-radius: 24px; padding: 18px; width: min(560px, 100%); max-height: 92vh; overflow-y: auto; text-align: center; }
+  .box h2 { margin: 4px 0 10px; font-size: 24px; }
+  .shapes { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+  .shape { width: 120px; height: 120px; border-radius: 18px; border: 3px solid var(--line); background: #fff; padding: 8px; }
+  .shape.bad { animation: yura .45s 2; border-color: var(--ng); }
+  .tips { display: grid; gap: 10px; text-align: left; }
+  .tip { border-radius: 16px; background: #f1f8ff; padding: 10px 14px; font-size: 17px; line-height: 1.7; }
+  .tip b { display: block; font-size: 18px; }
+  .stars { font-size: 44px; letter-spacing: 6px; margin: 4px 0; }
+  .conf { position: fixed; top: -20px; z-index: 60; font-size: 26px; pointer-events: none; animation: fall 2.4s linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<!-- ===== タイトル ===== -->
+<section id="title" class="screen on">
+  <h1 class="logo"><small>🧠 みて おぼえて つくろう</small>おぼえて ろせんず</h1>
+  <p class="lead">ろせんずを よーく みて おぼえたら、<br>えきの カードを じゅんばんに ならべてね</p>
+  <div class="courses" id="courses"></div>
+  <div class="setlbl">みる じかん</div>
+  <div class="row" id="times"></div>
+  <div class="row">
+    <button class="pill" id="sndT">🔊 おと オン</button>
+    <button class="pill" id="tipT">💡 まなび カード</button>
+  </div>
+</section>
+
+<!-- ===== ゲーム ===== -->
+<section id="game" class="screen">
+  <header>
+    <button class="icon" id="homeB" aria-label="もどる">🏠</button>
+    <div class="ttl" id="gTitle"></div>
+    <button class="icon" id="sndG" aria-label="おと">🔊</button>
+  </header>
+  <div id="msg"></div>
+  <div id="timebar"><i id="timefill"></i></div>
+  <div id="stage">
+    <div id="map"></div>
+    <div id="cat">🐈</div>
+    <div id="nya">にゃ〜ん（ごめんね）</div>
+  </div>
+  <div id="tray"></div>
+  <div id="bar"></div>
+</section>
+
+<!-- かたち クイズ -->
+<div class="modal" id="shapeM"><div class="box">
+  <h2 id="shapeQ"></h2>
+  <div class="shapes" id="shapes"></div>
+  <button class="big sub" id="shapeLook">👀 もういちど みる</button>
+</div></div>
+
+<!-- けっか -->
+<div class="modal" id="resM"><div class="box">
+  <h2 id="resT">ぜんぶ せいかい！</h2>
+  <div class="stars" id="resS"></div>
+  <p id="resP" style="font-size:17px;line-height:1.7"></p>
+  <div class="tip" id="resTip" style="text-align:left"></div>
+  <div class="row">
+    <button class="big sub" id="resAgain">🔁 もういちど</button>
+    <button class="big" id="resNext">つぎの コース ▶</button>
+    <button class="big sub" id="resHome">🏠 メニュー</button>
+  </div>
+</div></div>
+
+<!-- まなび カード -->
+<div class="modal" id="tipM"><div class="box">
+  <h2>💡 まなび カード</h2>
+  <div class="tips" id="tips"></div>
+  <div class="row"><button class="big" id="tipClose">とじる</button></div>
+</div></div>
+
+<script>
+(() => {
+  'use strict';
+  // ================================================================
+  // えきの データ（ここ 1か所に まとめる）
+  // たしかめた日: 2026-11-29
+  //   みなとみらい線 … 横浜高速鉄道 公式サイトの 駅一覧（MM01 横浜〜MM06 元町・中華街の 全6駅）
+  //   ブルーライン   … 駅ナンバリング B22 三ツ沢上町〜B15 阪東橋（れんぞく。ばんごうの へる むきに ならべる）
+  //   山手線         … JY01 東京〜JY25 品川（そとまわりの むき）。JR東日本の ページは 取得できず、
+  //                    リポジトリの yamanote-guruguru/ の データと 照合した
+  // 表記: '{漢字|よみ}' は ふりがなつき。それ以外は そのまま。
+  // ================================================================
+  const LINES = {
+    mm:   { name: '{みなとみらい線|みなとみらいせん}', color: '#1d3f9e' },
+    blue: { name: 'ブルーライン', color: '#1c7ed6' },
+    jy:   { name: '{山手線|やまのてせん}', color: '#74b816' },
+  };
+  const COURSES = [
+    {
+      id: 'mm', title: '{みなとみらい線|みなとみらいせん}', desc: 'ぜんぶで 6えき',
+      paths: [{ line: 'mm', st: ['{横浜|よこはま}', '{新高島|しんたかしま}', 'みなとみらい', '{馬車道|ばしゃみち}', '{日本大通|にほんおおどお}り', '{元町|もとまち}・{中華街|ちゅうかがい}'] }],
+    },
+    {
+      id: 'blue', title: 'ブルーライン', desc: '{横浜|よこはま}から 6えき',
+      paths: [{ line: 'blue', st: ['{横浜|よこはま}', '{高島町|たかしまちょう}', '{桜木町|さくらぎちょう}', '{関内|かんない}', '{伊勢佐木長者町|いせざきちょうじゃまち}', '{阪東橋|ばんどうばし}'] }],
+    },
+    {
+      id: 'jy', title: '{山手線|やまのてせん}', desc: '{東京|とうきょう}から 7えき',
+      paths: [{ line: 'jy', st: ['{東京|とうきょう}', '{有楽町|ゆうらくちょう}', '{新橋|しんばし}', '{浜松町|はままつちょう}', '{田町|たまち}', '{高輪|たかなわ}ゲートウェイ', '{品川|しながわ}'] }],
+    },
+    {
+      id: 'two', title: '2ほんの せんと のりかえ', desc: 'せんの かたちも おぼえてね',
+      // 横浜で ブルーラインと みなとみらい線が まじわる（のりかええき）
+      paths: [
+        { line: 'blue', st: ['{三ツ沢上町|みつざわかみちょう}', '{三ツ沢下町|みつざわしもちょう}', '{横浜|よこはま}', '{高島町|たかしまちょう}', '{桜木町|さくらぎちょう}'] },
+        { line: 'mm', st: ['{横浜|よこはま}', '{新高島|しんたかしま}', 'みなとみらい', '{馬車道|ばしゃみち}'] },
+      ],
+      branchFrom: 2, // 2ほんめの せんは 1ほんめの 3ばんめ（横浜）から のびる
+      shape: { q: '{みなとみらい線|みなとみらいせん}は どっちに のびていた？' },
+    },
+  ];
+  const TIPS = [
+    ['はしっこから おぼえよう', 'さいしょの えきと さいごの えきが わかると、あいだが うめやすいよ。'],
+    ['まんなかの えきを めじるしに', 'まんなかの えきを 1つ きめると、まえと うしろに わけて おぼえられるよ。'],
+    ['おもしろい なまえを みつけよう', '「{馬車道|ばしゃみち}」は むかし {馬車|ばしゃ}が とおった みちから ついた なまえ。きになる なまえは わすれにくいよ。'],
+    ['のりかええきは まじわる ところ', '2ほんの せんが かさなる えきが「のりかええき」。ろせんずでは しろい おおきな まるで かくことが おおいよ。'],
+    ['こえに だして となえよう', '「よこはま・しんたかしま・みなとみらい…」と リズムに のせて いうと、あたまに のこりやすいよ。'],
+  ];
+
+  // ---------- べんり ----------
+  const $ = (id) => document.getElementById(id);
+  const rb = (s) => s.replace(/\{([^|}]+)\|([^}]+)\}/g, '<ruby>$1<rt>$2</rt></ruby>');
+  const plain = (s) => s.replace(/\{([^|}]+)\|([^}]+)\}/g, '$2');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const KEY = 'oboete-rosenzu-v1';
+  let save = { stars: {}, time: 10, sound: true };
+  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) save = Object.assign(save, s); } catch (e) {}
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
+
+  // ---------- おと（WebAudio の 合成音） ----------
+  let ac = null;
+  const ctx = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); return ac; };
+  function tone(f, t0, dur, type = 'sine', vol = .18, f2) {
+    if (!save.sound) return; const a = ctx(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0;
+    o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .05);
+  }
+  const SE = {
+    tap: () => tone(660, 0, .08, 'triangle', .12),
+    put: () => { tone(520, 0, .08, 'triangle'); tone(780, .06, .1, 'triangle'); },
+    back: () => tone(400, 0, .1, 'triangle', .1, 300),
+    good: () => { tone(880, 0, .12); tone(1320, .08, .2); },
+    bad: () => tone(300, 0, .35, 'sawtooth', .07, 150),
+    warp: () => tone(200, 0, .7, 'square', .05, 1600),
+    tick: () => tone(1000, 0, .05, 'square', .04),
+    nya: () => { tone(700, 0, .25, 'triangle', .1, 1000); tone(1000, .22, .3, 'triangle', .08, 600); },
+    gatan: () => { tone(110, 0, .08, 'square', .06); tone(90, .15, .08, 'square', .06); },
+    fan: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * .13, .25, 'triangle', .16)),
+  };
+  function syncSnd() { $('sndT').textContent = save.sound ? '🔊 おと オン' : '🔇 おと オフ'; $('sndG').textContent = save.sound ? '🔊' : '🔇'; }
+  $('sndT').onclick = $('sndG').onclick = () => { save.sound = !save.sound; store(); syncSnd(); SE.tap(); };
+
+  // ---------- コースの かたち（えき・ざひょう） ----------
+  // ゲームの なかでは えきを「スロット」ばんごうで あつかう。
+  function build(course) {
+    const slots = []; const byName = {};
+    course.paths.forEach((p, pi) => p.st.forEach((s) => {
+      if (byName[s] == null) { byName[s] = slots.length; slots.push({ name: s, line: p.line, paths: [pi] }); }
+      else slots[byName[s]].paths.push(pi);
+    }));
+    course.paths.forEach((p) => { p.idx = p.st.map((s) => byName[s]); });
+    slots.forEach((s) => { s.xfer = s.paths.length > 1; });
+    return slots;
+  }
+  // land = よこ ながの がめん、port = たて ながの がめん。 [x%, y%, ラベルの むき]
+  function layout(course, slots, land) {
+    const pos = new Array(slots.length);
+    if (course.paths.length === 1) {
+      const n = slots.length;
+      slots.forEach((s, i) => {
+        const t = n === 1 ? .5 : i / (n - 1);
+        pos[i] = land ? [7 + t * 86, 50, i % 2 ? 'b' : 't'] : [34, 6 + t * 88, 'r'];
+      });
+      return { pos, aspect: land ? 1000 / 520 : 1000 / 1450 };
+    }
+    // 2ほんの せん: 1ほんめは まっすぐ、2ほんめは のりかええきから ななめ みぎした
+    const [a, b] = course.paths;
+    const na = a.idx.length, k = course.branchFrom;
+    a.idx.forEach((si, i) => {
+      const t = i / (na - 1);
+      pos[si] = land ? [7 + t * 78, 28, 't'] : [36, 6 + t * 62, 'l'];
+    });
+    const o = pos[a.idx[k]];
+    const step = land ? [11, 21] : [16, 11];
+    b.idx.forEach((si, i) => { if (i === 0) return; pos[si] = [o[0] + step[0] * i, o[1] + step[1] * i, land ? 'r' : 'r']; });
+    pos[a.idx[k]] = [o[0], o[1], land ? 't' : 'l'];
+    return { pos, aspect: land ? 1000 / 600 : 1000 / 1300, dir: [1, 1] };
+  }
+
+  // ---------- じょうたい ----------
+  let G = null; // いま あそんでいる ゲーム
+  let token = 0; // がめんを かえたら まえの アニメを とめる ため
+
+  function startCourse(ci) {
+    token++;
+    const course = COURSES[ci];
+    const slots = build(course);
+    G = { ci, course, slots, phase: 'look', placed: new Array(slots.length).fill(null), locked: new Array(slots.length).fill(false),
+          tray: [], sel: null, selSlot: null, rounds: 0, looks: 0, shapeOk: !course.shape, shapeMiss: 0 };
+    $('gTitle').innerHTML = rb(course.title);
+    show('game');
+    lookPhase(false);
+  }
+
+  function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
+
+  // ---------- えがく ----------
+  function render() {
+    if (!G) return;
+    renderTray(); // トレイの たかさが きまってから はかる
+    const map = $('map');
+    const land = window.innerWidth > window.innerHeight * 1.05; // がめんの むきで きめる
+    const L = layout(G.course, G.slots, land);
+    G.L = L; G.land = land;
+    fit();
+
+    const revealing = G.phase === 'look';
+    const drawBranch = G.course.paths.length < 2 || G.shapeOk || revealing;
+    let svg = '<svg viewBox="0 0 100 100" preserveAspectRatio="none">';
+    G.course.paths.forEach((p, pi) => {
+      if (pi > 0 && !drawBranch) return;
+      const pts = p.idx.map((si) => L.pos[si][0] + ',' + L.pos[si][1]).join(' ');
+      const c = LINES[p.line].color;
+      svg += `<polyline points="${pts}" fill="none" stroke="#fff" style="stroke-width:calc(var(--fs) * 1.2)" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`;
+      svg += `<polyline points="${pts}" fill="none" stroke="${c}" style="stroke-width:calc(var(--fs) * .75)" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`;
+    });
+    svg += '</svg>';
+    let html = svg;
+    // せんの なまえ
+    G.course.paths.forEach((p, pi) => {
+      if (pi > 0 && !drawBranch) return;
+            if (G.course.paths.length === 1) return; // せんの なまえは うえに でている
+      // はんれい: よこがめんは ひだりした、たてがめんは みぎうえ
+      const x = land ? 2 : 98, y = (land ? 82 : 2) + pi * (land ? 8 : 5), tr = land ? 'translate(0,-50%)' : 'translate(-100%,-50%)';
+      html += `<div style="position:absolute;left:${x}%;top:${y}%;transform:${tr};color:${LINES[p.line].color};font-weight:bold;font-size:.95em;white-space:nowrap">■ ${rb(LINES[p.line].name)}</div>`;
+    });
+    G.slots.forEach((s, i) => {
+      const [x, y, a] = L.pos[i];
+      const onBranch = !s.paths.includes(0);
+      if (onBranch && !drawBranch) return;
+      html += `<div class="dot${s.xfer ? ' xfer' : ''}" style="left:${x}%;top:${y}%;--lc:${LINES[s.line].color}"></div>`;
+      if (revealing) {
+        html += `<div class="lab show a-${a}" style="left:${x}%;top:${y}%"><span class="in">${rb(s.name)}</span></div>`;
+      } else {
+        const p = G.placed[i];
+        const cls = ['lab', 'slot', 'a-' + a, p == null ? 'empty' : 'filled'];
+        if (G.locked[i]) cls.push('good');
+        if (G.marks && G.marks[i]) cls.push(G.marks[i]);
+        if (p == null && (G.sel != null) && G.phase === 'build') cls.push('want');
+        html += `<div class="${cls.join(' ')}" data-slot="${i}" style="left:${x}%;top:${y}%"><span class="in">${p == null ? '' : rb(G.slots[p].name)}</span></div>`;
+      }
+    });
+    html += '<div id="train">🚃</div><div id="bubble"></div>';
+    map.innerHTML = html;
+    map.querySelectorAll('[data-slot]').forEach((el) => el.onclick = () => tapSlot(+el.dataset.slot));
+  }
+
+  // ちずの おおきさを ステージに あわせる（トレイや ボタンの たかさが かわったら よびなおす）
+  function fit() {
+    const stage = $('stage'), map = $('map');
+    const W = stage.clientWidth, H = stage.clientHeight, land = G.land, L = G.L;
+    let w = W - 24, h = w / L.aspect;
+    const padV = land ? 90 : 84; // えき名の ぶん あける
+    if (h > H - padV) { h = Math.max(120, H - padV); w = h * L.aspect; }
+    map.style.width = w + 'px'; map.style.height = h + 'px';
+    const fs = Math.max(12, Math.min(26, land ? w / 40 : w / 20));
+    map.style.setProperty('--fs', fs + 'px');
+    return fs;
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => { if (G && G.L) fit(); }).observe($('stage'));
+
+  function renderTray() {
+    const tray = $('tray');
+    if (!G || G.phase === 'look') { tray.innerHTML = '<div style="align-self:center;color:#8f8574;font-size:17px">👀 えきの ならびを おぼえてね</div>'; return; }
+    tray.innerHTML = G.tray.map((si) => `<button class="sc${G.sel === si ? ' sel' : ''}" data-card="${si}">${rb(G.slots[si].name)}</button>`).join('')
+      || '<div style="align-self:center;color:#8f8574;font-size:17px">ぜんぶ ならべたよ！</div>';
+    tray.querySelectorAll('[data-card]').forEach((el) => el.onclick = () => tapCard(+el.dataset.card));
+  }
+
+  function bar(btns) {
+    const b = $('bar'); b.innerHTML = '';
+    btns.forEach(([label, fn, cls, dis]) => {
+      const e = document.createElement('button'); e.className = 'big' + (cls ? ' ' + cls : ''); e.innerHTML = label;
+      e.disabled = !!dis; e.onclick = fn; b.appendChild(e);
+    });
+  }
+  const msg = (h) => { $('msg').innerHTML = h; };
+
+  // ---------- おぼえる じかん ----------
+  async function lookPhase(again) {
+    const my = ++token;
+    const prev = G.phase;
+    G.phase = 'look'; G.marks = null; G.sel = null;
+    render();
+    const total = (again ? Math.max(5, save.time / 2) : save.time) * 1000;
+    msg(again ? 'もういちど よく みてね 👀' : 'よーく みて おぼえてね！');
+    bar([['おぼえた！ ▶', () => { G.skip = true; }]]);
+    G.skip = false;
+    const fill = $('timefill'); $('timebar').style.visibility = 'visible';
+    const t0 = performance.now(); let catDone = again; let lastSec = -1;
+    while (true) {
+      await sleep(50);
+      if (my !== token) return;
+      const el = performance.now() - t0, r = Math.max(0, 1 - el / total);
+      fill.style.transform = `scaleX(${r})`;
+      const sec = Math.ceil((total - el) / 1000);
+      if (sec <= 3 && sec !== lastSec && sec > 0) { lastSec = sec; SE.tick(); }
+      if (!catDone && el > total * .35) { catDone = true; catWalk(my); }
+      if (el >= total || G.skip) break;
+    }
+    $('timebar').style.visibility = 'hidden';
+    $('cat').className = ''; $('nya').style.display = 'none';
+    if (again && prev === 'shape') { G.phase = 'shape'; render(); askShape(); return; }
+    G.phase = 'build';
+    if (!G.tray.length && G.placed.every((p) => p == null)) G.tray = shuffle(G.slots.map((s, i) => i));
+    if (!G.shapeOk) { G.phase = 'shape'; render(); askShape(); return; }
+    buildPhase();
+  }
+  async function catWalk(my) {
+    const cat = $('cat'); cat.className = ''; void cat.offsetWidth; cat.className = 'walk';
+    await sleep(900); if (my !== token) return;
+    SE.nya(); $('nya').style.display = 'block';
+    await sleep(1300); $('nya').style.display = 'none';
+  }
+
+  // ---------- せんの かたち クイズ（2ほんの せん） ----------
+  function shapeIcon(d, land) {
+    // 1ほんめ: よこ（たてがめんでは たて）。 d = 2ほんめの むき
+    const [dx, dy] = land ? d : [d[1], d[0]];
+    const main = land ? 'M10 40 L90 40' : 'M40 10 L40 90';
+    const o = land ? [50, 40] : [40, 50];
+    const e = [o[0] + dx * 38, o[1] + dy * 38];
+    return `<svg viewBox="0 0 100 100" width="100%" height="100%"><path d="${main}" stroke="${LINES.blue.color}" stroke-width="9" stroke-linecap="round"/>
+      <path d="M${o[0]} ${o[1]} L${e[0]} ${e[1]}" stroke="${LINES.mm.color}" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="${o[0]}" cy="${o[1]}" r="8" fill="#fff" stroke="#333" stroke-width="4"/></svg>`;
+  }
+  function askShape() {
+    msg('せんの かたちを おもいだそう');
+    bar([]);
+    $('shapeQ').innerHTML = rb(G.course.shape.q);
+    const opts = shuffle([[[1, 1], true], [[1, -1], false], [[0, 1], false]]);
+    const box = $('shapes'); box.innerHTML = '';
+    opts.forEach(([d, ok]) => {
+      const b = document.createElement('button'); b.className = 'shape'; b.innerHTML = shapeIcon(d, G.land);
+      b.onclick = () => {
+        if (ok) { SE.good(); G.shapeOk = true; $('shapeM').classList.remove('on'); buildPhase(); }
+        else { SE.bad(); G.shapeMiss++; b.classList.remove('bad'); void b.offsetWidth; b.classList.add('bad'); }
+      };
+      box.appendChild(b);
+    });
+    $('shapeM').classList.add('on');
+  }
+  $('shapeLook').onclick = () => { $('shapeM').classList.remove('on'); G.looks++; lookPhase(true); };
+
+  // ---------- ならべる ----------
+  function buildPhase() {
+    G.phase = 'build'; G.marks = null;
+    msg('カードを えらんで、えきの ばしょを タッチ！');
+    render(); updBar();
+  }
+  function updBar() {
+    const full = G.placed.every((p) => p != null);
+    bar([['👀 もういちど みる', () => { G.looks++; lookPhase(true); }, 'sub'], ['こたえあわせ ✔', check, '', !full]]);
+  }
+  function tapCard(si) {
+    if (G.phase !== 'build') return;
+    G.marks = null;
+    if (G.selSlot != null) { const s = G.selSlot; G.selSlot = null; G.sel = si; tapSlot(s); return; }
+    G.sel = G.sel === si ? null : si; SE.tap(); render();
+  }
+  function tapSlot(i) {
+    if (G.phase !== 'build' || G.locked[i]) return;
+    G.marks = null;
+    if (G.sel != null) {
+      const prev = G.placed[i];
+      G.tray = G.tray.filter((x) => x !== G.sel);
+      if (prev != null) G.tray.push(prev);
+      G.placed[i] = G.sel; G.sel = null; SE.put();
+    } else if (G.placed[i] != null) {
+      G.tray.push(G.placed[i]); G.placed[i] = null; SE.back();
+    } else { G.selSlot = i; SE.tap(); msg('つぎに カードを えらんでね'); render(); return; }
+    msg(G.placed.every((p) => p != null) ? 'ならべおわったら「こたえあわせ」！' : 'カードを えらんで、えきの ばしょを タッチ！');
+    render(); updBar();
+  }
+
+  // ---------- こたえあわせ ----------
+  async function check() {
+    const my = ++token;
+    G.phase = 'check'; G.rounds++; bar([]);
+    const wrong = G.placed.map((p, i) => p !== i);
+    G.marks = G.placed.map((p, i) => (p === i ? 'good' : 'bad'));
+    render();
+    const nWrong = wrong.filter(Boolean).length;
+    if (nWrong) { SE.bad(); msg(`ゆらゆら してる えきが ${nWrong}こ あるよ`); } else { SE.good(); msg('ぴかっ！ ぜんぶ あってる！'); }
+    await sleep(1400); if (my !== token) return;
+    // でんしゃが はしる
+    const ok = await runTrain(my, wrong);
+    if (my !== token) return;
+    if (ok) return finish();
+    // まちがいの カードは トレイに もどす
+    G.placed.forEach((p, i) => { if (p === i) G.locked[i] = true; else if (p != null) { G.tray.push(p); G.placed[i] = null; } });
+    G.tray = shuffle(G.tray);
+    G.marks = null; G.phase = 'build';
+    msg('のこりを もういちど ならべよう！');
+    render(); updBar();
+  }
+
+  async function runTrain(my, wrong) {
+    const tr = $('train'), L = G.L;
+    const at = (i) => { tr.style.left = L.pos[i][0] + '%'; tr.style.top = L.pos[i][1] + '%'; };
+    for (const p of G.course.paths) {
+      tr.style.transition = 'none'; at(p.idx[0]); tr.style.display = 'block'; void tr.offsetWidth; tr.style.transition = '';
+      for (let k = 0; k < p.idx.length; k++) {
+        const i = p.idx[k];
+        at(i); SE.gatan(); await sleep(520); if (my !== token) return false;
+        if (wrong[i]) {
+          // えらんだ えきの ほんとうの ばしょへ ワープ
+          const real = G.placed[i];
+          const b = $('bubble');
+          b.innerHTML = `${rb(G.slots[real].name)}は ここじゃ ないよ…`;
+          b.style.left = Math.max(22, Math.min(78, L.pos[i][0])) + '%'; b.style.top = L.pos[i][1] + '%'; b.style.display = 'block';
+          await sleep(1100); if (my !== token) return false;
+          SE.warp(); tr.classList.add('warp');
+          await sleep(350); tr.style.transition = 'none'; at(real); void tr.offsetWidth;
+          await sleep(400); tr.classList.remove('warp'); tr.style.transition = '';
+          b.innerHTML = '🌀 えっ!? ワープ した？';
+          b.style.left = Math.max(22, Math.min(78, L.pos[real][0])) + '%'; b.style.top = L.pos[real][1] + '%';
+          await sleep(1800); if (my !== token) return false;
+          b.style.display = 'none'; tr.style.display = 'none';
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  async function finish() {
+    const my = token;
+    G.phase = 'done'; G.locked = G.locked.map(() => true); G.marks = null;
+    render();
+    const tr = $('train'); const last = G.course.paths[G.course.paths.length - 1].idx;
+    tr.style.left = G.L.pos[last[last.length - 1]][0] + '%'; tr.style.top = G.L.pos[last[last.length - 1]][1] + '%'; tr.style.display = 'block';
+    msg('🎉 ゴール！ えきの みんなが おじぎ してるよ');
+    SE.fan(); confetti();
+    const labs = [...$('map').querySelectorAll('.lab')];
+    labs.forEach((el, k) => { el.style.setProperty('--d', k); el.querySelector('.in').style.animationDelay = (k * .15) + 's'; el.classList.add('bow'); });
+    await sleep(1200 + labs.length * 150); if (my !== token) return;
+    const stars = G.rounds === 1 && G.looks === 0 && G.shapeMiss === 0 ? 3 : G.rounds <= 2 ? 2 : 1;
+    const id = G.course.id; save.stars[id] = Math.max(save.stars[id] || 0, stars); store();
+    $('resS').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+    $('resT').textContent = stars === 3 ? 'すごい！ いっかいで ぜんぶ せいかい！' : 'ぜんぶ せいかい！ よく おぼえたね';
+    $('resP').innerHTML = `${rb(G.course.title)}の ${G.slots.length}えきを ならべられたよ。` + (stars < 3 ? '<br>つぎは ⭐3つを めざそう！' : '');
+    const t = TIPS[(G.ci + G.rounds) % TIPS.length];
+    $('resTip').innerHTML = `<b>💡 ${rb(t[0])}</b>${rb(t[1])}`;
+    $('resNext').style.display = G.ci < COURSES.length - 1 ? '' : 'none';
+    $('resM').classList.add('on');
+  }
+  function confetti() {
+    const em = ['🎉', '⭐', '🎊', '✨', '🚃'];
+    for (let i = 0; i < 26; i++) {
+      const c = document.createElement('div'); c.className = 'conf'; c.textContent = em[i % em.length];
+      c.style.left = Math.random() * 100 + 'vw'; c.style.animationDelay = Math.random() * .8 + 's';
+      document.body.appendChild(c); setTimeout(() => c.remove(), 3400);
+    }
+  }
+  $('resAgain').onclick = () => { $('resM').classList.remove('on'); startCourse(G.ci); };
+  $('resNext').onclick = () => { $('resM').classList.remove('on'); startCourse(G.ci + 1); };
+  $('resHome').onclick = () => { $('resM').classList.remove('on'); goHome(); };
+  $('homeB').onclick = () => { $('shapeM').classList.remove('on'); goHome(); };
+
+  // ---------- タイトル ----------
+  function goHome() {
+    token++; G = null; $('cat').className = ''; $('nya').style.display = 'none';
+    $('courses').innerHTML = COURSES.map((c, i) => {
+      const s = save.stars[c.id] || 0; const col = LINES[c.paths[0].line].color;
+      return `<button class="course" data-c="${i}" style="--c:${col}"><span class="num">${i + 1}</span>
+        <span><div class="nm">${rb(c.title)}</div><div class="ds">${rb(c.desc)}</div><div class="st">${'⭐'.repeat(s)}${'☆'.repeat(3 - s)}</div></span></button>`;
+    }).join('');
+    $('courses').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { ctx(); SE.tap(); startCourse(+b.dataset.c); });
+    $('times').innerHTML = [10, 15, 20, 30].map((t) => `<button class="pill${save.time === t ? ' sel' : ''}" data-t="${t}">${t}びょう</button>`).join('');
+    $('times').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { save.time = +b.dataset.t; store(); SE.tap(); goHome(); });
+    syncSnd();
+    show('title');
+  }
+  $('tipT').onclick = () => {
+    $('tips').innerHTML = TIPS.map((t) => `<div class="tip"><b>💡 ${rb(t[0])}</b>${rb(t[1])}</div>`).join('');
+    $('tipM').classList.add('on');
+  };
+  $('tipClose').onclick = () => $('tipM').classList.remove('on');
+
+  let rz = 0;
+  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => {
+    if (!G) return;
+    const trainShown = $('train') && $('train').style.display === 'block';
+    if (G.phase === 'check') return; // アニメ中は そのまま
+    render();
+    if (G.phase === 'done' && trainShown) { /* けっかの まどが でているので OK */ }
+  }, 120); });
+
+  // テスト用
+  window.__oboete = { get G() { return G; }, COURSES, plain };
+  goHome();
+})();
+</script>
+</body>
+</html>
