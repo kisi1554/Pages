@@ -121,7 +121,7 @@
   .gate .kid { font-size:clamp(19px,5.4vw,24px); font-weight:bold; line-height:1.5; }
   .gate .kid .hm { font-size:48px; display:block; }
   .gate .adult { margin-top:10px; border-top:3px dashed #e0cf98; padding-top:10px; font-size:15px; color:var(--soft); line-height:1.6; }
-  .gate .q { font-size:34px; font-weight:bold; color:var(--ink); margin:6px 0; letter-spacing:.04em; }
+  .gate .q { font-size:34px; font-weight:bold; color:var(--ink); margin:6px 0; letter-spacing:.3em; }
   .gate .q b { display:inline-block; min-width:90px; border-bottom:4px solid var(--brown); }
   .gate .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:300px; margin:8px auto; }
   .gate .pad button { height:56px; border-radius:14px; background:#fff; font-size:26px; box-shadow:0 3px 0 #e0cf98; }
@@ -257,6 +257,7 @@
   <p class="note">学研「毎日のドリル 小学1年 かん字」に あわせた べんきょう きろく です。1回（1まい）おわるごとに「できた」を おします。
   ドリルの 回数が ちがうときは ここで なおしてください（わざを おぼえる タイミングも それに あわせて かわり、さいごの 回で さいしゅう おうぎを おぼえます）。</p>
   <div class="set">ドリルの 回数 <button id="totMinus">−</button><span class="num" id="totNum"></span><button id="totPlus">＋</button><span class="note">（1〜120）</span></div>
+  <div class="set"><button id="pinBtn">🔑 あんしょう番号を かえる</button></div>
   <div class="set"><button id="undoBtn">↩️ さいごの「できた」を とりけす</button></div>
   <div class="set"><button id="resetBtn" class="danger">🗑️ ぜんぶ さいしょから</button></div>
   <p class="note">きろくは この たんまつの ブラウザに だけ ほぞん されます。</p>
@@ -286,7 +287,7 @@
 <div class="gate" id="gate"><div class="in">
   <div class="kid" id="gKid"></div>
   <div class="adult">
-    <div id="gFor">おうちの方へ：まるつけが すんだら こたえを 入れてください</div>
+    <div id="gFor"></div>
     <div class="q" id="gQ"></div>
     <div class="ng" id="gNg"></div>
     <div class="pad" id="gPad"></div>
@@ -538,40 +539,86 @@
   $("cNo").onclick = function () { $("confirm").classList.remove("on"); };
   $("cYes").onclick = function () { $("confirm").classList.remove("on"); var f = cYes; cYes = null; if (f) f(); };
 
-  // ---------- おうちの ひと かくにん ----------
-  // 2けた×1けた の かけざん。5〜6さいには とけないので、おとなが いる ときだけ すすめる
-  var gAns = 0, gIn = "", gOk = null;
-  (function () {
+  // ---------- おうちの ひと かくにん（あんしょうばんごう） ----------
+  // でんたくで とける けいさん では なく、おとなだけが しっている 4けたの ばんごう。
+  // ・ボタンの ならびは まいかい シャッフル（ゆびの いちを みて おぼえられない）
+  // ・いれた すうじは ●で かくす・3かい まちがえると 30びょう まつ
+  // ・わすれたら 漢数字（八千四百六十二 など）を すうじで いれて つくりなおす
+  var gIn = "", gOk = null, gMode = "pin", gFirst = "", gMiss = 0, gRescue = 0;
+  function shufflePad() {
+    var ks = [0,1,2,3,4,5,6,7,8,9];
+    for (var i = ks.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = ks[i]; ks[i] = ks[j]; ks[j] = t; }
     var h = "";
-    [1,2,3,4,5,6,7,8,9,"⌫",0,"OK"].forEach(function (k) { h += '<button data-g="' + k + '">' + k + '</button>'; });
+    ks.slice(0, 9).forEach(function (k) { h += '<button data-g="' + k + '">' + k + '</button>'; });
+    h += '<button data-g="⌫">⌫</button><button data-g="' + ks[9] + '">' + ks[9] + '</button><button data-g="x" style="font-size:15px">' + (gMode === "pin" ? "わすれた" : "") + '</button>';
     $("gPad").innerHTML = h;
-  })();
-  function gNew() {
-    var a = 12 + Math.floor(Math.random() * 87), b = 3 + Math.floor(Math.random() * 7);
-    gAns = a * b; gIn = ""; $("gQ").innerHTML = a + " × " + b + " = <b></b>";
   }
-  function gShow() { $("gQ").querySelector("b").textContent = gIn; }
+  function kansuji(n) {
+    var D = "〇一二三四五六七八九", U = ["千","百","十",""], s = String(n), out = "";
+    for (var i = 0; i < 4; i++) { var d = +s[i]; if (!d) continue; out += (d === 1 && i < 3 ? "" : D[d]) + U[i]; }
+    return out;
+  }
+  function gShow() {
+    var dots = "";
+    for (var i = 0; i < 4; i++) dots += i < gIn.length ? "●" : "○";
+    $("gQ").textContent = dots;
+  }
+  function gSetMode(m) {
+    gMode = m; gIn = "";
+    if (m === "set1") $("gFor").innerHTML = "おうちの方へ：<b>あんしょう番号（4けた）</b>を きめてください。<br>お子さんに 見られない ように 入れてください";
+    if (m === "set2") $("gFor").innerHTML = "かくにんのため、もういちど 同じ 番号を 入れてください";
+    if (m === "pin") $("gFor").textContent = "おうちの方へ：まるつけが すんだら あんしょう番号を 入れてください";
+    if (m === "rescue") { gRescue = 1000 + Math.floor(Math.random() * 9000); $("gFor").innerHTML = "番号を わすれたとき：<br><b style=\"font-size:26px;color:#2b2118\">" + kansuji(gRescue) + "</b><br>を 数字（4けた）で 入れると、新しい 番号を きめられます"; }
+    shufflePad(); gShow();
+  }
   function gate(kidHtml, forText, ok) {
-    $("gKid").innerHTML = kidHtml; $("gFor").textContent = forText; $("gNg").textContent = "";
-    gOk = ok; gNew(); $("gate").classList.add("on"); tone("tap");
+    $("gKid").innerHTML = kidHtml; $("gNg").textContent = "";
+    gOk = ok; gSetMode(S.pin ? "pin" : "set1");
+    if (S.pin && forText) $("gFor").textContent = forText;
+    $("gate").classList.add("on"); tone("tap");
+  }
+  function gPass() { $("gate").classList.remove("on"); var f = gOk; gOk = null; if (f) f(); }
+  function gWrong(msg) {
+    $("gNg").textContent = msg; gIn = "";
+    var q = $("gQ"); q.classList.remove("shake"); void q.offsetWidth; q.classList.add("shake");
+    shufflePad(); gShow();
   }
   $("gPad").onclick = function (e) {
     var b = e.target.closest("[data-g]"); if (!b) return;
     var k = b.dataset.g;
-    if (k === "⌫") gIn = gIn.slice(0, -1);
-    else if (k === "OK") {
-      if (gIn !== "" && +gIn === gAns) { $("gate").classList.remove("on"); var f = gOk; gOk = null; if (f) f(); return; }
-      $("gNg").textContent = "ちがうみたい。もういちど どうぞ";
-      var q = $("gQ"); q.classList.remove("shake"); void q.offsetWidth; q.classList.add("shake");
-      setTimeout(gNew, 600); return;
-    }
-    else if (gIn.length < 4) gIn += k;
-    gShow(); tone("tap");
+    if (k === "x") { if (gMode === "pin") { $("gNg").textContent = ""; gSetMode("rescue"); } return; }
+    if (Date.now() < (S.lockUntil || 0)) { $("gNg").textContent = "まちがいが つづいたので すこし まってね"; return; }
+    if (k === "⌫") { gIn = gIn.slice(0, -1); gShow(); return; }
+    if (gIn.length >= 4) return;
+    gIn += k; gShow(); tone("tap");
+    if (gIn.length < 4) return;
+    setTimeout(function () {
+      if (gMode === "set1") { gFirst = gIn; $("gNg").textContent = ""; gSetMode("set2"); }
+      else if (gMode === "set2") {
+        if (gIn === gFirst) { S.pin = gIn; save(); $("gNg").textContent = ""; gPass(); }
+        else { $("gNg").textContent = "番号が ちがいました。はじめから どうぞ"; gSetMode("set1"); }
+      }
+      else if (gMode === "rescue") {
+        if (+gIn === gRescue) { $("gNg").textContent = ""; gSetMode("set1"); }
+        else gWrong("ちがうみたい");
+      }
+      else if (gIn === S.pin) { gMiss = 0; gPass(); }
+      else {
+        gMiss++;
+        if (gMiss >= 3) { gMiss = 0; S.lockUntil = Date.now() + 30000; save(); gWrong("3かい まちがえたので 30びょう まってね"); }
+        else gWrong("ちがうみたい。もういちど どうぞ");
+      }
+    }, 150);
   };
   $("gNo").onclick = function () { $("gate").classList.remove("on"); gOk = null; };
+  $("pinBtn").onclick = function () {
+    $("settings").classList.remove("on");
+    gate("🔑 あんしょう番号を かえる", "", function () { $("settings").classList.add("on"); });
+    gSetMode("set1");
+  };
   function gateDone(n, after) {
     gate('<span class="hm">💮</span>' + n + 'かいめ おわった？<br>おうちの ひとに まるつけ して もらおう！',
-      "おうちの方へ：" + n + "回目の まるつけが すんだら、こたえを 入れてください",
+      "おうちの方へ：" + n + "回目の まるつけが すんだら、あんしょう番号を 入れてください",
       function () { if (after) after(); markDone(n); });
   }
 
@@ -691,13 +738,13 @@
   $("grid").onclick = function (e) {
     var b = e.target.closest("[data-n]"); if (!b) return;
     var n = +b.dataset.n;
-    if (S.done[n]) gate(n + "かいめの 💮 を とりけす？", "おうちの方へ：とりけす ときは こたえを 入れてください", function () {
+    if (S.done[n]) gate(n + "かいめの 💮 を とりけす？", "おうちの方へ：とりけす ときは あんしょう番号を 入れてください", function () {
       delete S.done[n]; S.seen = Math.min(S.seen, learned()); save(); renderGrid(); render();
     });
     else gateDone(n, function () { $("kiroku").classList.remove("on"); });
   };
   $("setBtn").onclick = function () {
-    gate("⚙️ ここは おうちの ひと よう だよ", "おうちの方へ：せっていを ひらくには こたえを 入れてください",
+    gate("⚙️ ここは おうちの ひと よう だよ", "おうちの方へ：せっていを ひらくには あんしょう番号を 入れてください",
       function () { $("totNum").textContent = S.total; openSheet("settings"); });
   };
   function setTotal(v) {
@@ -715,7 +762,7 @@
   };
   $("resetBtn").onclick = function () {
     ask("きろくと なまえを ぜんぶ けして さいしょから に しますか？", function () {
-      S = { name: "", total: S.total, done: {}, seen: 0, sound: S.sound }; save();
+      S = { name: "", total: S.total, done: {}, seen: 0, sound: S.sound, pin: S.pin }; save();
       $("settings").classList.remove("on"); render(); openNaming(true);
     });
   };
