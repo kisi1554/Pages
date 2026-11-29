@@ -102,6 +102,25 @@
   .pop { animation:pop .7s cubic-bezier(.2,1.6,.4,1) both; }
   @keyframes pop { from { transform:scale(.2); opacity:0; } to { transform:scale(1); opacity:1; } }
 
+  /* べんきょう ストップウォッチ */
+  .big:disabled { background:#c9bfa3; box-shadow:0 6px 0 #a59a7c; font-size:clamp(18px,5vw,24px); }
+  .big.run { background:var(--green); box-shadow:0 6px 0 #1d6b58; }
+  .study { position:fixed; inset:0; z-index:35; display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+    background:radial-gradient(circle at 50% 35%, #fff9db, #ffe14d); padding:16px; }
+  .study.on { display:flex; }
+  .study .st { font-size:clamp(20px,5.6vw,28px); font-weight:bold; }
+  .study .time { font-size:clamp(64px,20vw,120px); font-weight:bold; font-variant-numeric:tabular-nums; letter-spacing:.02em; line-height:1.1; color:var(--ink); }
+  .study .sdog2 { width:min(52vw,34vh,260px); }
+  .study .big { max-width:440px; background:var(--green); box-shadow:0 6px 0 #1d6b58; font-size:clamp(19px,5.2vw,24px); }
+  .study .hint { font-size:14px; color:var(--soft); }
+  .fin2 .tools { flex-direction:column; align-items:stretch; }
+  .fin2 .tools button { min-height:60px; font-size:19px; }
+  .slog { margin-top:16px; }
+  .slog h3 { font-size:19px; margin:0 0 6px; }
+  .slog table { width:100%; border-collapse:collapse; font-size:17px; }
+  .slog td { padding:8px 6px; border-bottom:2px dashed #eadfb8; }
+  .slog td:nth-child(2), .slog td:nth-child(3) { text-align:right; white-space:nowrap; }
+
   /* はなまる */
   .stamp { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:rgba(255,240,180,.85); flex-direction:column; text-align:center; }
   .stamp.on { display:flex; }
@@ -225,7 +244,7 @@
     <section class="panel">
       <div class="count" id="count"></div>
       <div class="bar"><i id="barFill"></i></div>
-      <button class="big" id="doneBtn">✏️ きょうの ぶん できた！</button>
+      <button class="big" id="doneBtn">📖 べんきょう する！</button>
       <div class="next" id="next"></div>
       <div class="row">
         <button id="zukanBtn">🎻 わざ ずかん</button>
@@ -247,8 +266,9 @@
 <!-- きろく -->
 <div class="sheet" id="kiroku"><div class="in">
   <h2><span>📒 ドリルの きろく</span><button class="close" data-close>✕</button></h2>
-  <p class="note">やった <ruby>回<rt>かい</rt></ruby>を タップして、おうちの ひとに まるつけ して もらうと 💮 が つくよ。とばした ところも あとから つけられるよ。🎻 は わざを おぼえる <ruby>回<rt>かい</rt></ruby>。</p>
+  <p class="note">ふだんは「べんきょう する！」から 💮 が つくよ。つけわすれた <ruby>回<rt>かい</rt></ruby>は タップして、おうちの ひとに まるつけ して もらうと 💮 が つくよ。🎻 は わざを おぼえる <ruby>回<rt>かい</rt></ruby>。</p>
   <div class="grid" id="grid"></div>
+  <div class="slog"><h3>⏱ べんきょうした じかん</h3><div id="slog"></div></div>
 </div></div>
 
 <!-- おうちの ひと -->
@@ -293,6 +313,25 @@
     <div class="pad" id="gPad"></div>
   </div>
   <div class="tools"><button id="gNo">やめる</button></div>
+</div></div>
+
+<div class="study" id="study">
+  <div class="st">📖 べんきょう ちゅう</div>
+  <div class="time" id="swTime">0:00</div>
+  <div class="bubble" id="swSay">がんばれ〜！</div>
+  <div class="sdog2" id="swDog"></div>
+  <button class="big" id="swStop">⏹ おわった！</button>
+  <div class="hint">とめられるのは おうちの ひと だけ だよ</div>
+</div>
+
+<div class="confirm fin2" id="finish"><div class="in">
+  <div id="fMsg"></div>
+  <div class="tools">
+    <button class="ok" id="fDone"></button>
+    <button id="fNoStamp">💮なしで おわる<br><small>じかんだけ きろく</small></button>
+    <button id="fCancel">とりけす<br><small>きょうは まだ べんきょう できる</small></button>
+    <button id="fBack">つづける<br><small>ストップウォッチ そのまま</small></button>
+  </div>
 </div></div>
 
 <div class="confirm" id="confirm"><div class="in"><div id="cMsg"></div>
@@ -353,6 +392,7 @@
   }
   $("dogTap").innerHTML = dogSVG();
   $("showDog").innerHTML = '<div id="showDogInner">' + dogSVG() + '</div>';
+  $("swDog").innerHTML = dogSVG();
 
   // ---------- おと（バイオリンふうの 合成音） ----------
   var ac = null;
@@ -488,7 +528,13 @@
     "とめ・はね・はらい、じょうずに できるかな？", "あおちゃんの ひっさつわざも みせてね！", "1まい おわったら ボタンを おしてね"
   ];
   function dateStr(d) { d = d || new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
-  function daySet() { var s = {}; for (var k in S.done) s[S.done[k]] = (s[S.done[k]] || 0) + 1; return s; }
+  function daySet() { var s = {}; for (var k in S.done) s[S.done[k]] = (s[S.done[k]] || 0) + 1; for (var d in (S.study || {})) s[d] = s[d] || 1; return s; }
+  function studyOf(d) { return (S.study || {})[d]; }
+  function fmtJa(sec) { var m = Math.floor(sec / 60), x = sec % 60; return m ? m + "ふん" + (x ? x + "びょう" : "") : x + "びょう"; }
+  function fmtClock(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, x = sec % 60;
+    return (h ? h + ":" + ("0" + m).slice(-2) : m) + ":" + ("0" + x).slice(-2);
+  }
 
   function render() {
     var c = doneCount(), L = learned(), th = thresholds();
@@ -499,11 +545,15 @@
     $("lv").textContent = "おぼえた ひっさつわざ  " + L + " / " + MOVES.length;
     $("soundBtn").textContent = S.sound ? "🔊" : "🔇";
     var nx = th[L];
-    if (c >= S.total) { $("next").textContent = "🎉 ドリル ぜんぶ おわり！ おめでとう！"; $("doneBtn").textContent = "👑 ぜんぶ できた！"; }
-    else {
-      $("doneBtn").textContent = "✏️ " + (nextUndone()) + "かいめ できた！";
-      $("next").textContent = nx ? "つぎの ひっさつわざまで あと " + (nx - c) + "かい 🎻" : "";
-    }
+    var btn = $("doneBtn"), td = studyOf(dateStr());
+    btn.disabled = false; btn.classList.remove("run");
+    if (S.run) { btn.classList.add("run"); btn.textContent = "⏱ べんきょう ちゅう…"; }
+    else if (c >= S.total) btn.textContent = "👑 ぜんぶ できた！";
+    else if (td) { btn.disabled = true; btn.textContent = "✅ きょうは おわり！ " + fmtJa(td.sec); }
+    else btn.textContent = "📖 べんきょう する！（" + nextUndone() + "かいめ）";
+    if (c >= S.total) $("next").textContent = "🎉 ドリル ぜんぶ おわり！ おめでとう！";
+    else if (td && !S.run) $("next").textContent = "また あした べんきょう しようね 🌙" + (nx ? "（わざまで あと " + (nx - c) + "かい）" : "");
+    else $("next").textContent = nx ? "つぎの ひっさつわざまで あと " + (nx - c) + "かい 🎻" : "";
     // れんぞく
     var ds = daySet(), today = new Date(), streak = 0, d = new Date(today);
     if (!ds[dateStr(d)]) d.setDate(d.getDate() - 1);
@@ -512,8 +562,8 @@
     var wk = "", names = ["にち","げつ","か","すい","もく","きん","ど"];
     for (var i = 6; i >= 0; i--) {
       var dd = new Date(today); dd.setDate(today.getDate() - i);
-      var has = ds[dateStr(dd)];
-      wk += '<span><b>' + (has ? "💮" : "") + '</b>' + (i === 0 ? "きょう" : names[dd.getDay()]) + '</span>';
+      var has = ds[dateStr(dd)], sd = studyOf(dateStr(dd));
+      wk += '<span><b>' + (has ? "💮" : sd ? "⏱" : "") + '</b>' + (i === 0 ? "きょう" : names[dd.getDay()]) + '</span>';
     }
     $("week").innerHTML = wk;
   }
@@ -531,6 +581,13 @@
     var th = thresholds(), h = "";
     for (var i = 1; i <= S.total; i++) h += '<button class="cell' + (S.done[i] ? " done" : "") + (th.indexOf(i) >= 0 ? " move" : "") + '" data-n="' + i + '">' + i + '</button>';
     $("grid").innerHTML = h;
+    var ks = Object.keys(S.study || {}).sort().reverse(), tot = 0, rows = "";
+    ks.forEach(function (d) {
+      var r = S.study[d]; tot += r.sec;
+      var dt = d.split("-");
+      rows += "<tr><td>" + (+dt[1]) + "がつ " + (+dt[2]) + "にち</td><td>" + fmtJa(r.sec) + "</td><td>" + (r.n ? "💮 " + r.n + "かいめ" : "—") + "</td></tr>";
+    });
+    $("slog").innerHTML = ks.length ? '<p class="note">ぜんぶで ' + fmtJa(tot) + "（" + ks.length + "にち）</p><table>" + rows + "</table>" : '<p class="note">まだ ないよ。「べんきょう する！」で はかれるよ</p>';
   }
 
   // ---------- かくにん ----------
@@ -647,10 +704,52 @@
     var i = queue.shift();
     performMove(i, true, runQueue);
   }
+  // ---------- べんきょう（ストップウォッチ。1にち 1かい。とめるのは おとなだけ） ----------
+  var swIv = null;
+  var CHEER = ["がんばれ〜！", "ていねいに かこうね", "とめ・はね・はらい！", "いい しせいだね", "その ちょうし！", "ゆっくりで いいよ", "おうえん してるよ 🎻"];
+  function elapsed() { return S.run ? Math.max(0, Math.floor((Date.now() - S.run.start) / 1000)) : 0; }
+  function swTick() {
+    var e = elapsed();
+    $("swTime").textContent = fmtClock(e);
+    $("swSay").textContent = CHEER[Math.floor(e / 45) % CHEER.length];
+  }
+  function openStudy() {
+    $("study").classList.add("on"); swTick();
+    $("swDog").querySelector(".dog").classList.add("play");
+    clearInterval(swIv); swIv = setInterval(swTick, 500);
+  }
+  function closeStudy() { $("study").classList.remove("on"); clearInterval(swIv); swIv = null; }
   $("doneBtn").onclick = function () {
+    if (S.run) { openStudy(); return; }
     if (doneCount() >= S.total) { if (learned()) performMove(MOVES.length - 1, false); return; }
-    gateDone(nextUndone());
+    if (studyOf(dateStr())) return;
+    S.run = { start: Date.now(), date: dateStr() }; save(); render();
+    play([[C5,.5],[E5,.5],[G5,1.5]], { beat: 0.2, pizz: true });
+    openStudy();
   };
+  $("swStop").onclick = function () {
+    gate("⏹ べんきょう おわり？<br>おうちの ひとに みて もらおう！",
+      "おうちの方へ：ストップウォッチを とめるには あんしょう番号を 入れてください",
+      function () {
+        var sec = elapsed(), n = nextUndone(), all = doneCount() >= S.total;
+        $("fMsg").innerHTML = "⏱ <b>" + fmtJa(sec) + "</b> べんきょう しました";
+        $("fDone").textContent = "💮 " + n + "かいめ できた！";
+        $("fDone").style.display = all ? "none" : "";
+        $("finish").classList.add("on");
+      });
+  };
+  function finishStudy(n) {
+    var sec = elapsed(), d = S.run.date;
+    if (!S.study) S.study = {};
+    S.study[d] = { sec: sec, n: n || 0 };
+    S.run = null; save();
+    $("finish").classList.remove("on"); closeStudy();
+    if (n) markDone(n); else render();
+  }
+  $("fDone").onclick = function () { finishStudy(nextUndone()); };
+  $("fNoStamp").onclick = function () { finishStudy(0); };
+  $("fCancel").onclick = function () { S.run = null; save(); $("finish").classList.remove("on"); closeStudy(); render(); };
+  $("fBack").onclick = function () { $("finish").classList.remove("on"); };
 
   // ---------- いぬを タップ ----------
   var dogTimer = null;
@@ -762,7 +861,7 @@
   };
   $("resetBtn").onclick = function () {
     ask("きろくと なまえを ぜんぶ けして さいしょから に しますか？", function () {
-      S = { name: "", total: S.total, done: {}, seen: 0, sound: S.sound, pin: S.pin }; save();
+      S = { name: "", total: S.total, done: {}, seen: 0, sound: S.sound, pin: S.pin, study: {}, run: null }; save();
       $("settings").classList.remove("on"); render(); openNaming(true);
     });
   };
@@ -811,6 +910,7 @@
 
   render();
   if (!S.name) openNaming(true);
+  else if (S.run) openStudy();
 })();
 </script>
 </body>
