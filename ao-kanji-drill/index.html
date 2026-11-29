@@ -42,7 +42,7 @@
   .big:active { transform:translateY(4px); box-shadow:0 2px 0 #a52a1a; }
   .next { text-align:center; font-size:17px; color:var(--soft); margin:6px 0; min-height:1.5em; }
   .row { display:flex; gap:10px; margin-top:10px; }
-  .row button { flex:1; min-height:64px; border-radius:20px; background:#fff3a6; font-size:19px; font-weight:bold; box-shadow:0 4px 0 #d9b800; }
+  .row button { flex:1; min-height:64px; border-radius:20px; background:#fff3a6; font-size:clamp(15px,4.2vw,19px); padding:4px; line-height:1.3; font-weight:bold; box-shadow:0 4px 0 #d9b800; }
   .row button:active { transform:translateY(3px); box-shadow:0 1px 0 #d9b800; }
   .streak { text-align:center; font-size:17px; margin-top:10px; }
   .week { display:flex; justify-content:center; gap:6px; margin-top:6px; }
@@ -128,6 +128,29 @@
   .slog table { width:100%; border-collapse:collapse; font-size:17px; }
   .slog td { padding:8px 6px; border-bottom:2px dashed #eadfb8; }
   .slog td:nth-child(2), .slog td:nth-child(3) { text-align:right; white-space:nowrap; }
+
+  /* カレンダー */
+  .cnav { display:flex; align-items:center; gap:8px; justify-content:center; margin:4px 0 8px; }
+  .cnav b { font-size:clamp(21px,5.6vw,26px); min-width:9em; text-align:center; }
+  .cnav button { width:56px; height:56px; border-radius:50%; background:#fff3a6; font-size:22px; box-shadow:0 3px 0 #d9b800; }
+  .csum { text-align:center; font-size:17px; margin-bottom:8px; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .cal .wd { text-align:center; font-size:14px; font-weight:bold; color:var(--soft); padding:2px 0; }
+  .cal .wd:first-child { color:#e8412c; } .cal .wd:nth-child(7) { color:#1c7ed6; }
+  .cal .d { min-height:66px; border-radius:12px; background:#fff; border:2px solid #f1e7c4; padding:2px; font-size:14px; text-align:center; line-height:1.15; }
+  .cal .d .n { display:block; text-align:left; padding-left:4px; color:var(--soft); }
+  .cal .d .m { display:block; font-size:24px; }
+  .cal .d .t { display:block; font-size:11px; color:var(--soft); white-space:nowrap; }
+  .cal .d.has { background:#fff0ec; border-color:#ffb3a7; }
+  .cal .d.today { border:3px solid var(--red); }
+  .cal .d.sel { box-shadow:0 0 0 3px #4dabf7; }
+  .cal .d.fut { opacity:.45; }
+  .cal .d.blank { visibility:hidden; }
+  .cdet { margin-top:12px; background:#fff; border-radius:18px; padding:12px; text-align:center; font-size:18px; line-height:1.6; }
+  .cdet .tools button { font-size:17px; }
+  .ced { display:flex; align-items:center; justify-content:center; gap:10px; margin:8px 0; font-size:18px; }
+  .ced button { min-width:56px; min-height:52px; border-radius:14px; background:#fff3a6; font-size:20px; box-shadow:0 3px 0 #d9b800; }
+  .ced .num { font-size:28px; font-weight:bold; min-width:4.5em; }
 
   /* はなまる */
   .stamp { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:rgba(255,240,180,.85); flex-direction:column; text-align:center; }
@@ -255,8 +278,9 @@
       <button class="big" id="doneBtn">📖 べんきょう する！</button>
       <div class="next" id="next"></div>
       <div class="row">
-        <button id="zukanBtn">🎻 わざ ずかん</button>
-        <button id="kirokuBtn">📒 きろく</button>
+        <button id="zukanBtn">🎻<br>わざ ずかん</button>
+        <button id="kirokuBtn">📒<br>きろく</button>
+        <button id="calBtn">📅<br>カレンダー</button>
       </div>
       <div class="streak" id="streak"></div>
       <div class="week" id="week"></div>
@@ -269,6 +293,16 @@
   <h2><span>🎻 <b id="zName"></b>の ひっさつわざ</span><button class="close" data-close>✕</button></h2>
   <p class="note">おぼえた わざは タップすると もういちど みられるよ。</p>
   <div class="moves" id="moves"></div>
+</div></div>
+
+<!-- カレンダー -->
+<div class="sheet" id="calS"><div class="in">
+  <h2><span>📅 べんきょう カレンダー</span><button class="close" data-close>✕</button></h2>
+  <div class="cnav"><button id="calPrev" aria-label="まえの つき">◀</button><b id="calTitle"></b><button id="calNext" aria-label="つぎの つき">▶</button></div>
+  <div class="csum" id="calSum"></div>
+  <div class="cal" id="cal"></div>
+  <div class="cdet" id="calDet"></div>
+  <p class="note">💮 ドリルを やった ひ　⏱ べんきょうした ひ（じかんだけ）。ひにちを タップすると くわしく みられるよ。アプリを つかわずに べんきょうした ひも おうちの ひとが のこせるよ。</p>
 </div></div>
 
 <!-- きろく -->
@@ -603,7 +637,7 @@
     if (S.run) { btn.classList.add("run"); btn.textContent = "⏱ べんきょう ちゅう…"; }
     else if (c >= S.total) btn.textContent = "👑 ぜんぶ できた！";
     else if (td) { btn.disabled = true; btn.textContent = "✅ きょうは おわり！ " + fmtJa(td.sec); }
-    else btn.textContent = "📖 べんきょう する！（" + nextUndone() + "かいめ）";
+    else btn.innerHTML = "📖 べんきょう する！<br><small style=\"font-size:.62em\">" + nextUndone() + "かいめ</small>";
     if (c >= S.total) $("next").textContent = "🎉 ドリル ぜんぶ おわり！ おめでとう！";
     else if (td && !S.run) $("next").textContent = "また あした べんきょう しようね 🌙" + (nx ? "（わざまで あと " + (nx - c) + "かい）" : "");
     else $("next").textContent = nx ? "つぎの ひっさつわざまで あと " + (nx - c) + "かい 🎻" : "";
@@ -916,6 +950,72 @@
   $("zukanBtn").onclick = function () { renderMoves(); openSheet("zukan"); };
   $("moves").onclick = function (e) { var b = e.target.closest("[data-i]"); if (b) performMove(+b.dataset.i, false); };
   $("kirokuBtn").onclick = function () { renderGrid(); openSheet("kiroku"); };
+
+  // ---------- カレンダー ----------
+  var calY, calM, calSel = null, calEdit = null;
+  function calOpen() { var t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = dateStr(t); calEdit = null; renderCal(); openSheet("calS"); }
+  function doneOn(d) { var a = []; for (var k in S.done) if (S.done[k] === d) a.push(+k); return a.sort(function (x, y) { return x - y; }); }
+  function renderCal() {
+    var first = new Date(calY, calM, 1), days = new Date(calY, calM + 1, 0).getDate(), today = dateStr();
+    $("calTitle").textContent = calY + "ねん " + (calM + 1) + "がつ";
+    var h = "", wn = ["にち","げつ","か","すい","もく","きん","ど"], cnt = 0, tot = 0;
+    wn.forEach(function (w) { h += '<div class="wd">' + w + '</div>'; });
+    for (var b = 0; b < first.getDay(); b++) h += '<div class="d blank"></div>';
+    for (var i = 1; i <= days; i++) {
+      var d = dateStr(new Date(calY, calM, i)), st = studyOf(d), dn = doneOn(d).length, has = st || dn;
+      if (has) cnt++; if (st) tot += st.sec;
+      h += '<button class="d' + (has ? " has" : "") + (d === today ? " today" : "") + (d > today ? " fut" : "") + (d === calSel ? " sel" : "") + '" data-d="' + d + '">' +
+        '<span class="n">' + i + '</span><span class="m">' + (dn ? "💮" : st ? "⏱" : "") + '</span><span class="t">' + (st && st.sec ? fmtMin(st.sec) : "") + '</span></button>';
+    }
+    $("cal").innerHTML = h;
+    $("calSum").innerHTML = cnt ? "この つき べんきょうした ひ <b>" + cnt + "にち</b>" + (tot ? "・ごうけい <b>" + fmtJa(tot) + "</b>" : "") : "この つきは まだ きろくが ないよ";
+    var now = new Date();
+    $("calNext").disabled = calY > now.getFullYear() || (calY === now.getFullYear() && calM >= now.getMonth());
+    $("calNext").style.opacity = $("calNext").disabled ? .3 : 1;
+    renderCalDet();
+  }
+  function fmtMin(sec) { return sec < 60 ? sec + "びょう" : Math.round(sec / 60) + "ふん"; }
+  function renderCalDet() {
+    var box = $("calDet");
+    if (!calSel) { box.innerHTML = ""; return; }
+    var p = calSel.split("-"), title = (+p[1]) + "がつ " + (+p[2]) + "にち", st = studyOf(calSel), dn = doneOn(calSel), today = dateStr();
+    if (calEdit !== null) {
+      box.innerHTML = "<b>" + title + "</b> の べんきょう<div class=\"ced\"><button data-c=\"-10\">−10</button><button data-c=\"-1\">−1</button><span class=\"num\">" + calEdit + "ふん</span><button data-c=\"1\">＋1</button><button data-c=\"10\">＋10</button></div>" +
+        '<div class="tools"><button data-c="cancel">やめる</button>' + (st ? '<button data-c="del">🗑️ けす</button>' : "") + '<button class="ok" data-c="save">のこす</button></div>';
+      return;
+    }
+    var lines = [];
+    if (st) lines.push("⏱ " + (st.sec ? fmtJa(st.sec) : "じかん なし") + " べんきょう" + (st.manual ? "（あとから きろく）" : ""));
+    if (dn.length) lines.push("💮 " + dn.join("・") + "かいめ");
+    var h = "<b>" + title + "</b><br>" + (lines.length ? lines.join("<br>") : "きろくは ないよ");
+    if (S.run && S.run.date === calSel) h += "<br>⏱ いま べんきょう ちゅう";
+    else if (calSel <= today) h += '<div class="tools"><button data-c="edit">✏️ ' + (st ? "なおす" : "べんきょうした ひを のこす") + '（おうちの ひと）</button></div>';
+    box.innerHTML = h;
+  }
+  $("calBtn").onclick = calOpen;
+  $("calPrev").onclick = function () { calM--; if (calM < 0) { calM = 11; calY--; } calEdit = null; renderCal(); };
+  $("calNext").onclick = function () { calM++; if (calM > 11) { calM = 0; calY++; } calEdit = null; renderCal(); };
+  $("cal").onclick = function (e) { var b = e.target.closest("[data-d]"); if (!b) return; calSel = b.dataset.d; calEdit = null; tone("tap"); renderCal(); };
+  $("calDet").onclick = function (e) {
+    var b = e.target.closest("[data-c]"); if (!b) return;
+    var c = b.dataset.c, st = studyOf(calSel);
+    if (c === "edit") {
+      $("calS").classList.remove("on");
+      gate("📅 べんきょうした ひを のこす", "おうちの方へ：カレンダーを なおすには あんしょう番号を 入れてください", function () {
+        calEdit = st ? Math.round(st.sec / 60) : 15; renderCal(); $("calS").classList.add("on");
+      });
+      return;
+    }
+    if (c === "cancel") calEdit = null;
+    else if (c === "save") {
+      if (!S.study) S.study = {};
+      S.study[calSel] = { sec: calEdit * 60, n: st ? st.n : 0, manual: st ? !!st.manual : true };
+      save(); calEdit = null; tone("stamp"); render();
+    }
+    else if (c === "del") { delete S.study[calSel]; save(); calEdit = null; render(); }
+    else calEdit = Math.max(0, Math.min(300, calEdit + (+c)));
+    renderCal();
+  };
   $("grid").onclick = function (e) {
     var b = e.target.closest("[data-n]"); if (!b) return;
     var n = +b.dataset.n;
