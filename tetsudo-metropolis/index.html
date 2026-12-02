@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>あおちゃんの てつどうメトロポリス</title>
+<meta name="description" content="あおちゃんが じぶんの あしで あるいて、ちかてつ・JR・しんかんせんを のりかえる 3D の てつどう まち。">
+<meta name="theme-color" content="#14203a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚇</text></svg>">
+<link rel="stylesheet" href="style.css?v=6202dbc">
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- タイトル -->
+<section id="title">
+  <div class="tbox">
+    <p class="tkicker">あおちゃんの</p>
+    <h1>てつどう<br>メトロポリス</h1>
+    <p class="tsub">ちかてつ・JR・しんかんせん。じぶんの あしで あるいて <ruby>乗<rt>の</rt></ruby>り<ruby>換<rt>か</rt></ruby>え！</p>
+    <div id="loading">
+      <p id="loadMsg">まちを つくっているよ…</p>
+      <div class="bar"><i id="loadBar"></i></div>
+    </div>
+    <div id="titleBtns" class="hide">
+      <p class="lbl">どの えきから はじめる？</p>
+      <div id="startOpts" class="chips"></div>
+      <p class="lbl">じかん</p>
+      <div id="todOpts" class="chips"></div>
+      <button id="btnPlay" class="bigbtn">🚶 あそぶ</button>
+      <div class="row2">
+        <button id="btnMissions" class="midbtn">⭐ ミッション</button>
+        <button id="btnStamps" class="midbtn">🏅 スタンプちょう</button>
+      </div>
+      <p id="titleStats" class="stats"></p>
+      <p class="howto">ひだりした の まるで あるく・がめんを なぞって みまわす・🗺️ で いきさきを えらぶと あんないが でるよ</p>
+    </div>
+  </div>
+</section>
+
+<!-- あそぶ がめん -->
+<section id="hud" class="hide">
+  <div id="topL">
+    <div id="place"><span id="placeTxt"></span></div>
+    <div id="icCard"><span class="ic">🎫 IC</span><b id="icTxt"></b><span id="clock"></span></div>
+  </div>
+  <div id="banner" class="hide">
+    <div class="bt"><span id="banDest"></span></div>
+    <div id="banMain"></div>
+    <div id="banSub"></div>
+    <div id="banLegs"></div>
+  </div>
+  <canvas id="mini" title="ちず"></canvas>
+  <div id="board" class="hide"></div>
+  <div id="lcd" class="hide"></div>
+  <div id="rbtns">
+    <button id="btnMap" class="rb">🗺️<small>ちず</small></button>
+    <button id="btnAuto" class="rb">🤖<small>じぶんで</small></button>
+    <button id="btnCam" class="rb">🎥<small>うしろ</small></button>
+    <button id="btnSnd" class="rb">🔊<small>おと</small></button>
+    <button id="btnVoice" class="rb">🗣️<small>こえ</small></button>
+    <button id="btnMenu" class="rb">⏸️<small>メニュー</small></button>
+  </div>
+  <div id="rideBtns" class="hide"><button id="btnCab" class="rb wide">🚆<small>まえを みる</small></button></div>
+  <div id="joy"><div id="knob"></div></div>
+  <button id="btnAction" class="hide"></button>
+  <div id="toast"></div>
+  <div id="stampPop" class="hide"></div>
+  <div id="confetti"></div>
+</section>
+
+<!-- ちず -->
+<div id="mapModal" class="modal hide">
+  <div class="mbox wide">
+    <div class="mhead"><b>🗺️ ろせんず ・ いきたい えきを えらぼう</b><button class="x" data-close="mapModal">✕</button></div>
+    <div class="mapwrap">
+      <canvas id="bigMap"></canvas>
+      <div class="mapside">
+        <div id="mapList"></div>
+        <div id="mapInfo"></div>
+        <div class="gobtns">
+          <button id="btnGo" class="bigbtn sm">🚶 じぶんで いく</button>
+          <button id="btnGoAuto" class="bigbtn sm alt">🤖 おまかせで いく</button>
+          <button id="btnStop" class="midbtn">あんない を やめる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="missionModal" class="modal hide">
+  <div class="mbox">
+    <div class="mhead"><b>⭐ ミッション</b><button class="x" data-close="missionModal">✕</button></div>
+    <div id="missionList"></div>
+  </div>
+</div>
+
+<div id="stampModal" class="modal hide">
+  <div class="mbox">
+    <div class="mhead"><b>🏅 えき スタンプちょう</b><button class="x" data-close="stampModal">✕</button></div>
+    <p id="stampInfo" class="info"></p>
+    <div id="stampList"></div>
+  </div>
+</div>
+
+<div id="chargeModal" class="modal hide">
+  <div class="mbox small">
+    <div class="mhead"><b>💴 IC カードに チャージ</b><button class="x" data-close="chargeModal">✕</button></div>
+    <div id="chargeBody"></div>
+    <p class="info">おかねは ママの おさいふから。こどもの うんちんは おとなの はんぶん くらい（めやす）。</p>
+  </div>
+</div>
+
+<div id="menuModal" class="modal hide">
+  <div class="mbox small">
+    <div class="mhead"><b>⏸️ メニュー</b><button class="x" data-close="menuModal">✕</button></div>
+    <div class="menu">
+      <button id="btnResume" class="bigbtn sm">▶ つづける</button>
+      <button id="btnMenuMissions" class="midbtn">⭐ ミッション</button>
+      <button id="btnMenuStamps" class="midbtn">🏅 スタンプちょう</button>
+      <button id="btnToTitle" class="midbtn">🏠 タイトルへ</button>
+    </div>
+    <p class="info">そうさ: ひだりしたの まる（または WASD・やじるし）で あるく。がめんを なぞると まわりを みる。2ほんゆび・ホイールで ちかく／とおく。スペースで おまかせ、M で ちず、C で カメラ。</p>
+  </div>
+</div>
+
+<div id="goalModal" class="modal hide">
+  <div class="mbox small goal">
+    <div id="goalBody"></div>
+    <button class="bigbtn sm" data-close="goalModal">やったね！</button>
+  </div>
+</div>
+
+<script src="js/math.js?v=6202dbc"></script>
+<script src="js/build.js?v=6202dbc"></script>
+<script src="js/gl.js?v=6202dbc"></script>
+<script src="js/data.js?v=6202dbc"></script>
+<script src="js/nav.js?v=6202dbc"></script>
+<script src="js/signs.js?v=6202dbc"></script>
+<script src="js/track.js?v=6202dbc"></script>
+<script src="js/station.js?v=6202dbc"></script>
+<script src="js/people.js?v=6202dbc"></script>
+<script src="js/train.js?v=6202dbc"></script>
+<script src="js/city.js?v=6202dbc"></script>
+<script src="js/audio.js?v=6202dbc"></script>
+<script src="js/player.js?v=6202dbc"></script>
+<script src="js/guide.js?v=6202dbc"></script>
+<script src="js/ui.js?v=6202dbc"></script>
+<script src="js/main.js?v=6202dbc"></script>
+</body>
+</html>
