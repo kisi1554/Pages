@@ -1,0 +1,208 @@
+'use strict';
+// せんろの みち・えき・地形
+// ざひょう: x = ひがし、z = みなみ、y = うえ。ゲームの 1 = 1m（ほんものの やく 1/4 の ながさ）
+
+const RAIL_Y = 2.6;       // レールの うえ
+const GAUGE = 1.067;      // 3フィート6インチ（いまの JR と おなじ）
+
+const Route = (() => {
+  // ほんものの ちずを 1/4 に ちぢめた とおりみち（よこはま → しんばし）
+  const CP = [
+    [150, 250], [62, 110], [0, 0], [-40, -170], [-95, -400], [-125, -575], [-20, -790], [230, -1060], [600, -1330],
+    [1022, -1583], [1300, -1880], [1497, -2220], [1650, -2600], [1820, -3100], [2000, -3650], [2200, -4250],
+    [2380, -4700], [2450, -4913], [2540, -5130], [2660, -5420], [2800, -5700], [2950, -5900], [3020, -6000], [3100, -6100],
+  ];
+  // centripetal Catmull-Rom で こまかく
+  const raw = [];
+  for (let i = 0; i < CP.length - 1; i++) {
+    const p0 = CP[Math.max(0, i - 1)], p1 = CP[i], p2 = CP[i + 1], p3 = CP[Math.min(CP.length - 1, i + 2)];
+    const N = 40;
+    for (let k = 0; k < N; k++) {
+      const t = k / N, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      raw.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  raw.push(CP[CP.length - 1]);
+  // 2m ごとに ならべなおす
+  const STEP = 2;
+  const acc = [0];
+  for (let i = 1; i < raw.length; i++) acc.push(acc[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+  const total = acc[acc.length - 1];
+  const N = Math.floor(total / STEP);
+  const X = new Float32Array(N + 1), Z = new Float32Array(N + 1);
+  let j = 0;
+  for (let i = 0; i <= N; i++) {
+    const s = i * STEP;
+    while (j < acc.length - 2 && acc[j + 1] < s) j++;
+    const t = (s - acc[j]) / (acc[j + 1] - acc[j] || 1);
+    X[i] = raw[j][0] + (raw[j + 1][0] - raw[j][0]) * t;
+    Z[i] = raw[j][1] + (raw[j + 1][1] - raw[j][1]) * t;
+  }
+  const LEN = N * STEP;
+
+  function pos(s) {
+    s = clamp(s, 0, LEN);
+    const f = s / STEP, i = Math.min(N - 1, Math.floor(f)), t = f - i;
+    return [X[i] + (X[i + 1] - X[i]) * t, Z[i] + (Z[i + 1] - Z[i]) * t];
+  }
+  function tan(s) {
+    const a = pos(s - 3), b = pos(s + 3), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  }
+  // すすむ むき（しんばし むき）の みぎ = うみがわ
+  function right(s) { const t = tan(s); return [-t[1], t[0]]; }
+  function world(s, d) { const p = pos(s), r = right(s); return [p[0] + r[0] * d, p[1] + r[1] * d]; }
+  // x,z に いちばん ちかい せんろの いち
+  function project(x, z) {
+    let best = 1e18, bi = 0;
+    for (let i = 0; i <= N; i += 8) { const dx = X[i] - x, dz = Z[i] - z, d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+    const a = Math.max(0, bi - 10), b = Math.min(N, bi + 10);
+    for (let i = a; i <= b; i++) { const dx = X[i] - x, dz = Z[i] - z, d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+    // となりの くぎりの なかで こまかく
+    let s = bi * STEP;
+    const i0 = Math.max(0, bi - 1), i1 = Math.min(N, bi + 1);
+    const ax = X[i0], az = Z[i0], bx = X[i1], bz = Z[i1];
+    const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1;
+    let t = ((x - ax) * vx + (z - az) * vz) / L2;
+    t = clamp(t, 0, 1);
+    s = (i0 + t * (i1 - i0)) * STEP;
+    const p = pos(s), r = right(s);
+    let d = (x - p[0]) * r[0] + (z - p[1]) * r[1];
+    // はしっこの さきは まっすぐ のばして かんがえる
+    if (s <= 0.01 || s >= LEN - 0.01) {
+      const tt = tan(s), along = (x - p[0]) * tt[0] + (z - p[1]) * tt[1];
+      s += along;
+    }
+    return { s, d };
+  }
+  return { pos, tan, right, world, project, get LEN() { return LEN; }, X, Z, N, STEP };
+})();
+
+// ---- えき ------------------------------------------------------------
+// km = よこはまからの ほんものの きょり（だいたい）
+const STATIONS = [
+  { id: 'yokohama', kanji: '横浜', kana: 'よこはま', roma: 'YOKOHAMA', km: 0, cp: [0, 0], big: true },
+  { id: 'kanagawa', kanji: '神奈川', kana: 'かながわ', roma: 'KANAGAWA', km: 2.6, cp: [-125, -575] },
+  { id: 'tsurumi', kanji: '鶴見', kana: 'つるみ', roma: 'TSURUMI', km: 7.6, cp: [1022, -1583] },
+  { id: 'kawasaki', kanji: '川崎', kana: 'かわさき', roma: 'KAWASAKI', km: 10.8, cp: [1497, -2220] },
+  { id: 'shinagawa', kanji: '品川', kana: 'しながわ', roma: 'SHINAGAWA', km: 24.2, cp: [2450, -4913] },
+  { id: 'shimbashi', kanji: '新橋', kana: 'しんばし', roma: 'SHIMBASHI', km: 29.0, cp: [2950, -5900], big: true },
+];
+const PLAT_LEN = 84;  // ホームの ながさ
+for (const st of STATIONS) st.s = Route.project(st.cp[0], st.cp[1]).s;
+
+// ほんものの km ⇔ ゲームの s
+function kmToS(km) {
+  const A = STATIONS;
+  if (km <= A[0].km) return A[0].s + (km - A[0].km) * 250;
+  for (let i = 0; i < A.length - 1; i++) {
+    if (km <= A[i + 1].km) return lerp(A[i].s, A[i + 1].s, (km - A[i].km) / (A[i + 1].km - A[i].km));
+  }
+  return A[A.length - 1].s + (km - A[A.length - 1].km) * 250;
+}
+function sToKm(s) {
+  const A = STATIONS;
+  if (s <= A[0].s) return A[0].km;
+  for (let i = 0; i < A.length - 1; i++) {
+    if (s <= A[i + 1].s) return lerp(A[i].km, A[i + 1].km, (s - A[i].s) / (A[i + 1].s - A[i].s));
+  }
+  return A[A.length - 1].km;
+}
+
+// km で きめた ふしめから なめらかに ひく
+function keyed(tbl) {
+  const pts = tbl.map(([km, v]) => [kmToS(km), v]);
+  return (s) => {
+    if (s <= pts[0][0]) return pts[0][1];
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (s <= pts[i + 1][0]) return lerp(pts[i][1], pts[i + 1][1], smooth((s - pts[i][0]) / (pts[i + 1][0] - pts[i][0])));
+    }
+    return pts[pts.length - 1][1];
+  };
+}
+
+// うみぎわ（せんろから うみがわへ なんm で うみ）。マイナス = せんろが うみの うえ
+const coastAt = keyed([[-2, 160], [-0.2, 130], [0.25, 120], [0.45, -150], [2.0, -150], [2.35, 90], [4, 170], [6.5, 230],
+  [7.6, 330], [9, 420], [11, 520], [14, 380], [18, 260], [21, 190], [23.4, 110], [24.2, 70], [24.55, 40], [24.9, -70],
+  [27.3, -70], [27.8, 60], [28.5, 160], [29, 230], [31, 260]]);
+// 西がわの おかの はじまり（m）と たかさ
+const hillStartAt = keyed([[-2, 200], [0, 230], [1.2, 300], [2.6, 110], [4, 200], [6, 500], [8, 1100], [11, 1500],
+  [16, 1300], [20, 500], [23, 170], [25, 200], [27.5, 300], [29, 700], [31, 800]]);
+const hillAmpAt = keyed([[-2, 40], [0, 45], [1.5, 32], [2.6, 34], [5, 28], [8, 18], [12, 14], [18, 18], [21, 24],
+  [23.5, 26], [26, 30], [28, 18], [31, 10]]);
+// 東海道（とうかいどう）の みち。せんろから 西へ なんm
+const roadAt = keyed([[-2, -260], [1.2, -230], [2.3, -55], [4, -80], [7.6, -70], [10.8, -110], [14, -150], [20, -120],
+  [23.6, -60], [24.4, -95], [25.2, -95], [27, -95], [28.5, -140], [31, -160]]);
+// まちの こさ
+const townAt = keyed([[-2, 1], [0.3, 0.9], [1.1, 0.15], [2.3, 0.95], [3.4, 0.3], [5.5, 0.15], [7.6, 0.6], [9, 0.15],
+  [10.8, 0.95], [12, 0.25], [14, 0.1], [19, 0.15], [21, 0.45], [22.5, 0.3], [23.8, 0.95], [25, 0.7], [27, 0.8],
+  [28.6, 1], [31, 1]]);
+const RIVERS = [
+  { name: 'tsurumigawa', km: 7.25, w: 46 },
+  { name: 'rokugogawa', km: 11.55, w: 120 },
+];
+for (const r of RIVERS) r.s = kmToS(r.km);
+const EMBANK = [ // うみの うえの どて
+  { name: 'noge', s0: kmToS(0.4), s1: kmToS(2.1) },
+  { name: 'takanawa', s0: kmToS(24.85), s1: kmToS(27.45) },
+];
+
+function riverAt(s, pad = 0) {
+  for (const r of RIVERS) if (Math.abs(s - r.s) < r.w / 2 + pad) return r;
+  return null;
+}
+function stationAt(s, pad = 0) {
+  for (const st of STATIONS) if (s > st.s - PLAT_LEN - 40 - pad && s < st.s + 30 + pad) return st;
+  return null;
+}
+
+// 地形の たかさ
+function terrainH(s, d, x, z) {
+  const c = coastAt(s);
+  let h = 1.25 + (Noise.fbm(x * 0.012, z * 0.012, 3) - 0.5) * 0.7;
+  // おか
+  const hs = hillStartAt(s);
+  if (d < -hs) {
+    const t = smooth((-d - hs) / 260);
+    const n = Noise.fbm(x * 0.0045 + 7, z * 0.0045 - 3, 4);
+    h += hillAmpAt(s) * t * (0.35 + 1.2 * n * n + 0.25 * Noise.n2(x * 0.03, z * 0.03));
+  }
+  // うみ
+  const sea = d - c;
+  if (sea > -26) {
+    const t = smooth((sea + 26) / 52);
+    let deep = -3.6 - Math.min(Math.max(sea, 0), 900) * 0.012;
+    h = lerp(h, deep, t);
+  }
+  // 川
+  for (const r of RIVERS) {
+    const ds = Math.abs(s - r.s);
+    const wob = Math.sin(d * 0.006 + r.km) * 40 * smooth((Math.abs(d) - 60) / 300);
+    const dd = Math.abs(s + wob - r.s);
+    if (dd < r.w / 2 + 30) h = lerp(h, -2.8, smooth((r.w / 2 + 30 - dd) / 30));
+    void ds;
+  }
+  // せんろの まわりは たいらに（どては べつに つくる）
+  if (Math.abs(d) < 40 && sea < -26) {
+    const t = smooth((40 - Math.abs(d)) / 30);
+    h = lerp(h, 1.5, t * 0.85);
+  }
+  // えきの まわり
+  for (const st of STATIONS) {
+    const a = st.s - PLAT_LEN - 70, b = st.s + 50;
+    if (s > a - 60 && s < b + 60 && d > -90 && d < 14) {
+      const ts = Math.min(smooth((s - (a - 60)) / 60), smooth((b + 60 - s) / 60));
+      const td = Math.min(smooth((d + 90) / 25), smooth((14 - d) / 8));
+      h = lerp(h, 2.35, ts * td);
+    }
+  }
+  return h;
+}
+
+// 1872年の えきの いち（km）と つぎの えきまでの じかん などの 表示よう
+function nextStation(s, dir) {
+  if (dir > 0) { for (const st of STATIONS) if (st.s > s + 1) return st; }
+  else { for (let i = STATIONS.length - 1; i >= 0; i--) if (STATIONS[i].s < s - 1) return STATIONS[i]; }
+  return null;
+}

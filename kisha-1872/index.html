@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>タイムスリップ1872 はじめての きしゃ</title>
+<meta name="description" content="1872年（明治5年）、日本で はじめての 鉄道 よこはま〜しんばし を 3Dで たいけん。じぶんで うんてんも できるよ。">
+<meta name="theme-color" content="#2b2118">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚂</text></svg>">
+<link rel="stylesheet" href="style.css?v=bc34e1d">
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- タイトル -->
+<section id="title">
+  <div class="tbox">
+    <p class="tkicker">タイムスリップ <b>1872</b></p>
+    <h1>はじめての きしゃ</h1>
+    <p class="tsub"><ruby>横浜<rt>よこはま</rt></ruby> 〜 <ruby>新橋<rt>しんばし</rt></ruby> ・ にほん さいしょの てつどう</p>
+    <div id="loading">
+      <p id="loadMsg">めいじの せかいを つくっているよ…</p>
+      <div class="bar"><i id="loadBar"></i></div>
+    </div>
+    <div id="titleBtns" class="hide">
+      <div class="big2">
+        <button id="btnAuto" class="bigbtn auto">🎫<span>のって たのしむ<small>おまかせ うんてん</small></span></button>
+        <button id="btnManual" class="bigbtn man">🧑‍✈️<span>じぶんで うんてん<small>レバー・ブレーキ・せきたん</small></span></button>
+      </div>
+      <div class="opt">
+        <span class="ol">いきさき</span>
+        <button data-dir="1">よこはま → しんばし</button>
+        <button data-dir="-1">しんばし → よこはま</button>
+      </div>
+      <div class="opt">
+        <span class="ol">じかん</span>
+        <button data-tod="asa">🌅 あさ</button>
+        <button data-tod="hiru">☀️ ひる</button>
+        <button data-tod="yugata">🌇 ゆうがた</button>
+      </div>
+      <div class="opt">
+        <button id="btnStamps">📒 スタンプちょう</button>
+        <button id="btnSoundT">🔊 おと あり</button>
+      </div>
+    </div>
+  </div>
+  <p class="tfoot">ほごしゃの かたへ：1872年（明治5年）開業時の 新橋〜横浜（約29km・駅は6つ）を もとにした 3D たいけんです。景色は 当時の 地形を 1/4 に ちぢめた イメージです。</p>
+</section>
+
+<!-- タイムスリップ -->
+<section id="slip" class="hide" aria-hidden="true">
+  <div class="rings"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="slipc">
+    <p class="slipy" id="slipYear">2026</p>
+    <p class="slips" id="slipSub">めいじ 5ねん へ ようこそ！</p>
+  </div>
+</section>
+<p id="introText"></p>
+
+<!-- うんてん がめん -->
+<section id="hud" class="hide" data-mode="auto">
+  <div class="top">
+    <div id="routeBar" class="route"></div>
+    <div class="topRow">
+      <span id="nextSt"></span>
+      <span id="clock"></span>
+      <button id="btnSound" class="ib" aria-label="おと">🔊</button>
+      <button id="btnMenu" class="ib" aria-label="メニュー">☰</button>
+    </div>
+  </div>
+  <div class="cams">
+    <button data-cam="cab">🚂<small>うんてんせき</small></button>
+    <button data-cam="window">🪟<small>まど</small></button>
+    <button data-cam="chase">🎥<small>そとから</small></button>
+    <button data-cam="sky">🕊️<small>そらから</small></button>
+    <button data-cam="side">🌾<small>せんろわき</small></button>
+  </div>
+  <div id="stopGuide" class="hide"><div class="sg"><i id="stopMark"></i></div><span id="stopText"></span></div>
+  <div id="hint"></div>
+  <div class="bottom">
+    <div class="gauges">
+      <div class="gauge"><div class="dial"><i id="speedNeedle"></i></div><span><b id="speedNum">0</b><small>キロ</small></span><em>はやさ</em></div>
+      <div class="gauge" id="presBox"><div class="dial pres"><i id="presNeedle"></i></div><em>じょうき</em></div>
+      <div class="fire"><div class="fb"><i id="fireBar"></i></div><em>ひ</em></div>
+    </div>
+    <div id="reg" class="manual-only" aria-label="かげんべん">
+      <button data-n="4">4</button><button data-n="3">3</button><button data-n="2">2</button><button data-n="1">1</button>
+      <button data-n="0" class="on">とめる</button>
+      <em>レバー</em>
+    </div>
+    <div class="acts">
+      <button id="btnWhistle" class="act w">📯<small>きてき</small></button>
+      <button id="btnCoal" class="act c manual-only">⛏️<small>せきたん</small></button>
+      <button id="btnBrake" class="act b manual-only">✋<small>ブレーキ</small></button>
+      <button id="btnFf" class="act f auto-only">⏩ ×1</button>
+    </div>
+  </div>
+  <button id="btnMode" class="modeBtn"><span class="auto-only">🧑‍✈️ じぶんで</span><span class="manual-only">🎫 おまかせ</span></button>
+</section>
+
+<div id="toast"><p id="toastText"></p><small id="toastNote"></small></div>
+
+<!-- えきの カード -->
+<section id="card" class="modal hide">
+  <div class="panel">
+    <div class="ch"><span id="cardEmoji"></span><h2 id="cardTitle"></h2></div>
+    <div id="cardStars" class="stars hide"></div>
+    <div class="cb">
+      <div id="cardStamp" class="stampBig"></div>
+      <p id="cardBody"></p>
+    </div>
+    <p id="cardNote" class="note"></p>
+    <button id="cardGo" class="go">しゅっぱつ！</button>
+  </div>
+</section>
+
+<section id="result" class="modal hide">
+  <div class="panel">
+    <h2>🎉 とうちゃく おめでとう！</h2>
+    <div id="resultBody"></div>
+    <div class="rbtns">
+      <button id="resAgain">🔁 もういちど</button>
+      <button id="resBack">↩️ かえりみち</button>
+      <button id="resStamps">📒 スタンプ</button>
+      <button id="resTitle">🏠 タイトル</button>
+    </div>
+  </div>
+</section>
+
+<section id="stamps" class="modal hide">
+  <div class="panel wide">
+    <h2>📒 えき スタンプちょう</h2>
+    <div id="stampGrid" class="sgrid"></div>
+    <p id="stampBest" class="note"></p>
+    <button id="stampsClose" class="go">とじる</button>
+  </div>
+</section>
+
+<section id="menu" class="modal hide">
+  <div class="panel">
+    <h2>メニュー</h2>
+    <p class="help">ゆびで がめんを うごかすと まわりを みまわせるよ。2ほんゆびで ちかく・とおく。<br>キーボード: ↑↓ レバー ／ スペース ブレーキ ／ H きてき ／ C せきたん ／ 1〜5 カメラ</p>
+    <div class="rbtns">
+      <button id="menuStamps">📒 スタンプちょう</button>
+      <button id="menuTitle">🏠 タイトルへ</button>
+      <button id="menuClose">▶️ つづける</button>
+    </div>
+  </div>
+</section>
+
+<div id="confetti" class="hide"></div>
+
+<script src="js/math.js?v=bc34e1d"></script>
+<script src="js/build.js?v=bc34e1d"></script>
+<script src="js/gl.js?v=bc34e1d"></script>
+<script src="js/route.js?v=bc34e1d"></script>
+<script src="js/models.js?v=bc34e1d"></script>
+<script src="js/world.js?v=bc34e1d"></script>
+<script src="js/train.js?v=bc34e1d"></script>
+<script src="js/data.js?v=bc34e1d"></script>
+<script src="js/audio.js?v=bc34e1d"></script>
+<script src="js/main.js?v=bc34e1d"></script>
+</body>
+</html>

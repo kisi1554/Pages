@@ -1,0 +1,844 @@
+'use strict';
+// ゲームの すすめかた・カメラ・がめんの ボタン
+
+const $ = (id) => document.getElementById(id);
+const SAVE_KEY = 'kisha1872-v1';
+
+// ---- ほぞん -------------------------------------------------------------------
+const save = (() => {
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) { d = {}; }
+  d.stamps = d.stamps || {}; d.badges = d.badges || {};
+  d.pittari = d.pittari || 0; d.coal = d.coal || 0; d.trips = d.trips || 0;
+  if (d.sound === undefined) d.sound = true;
+  d.tod = d.tod || 'asa'; d.dir = d.dir || 1; d.best = d.best || {};
+  return d;
+})();
+function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ほぞん できなくても あそべる */ } }
+
+// ---- あかるさ -------------------------------------------------------------------
+function sunVec(az, el) {
+  const a = az * Math.PI / 180, e = el * Math.PI / 180;
+  return [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)];
+}
+const ENVS = {
+  asa: { label: 'あさ', clock: 8 * 60 + 5, sunDir: sunVec(115, 17), sunCol: [1.2, 1.02, 0.8], skyAmb: [0.46, 0.55, 0.7], gndAmb: [0.36, 0.32, 0.27],
+    zenith: hex('#5b8fd8'), horizon: hex('#e7dccb'), sunGlow: [0.45, 0.32, 0.15], cloudLit: hex('#fff3e2'), cloudShade: hex('#9aa0b4'),
+    waterCol: hex('#2e6079'), glow: 0.15, fogD: 1 / 1700, wire: [0.18, 0.18, 0.2], sign: [1.0, 0.97, 0.9] },
+  hiru: { label: 'ひる', clock: 12 * 60 + 10, sunDir: sunVec(185, 48), sunCol: [1.12, 1.08, 0.98], skyAmb: [0.5, 0.58, 0.72], gndAmb: [0.36, 0.34, 0.3],
+    zenith: hex('#3b7bd6'), horizon: hex('#cfe0f0'), sunGlow: [0.22, 0.2, 0.14], cloudLit: hex('#ffffff'), cloudShade: hex('#a8b2c4'),
+    waterCol: hex('#2a5f85'), glow: 0.12, fogD: 1 / 1800, wire: [0.15, 0.15, 0.17], sign: [1.05, 1.05, 1.02] },
+  yugata: { label: 'ゆうがた', clock: 16 * 60 + 40, sunDir: sunVec(248, 6), sunCol: [1.35, 0.74, 0.38], skyAmb: [0.42, 0.4, 0.55], gndAmb: [0.32, 0.24, 0.22],
+    zenith: hex('#33467e'), horizon: hex('#f0a46c'), sunGlow: [0.95, 0.45, 0.15], cloudLit: hex('#ffb47c'), cloudShade: hex('#5e5372'),
+    waterCol: hex('#2c4462'), glow: 1.0, fogD: 1 / 1500, wire: [0.1, 0.09, 0.1], sign: [0.85, 0.7, 0.6], stars: 0.0 },
+};
+
+// ---- じょうたい ---------------------------------------------------------------------
+const game = {
+  state: 'loading', mode: 'auto', dir: save.dir, tod: save.tod, cam: 'chase', time: 0, clock: 0,
+  nextIdx: 1, order: [], visited: [], ffwd: 1, spotsShown: new Set(), coalCD: 0, lastKm: 0,
+  ctrl: { reg: 0, brake: 0, emergency: false }, brakeHeld: false, regNotch: 0, hintT: 0,
+};
+let R, world, tiles = [], farMesh, wireMesh, signMesh, signTex, train, smoke, birdB, birdMesh;
+const snd = new Sound();
+snd.on = save.sound;
+
+const cams = {
+  cab: { yaw: 0.07, pitch: -0.06 },
+  window: { yaw: 0, pitch: -0.02, side: -1, dist: 0.6 },
+  chase: { yaw: 2.4, pitch: 0.2, dist: 24 },
+  sky: { yaw: 0.6, pitch: 0.75, dist: 140 },
+  side: { pos: null, timer: 0 },
+};
+const camState = { eye: [0, 50, 0], tgt: [0, 0, -100], blend: 1, fromEye: null, fromTgt: null, near: 0.5, fov: 60 };
+
+// ---- はじまり ---------------------------------------------------------------------
+function boot() {
+  try { R = new Renderer($('gl')); }
+  catch (e) {
+    $('loadMsg').innerHTML = 'ごめんね。この きかいでは 3Dの えが うごかないみたい。<br><small>WebGL が つかえる ブラウザで ひらいてね。</small>';
+    console.error(e); return;
+  }
+  world = new World();
+  const steps = world.build();
+  let i = 0;
+  const t0 = performance.now();
+  const next = () => {
+    if (i < steps.length) {
+      const before = [...world.tiles.values()].reduce((a, t) => a + t.b.n, 0);
+      steps[i][1]();
+      world.stats['v_' + steps[i][0]] = [...world.tiles.values()].reduce((a, t) => a + t.b.n, 0) - before;
+      i++;
+      $('loadBar').style.width = Math.round((i / (steps.length + 1)) * 100) + '%';
+      setTimeout(next, 0);
+      return;
+    }
+    // GPU へ
+    let verts = 0;
+    for (const t of world.tiles.values()) {
+      const m = R.mesh(t.b);
+      if (m) { tiles.push(m); verts += m.count; }
+      t.b = null;
+    }
+    farMesh = R.mesh(world.far);
+    wireMesh = R.lineMesh(world.lines);
+    signTex = R.texture(makeSignAtlas());
+    signMesh = R.texSignMesh(world.signs);
+    train = new Train(R);
+    smoke = new Smoke();
+    birdB = new MeshBuilder(2048);
+    console.log('world', Math.round(performance.now() - t0) + 'ms', 'verts', verts, 'tiles', tiles.length, world.stats);
+    window.__stats = { verts, ms: Math.round(performance.now() - t0), tiles: tiles.length, ...world.stats };
+    $('loadBar').style.width = '100%';
+    setupTitleScene();
+    game.state = 'title';
+    $('loading').classList.add('hide');
+    $('titleBtns').classList.remove('hide');
+    requestAnimationFrame(frame);
+  };
+  setTimeout(next, 30);
+}
+
+function stopS(st, dir) { return dir > 0 ? st.s - 2 : st.s - PLAT_LEN + 6; }
+function stationOrder(dir) { return dir > 0 ? STATIONS.slice() : STATIONS.slice().reverse(); }
+
+function setupTitleScene() {
+  game.order = stationOrder(game.dir);
+  const st = game.order[0];
+  train.reset(stopS(st, game.dir), game.dir);
+  train.v = 0;
+  game.cam = 'title';
+}
+
+// ---- タイトル --------------------------------------------------------------------
+function renderTitleOptions() {
+  document.querySelectorAll('[data-dir]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.dir === game.dir)));
+  document.querySelectorAll('[data-tod]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tod === game.tod)));
+  $('btnSoundT').textContent = snd.on ? '🔊 おと あり' : '🔇 おと なし';
+  $('btnSound').textContent = snd.on ? '🔊' : '🔇';
+}
+function startGame(mode) {
+  snd.init(); snd.setOn(snd.on);
+  game.mode = mode;
+  game.order = stationOrder(game.dir);
+  game.nextIdx = 1; game.visited = []; game.finale = false; game.atsWarn = false; game.spotsShown = new Set(); game.results = [];
+  game.time = 0; game.clock = ENVS[game.tod].clock; game.ffwd = 1; game.coalUsed = 0;
+  const st = game.order[0];
+  train.reset(stopS(st, game.dir), game.dir);
+  game.lastKm = sToKm(train.s);
+  game.regNotch = 0; game.ctrl = { reg: 0, brake: 1, emergency: false };
+  $('title').classList.add('hide');
+  // タイムスリップ
+  game.state = 'slip';
+  const slip = $('slip');
+  slip.classList.remove('hide'); slip.classList.add('run');
+  snd.slip();
+  const yr = $('slipYear'), t0 = performance.now();
+  const tick = () => {
+    const t = clamp((performance.now() - t0) / 2600, 0, 1);
+    const e = 1 - Math.pow(1 - t, 3);
+    yr.textContent = Math.round(lerp(2026, 1872, e));
+    if (t < 1) requestAnimationFrame(tick);
+    else {
+      $('slipSub').classList.add('show');
+      setTimeout(() => {
+        slip.classList.add('fade');
+        beginIntro();
+        setTimeout(() => { slip.classList.add('hide'); slip.classList.remove('run', 'fade'); $('slipSub').classList.remove('show'); }, 900);
+      }, 1500);
+    }
+  };
+  requestAnimationFrame(tick);
+}
+function beginIntro() {
+  game.state = 'intro';
+  game.introT = 0;
+  game.cam = 'intro';
+  $('introText').innerHTML = rb(`<b>めいじ5ねん（1872ねん）10がつ</b><br>{${game.order[0].kanji}|${game.order[0].kana}}えき`);
+  $('introText').classList.add('show');
+  setTimeout(() => $('introText').classList.remove('show'), 4200);
+}
+function enterReady() {
+  game.state = 'ready';
+  setCam(game.mode === 'auto' ? 'chase' : 'cab', true);
+  $('hud').classList.remove('hide');
+  $('hud').dataset.mode = game.mode;
+  updateRouteBar(true);
+  showStationCard(game.order[0], { start: true });
+}
+
+// ---- えきの カード ------------------------------------------------------------------
+function showStationCard(st, opt = {}) {
+  const tx = STATION_TEXT[st.id];
+  $('cardEmoji').textContent = tx.emoji;
+  $('cardTitle').innerHTML = rb(tx.title);
+  $('cardBody').innerHTML = rb(tx.body);
+  $('cardNote').textContent = tx.note;
+  const st2 = $('cardStamp');
+  st2.innerHTML = stampSvg(st);
+  st2.classList.remove('pop'); void st2.offsetWidth; st2.classList.add('pop');
+  const stars = $('cardStars');
+  if (opt.stars) {
+    stars.innerHTML = '<span class="on">★</span>'.repeat(opt.stars) + '<span>★</span>'.repeat(3 - opt.stars) +
+      `<small>${opt.stars === 3 ? 'ぴったり！' : opt.stars === 2 ? 'じょうず！' : 'とまれたね！'}</small>`;
+    stars.classList.remove('hide');
+  } else stars.classList.add('hide');
+  const last = opt.final;
+  $('cardGo').textContent = opt.start ? 'しゅっぱつ しんこう！ 🚂' : last ? 'けっかを みる 🎉' : 'しゅっぱつ！ 🚂';
+  $('cardGo').onclick = () => {
+    $('card').classList.add('hide');
+    if (last) showResult();
+    else depart();
+  };
+  $('card').classList.remove('hide');
+}
+function stampSvg(st) {
+  const tx = STATION_TEXT[st.id];
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="6"/>
+  <circle cx="60" cy="60" r="44" fill="none" stroke="currentColor" stroke-width="2"/>
+  <text x="60" y="52" text-anchor="middle" font-size="30">${tx.emoji}</text>
+  <text x="60" y="82" text-anchor="middle" font-size="19" font-weight="bold" fill="currentColor">${st.kanji}</text>
+  <text x="60" y="100" text-anchor="middle" font-size="10" fill="currentColor">1872</text></svg>`;
+}
+
+function depart() {
+  const first = game.order[0];
+  if (game.nextIdx === 1 && !save.stamps[first.id]) { save.stamps[first.id] = true; store(); }
+  game.state = 'run';
+  snd.pea();
+  setTimeout(() => { snd.whistle(1.1); train.whistleT = 1.2; }, 700);
+  train.drain = 3;
+  game.ctrl.brake = 0;
+  game.departT = game.time;
+  if (game.mode === 'manual') hint('うえの レバーを あげると すすむよ！', 4);
+}
+
+// ---- がめんの ボタン -------------------------------------------------------------------
+function setNotch(n) {
+  game.regNotch = clamp(n, 0, 4);
+  document.querySelectorAll('#reg button').forEach((b) => b.classList.toggle('on', +b.dataset.n <= game.regNotch && +b.dataset.n > 0));
+  document.querySelector('#reg [data-n="0"]').classList.toggle('on', game.regNotch === 0);
+  snd.pop();
+}
+function whistle() {
+  snd.init();
+  if (train.whistleT > 0.3) return;
+  snd.whistle(1.2); train.whistleT = 1.3;
+}
+function shovel() {
+  if (game.coalCD > 0) return;
+  game.coalCD = 0.9;
+  train.shovel(); snd.shovel();
+  save.coal++; game.coalUsed++;
+  if (save.coal >= 30 && !save.badges.sekitan) { save.badges.sekitan = true; badgeToast('sekitan'); }
+  store();
+  const b = $('btnCoal'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+}
+function setCam(c, instant) {
+  if (c === game.cam) {
+    if (c === 'window') { cams.window.side *= -1; cams.window.yaw = 0; updateCamBtns(); }
+    return;
+  }
+  if (!instant) { camState.fromEye = camState.eye.slice(); camState.fromTgt = camState.tgt.slice(); camState.blend = 0; }
+  else camState.blend = 1;
+  game.cam = c;
+  if (c === 'side') cams.side.pos = null;
+  updateCamBtns();
+}
+function updateCamBtns() {
+  document.querySelectorAll('[data-cam]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === game.cam)));
+  const wb = document.querySelector('[data-cam="window"] small');
+  if (wb) wb.textContent = game.cam === 'window' ? (cams.window.side * game.dir > 0 ? 'うみがわ' : 'やまがわ') : 'まど';
+}
+let hintTimer = 0;
+function hint(text, sec = 3) {
+  const h = $('hint'); h.innerHTML = rb(text); h.classList.add('show');
+  clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.remove('show'), sec * 1000);
+}
+let toastTimer = 0;
+function spotToast(sp) {
+  let text = sp.html;
+  if (game.dir < 0) text = text.replace(/ひだり|みぎ/g, (m) => (m === 'ひだり' ? 'みぎ' : 'ひだり'));
+  $('toastText').innerHTML = text;
+  $('toastNote').textContent = sp.note || '';
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 11000);
+  snd.chime();
+}
+function badgeToast(id) {
+  const b = STAMP_EXTRA.find((x) => x.id === id);
+  if (!b) return;
+  hint(`${b.emoji} バッジ「${b.name}」を もらったよ！`, 4);
+  snd.chime();
+}
+
+// ---- とうちゃく ---------------------------------------------------------------------
+function arrive(st, D) {
+  game.state = 'stopped';
+  const err = Math.abs(D);
+  const stars = game.mode === 'manual' ? (err < 2 ? 3 : err < 6 ? 2 : 1) : 0;
+  if (stars === 3) { save.pittari++; if (save.pittari >= 3 && !save.badges.pittari) { save.badges.pittari = true; setTimeout(() => badgeToast('pittari'), 2500); } }
+  const fresh = !save.stamps[st.id];
+  save.stamps[st.id] = true;
+  game.visited.push(st.id);
+  game.results.push({ st, stars, err });
+  store();
+  snd.bell();
+  const final = game.nextIdx >= game.order.length - 1;
+  game.nextIdx++;
+  if (final) {
+    finish();
+    setTimeout(() => showStationCard(st, { stars, final: true, fresh }), 2600);
+  } else {
+    setTimeout(() => showStationCard(st, { stars, fresh }), 1300);
+  }
+}
+function passStation(st) {
+  game.results.push({ st, stars: 0, passed: true });
+  game.nextIdx++;
+  hint(`あっ、${st.kana}えきを とおりすぎちゃった！ つぎは とまろうね`, 4);
+}
+function finish() {
+  save.trips++;
+  save.badges.zenku = true;
+  if (game.dir < 0) save.badges.kaeri = true;
+  if (game.tod === 'yugata') save.badges.yugata = true;
+  if (game.mode === 'manual') save.badges.kikanshi = true;
+  const key = game.dir > 0 ? 'up' : 'down';
+  const mins = Math.round((game.clock - ENVS[game.tod].clock));
+  if (!save.best[key] || mins < save.best[key]) save.best[key] = mins;
+  store();
+  snd.cheer();
+  setTimeout(() => snd.whistle(2.0), 600);
+  confetti();
+  game.finale = true;
+  cams.chase.dist = 30; cams.chase.pitch = 0.22;
+  setCam('chase');
+}
+function showResult() {
+  game.state = 'result';
+  const mins = Math.round(game.clock - ENVS[game.tod].clock);
+  const rows = game.results.map((r) => `<li><span>${r.st.kana}</span><span>${r.passed ? 'つうか' : r.stars ? '★'.repeat(r.stars) : '🏁'}</span></li>`).join('');
+  $('resultBody').innerHTML = `<p class="big">${game.order[0].kana} → ${game.order[game.order.length - 1].kana}<br>
+    <b>${mins}ぷん</b> で とうちゃく！<small>（ほんとうは 53ぷん）</small></p>
+    <ul class="rlist">${rows}</ul>
+    <p>くべた せきたん: ${game.coalUsed}かい ／ のった かいすう: ${save.trips}かい</p>`;
+  $('result').classList.remove('hide');
+}
+function confetti() {
+  const box = $('confetti'); box.innerHTML = '';
+  const cols = ['#c8102e', '#ffffff', '#f2c230', '#2f7d4a', '#3a6fd8'];
+  for (let i = 0; i < 80; i++) {
+    const s = document.createElement('i');
+    s.style.left = Math.random() * 100 + '%';
+    s.style.background = cols[i % cols.length];
+    s.style.animationDelay = Math.random() * 1.5 + 's';
+    s.style.animationDuration = 2.5 + Math.random() * 2 + 's';
+    box.appendChild(s);
+  }
+  box.classList.remove('hide');
+  setTimeout(() => box.classList.add('hide'), 6000);
+}
+
+// ---- じどう うんてん -------------------------------------------------------------------
+function targetStation() { return game.order[game.nextIdx] || null; }
+function autopilot() {
+  const st = targetStation(), v = train.v;
+  if (!st) return { reg: 0, brake: 1 };
+  const D = (stopS(st, game.dir) - train.s) * game.dir;
+  const bdec = 0.7;
+  const need = (v * v) / (2 * Math.max(D - 0.4, 0.25));
+  if (D < 0.6 && v < 0.8) return { reg: 0, brake: 1 };
+  if (need > bdec || (D < 14 && v > Math.sqrt(2 * bdec * Math.max(D, 0.1)) + 0.3)) return { reg: 0, brake: clamp(need / 1.05, 0.25, 1) };
+  let vt = 15.5;
+  if (riverAt(train.s, 40)) vt = 11;
+  if (D < 30) vt = Math.max(1.5, Math.sqrt(2 * bdec * 0.6 * D));
+  const reg = v < vt - 2 ? 1 : clamp((vt + 0.5 - 6) / 12, 0.08, 1);
+  return { reg: v > vt + 0.3 ? 0 : reg, brake: v > vt + 1.5 ? 0.3 : 0 };
+}
+
+// ---- まいかいの けいさん ------------------------------------------------------------------
+function update(dt) {
+  game.time += dt;
+  if (game.state === 'intro') {
+    game.introT += dt;
+    if (game.introT > 5.2) enterReady();
+  }
+  const running = game.state === 'run';
+  if (running) {
+    const sdt = dt * game.ffwd;
+    let ctrl;
+    if (game.mode === 'auto') {
+      ctrl = autopilot();
+      if (train.pressure < 0.85 && train.fire < 0.85 && game.time % 3 < dt) train.shovel();
+    } else {
+      ctrl = { reg: game.regNotch / 4, brake: game.brakeHeld ? 1 : 0, emergency: false };
+      // さいごの えきの てまえで あぶないとき
+      const st = targetStation();
+      if (st) {
+        const D = (stopS(st, game.dir) - train.s) * game.dir;
+        const last = game.nextIdx === game.order.length - 1;
+        if (last && D < 60 && train.v * train.v > 2 * 1.0 * Math.max(D + 4, 0.1)) {
+          ctrl = { reg: 0, brake: 1, emergency: true };
+          if (!game.atsWarn) { game.atsWarn = true; hint('あぶない！ ひじょう ブレーキ！', 3); }
+          if (game.regNotch) setNotch(0);
+        }
+      }
+      if (train.pressure < 0.22 && game.time % 4 < dt) { train.shovel(); hint('かまたきさんが せきたんを くべて くれたよ', 3); }
+    }
+    game.ctrl = ctrl;
+    // こまかく わけて けいさん
+    const n = Math.ceil(sdt / 0.05);
+    for (let i = 0; i < n; i++) train.update(sdt / n, ctrl);
+    game.clock += sdt * 7.5 / 60;
+    checkStations();
+    checkSpots();
+  } else if (game.state === 'title') {
+    train.update(dt, { reg: 0, brake: 1 });
+  } else {
+    train.update(dt, { reg: 0, brake: 1 });
+  }
+  game.coalCD = Math.max(0, game.coalCD - dt);
+  if (game.finale && game.cam === 'chase') cams.chase.yaw += dt * 0.12;
+  effects(dt);
+}
+function checkStations() {
+  const st = targetStation();
+  if (!st) return;
+  const D = (stopS(st, game.dir) - train.s) * game.dir;
+  if (train.v === 0 && Math.abs(D) < 26 && game.time - (game.departT || 0) > 2) arrive(st, D);
+  else if (D < -26) passStation(st);
+}
+function checkSpots() {
+  const km = sToKm(train.s);
+  for (const sp of SPOTS) {
+    if (game.spotsShown.has(sp)) continue;
+    const crossed = game.dir > 0 ? (game.lastKm < sp.km && km >= sp.km) : (game.lastKm > sp.km && km <= sp.km);
+    if (crossed || (sp.both && game.dir > 0 && km >= sp.km && game.lastKm <= sp.km + 0.05)) {
+      game.spotsShown.add(sp); spotToast(sp); break;
+    }
+  }
+  game.lastKm = km;
+}
+
+// けむり・おと
+let chuffPhase = 0, joint = 0, birdT = 0;
+function effects(dt) {
+  const loco = train.loco;
+  const up = [0, 1, 0];
+  const f = loco.fwd;
+  const work = train.reg * (train.pf || 0);
+  // ドラフト（しゃりん 1かいてん で 4かい）
+  const prev = chuffPhase;
+  chuffPhase += (train.v * dt * game.ffwd) / (2 * Math.PI * 0.68) * 4;
+  const chuffs = Math.floor(chuffPhase) - Math.floor(prev);
+  const ch = train.chimney();
+  const near = camNear();
+  if (chuffs > 0) {
+    if (work > 0.05) {
+      const rate = (train.v / (2 * Math.PI * 0.68)) * 4;
+      snd.chuff(clamp(work * 1.3, 0.25, 1) * near.vol, rate);
+      const vel = V3.add(V3.mul(f, train.v * 0.3), [0, 6 + work * 4, 0]);
+      smoke.emit(ch, vel, train.fire > 1.05 ? 'black' : 'smoke', rate > 8 ? 1 : 2);
+    }
+  }
+  if (Math.random() < dt * (work > 0.05 ? 2 : 6)) smoke.emit(ch, V3.add(V3.mul(f, train.v * 0.3), [0, 2.5, 0]), train.fire > 1.05 ? 'black' : 'smoke', 1);
+  // ドレン
+  if (train.drain > 0 && train.v < 6) {
+    for (const sx of [-1, 1]) {
+      const p = train.local(loco, [sx * 1.0, 0.6, 3.1]);
+      const r = M4.dir(loco.m, [sx, 0, 0]);
+      if (Math.random() < 0.7) smoke.emit(p, V3.add(V3.mul(r, 5), V3.mul(f, 2)), 'steam', 1);
+    }
+  }
+  if (train.valve) smoke.emit(train.local(loco, [0, 3.2, -0.85]), [0, 7, 0], 'steam', 1);
+  if (train.whistleT > 0) smoke.emit(train.local(loco, [0.3, 3.7, -1.25]), [0, 4, 0], 'steam', 1);
+  smoke.update(dt, [1.2, 0, 0.7]);
+  // レールの つぎめ（7.3m ごと）
+  const prevJ = joint;
+  joint += train.v * dt * game.ffwd;
+  if (Math.floor(joint / 7.3) !== Math.floor(prevJ / 7.3) && train.v > 0.5) {
+    const ax = game.cam === 'window' ? 3.8 : 2.0;
+    snd.clack(near.vol * clamp(train.v / 10, 0.3, 1), [0, ax / train.v]);
+  }
+  if (train.brake > 0.3 && train.v > 2 && Math.random() < dt * 6) snd.brakeSqueal(train.brake * near.vol);
+  // まわりの おと
+  const pos = camState.eye;
+  const sd = world.sd(pos[0], pos[2]);
+  const seaDist = coastAt(sd.s) - sd.d;
+  const st = stationAt(train.s, 40);
+  snd.ambient({
+    speed: clamp(train.v / 16, 0, 1), near: near.vol, sea: clamp(1 - seaDist / 220, 0, 1),
+    fire: game.cam === 'cab' ? clamp(train.fire, 0.2, 1) : 0,
+    hiss: (train.valve ? 1 : 0) + (train.drain > 0 && train.v < 6 ? 0.8 : 0),
+    crowd: st && train.v < 6 && game.state !== 'title' ? 1 : 0,
+  });
+  birdT -= dt;
+  if (birdT < 0) { birdT = 3 + Math.random() * 6; if (seaDist < 150) snd.gull(); else if (train.v < 12) snd.bird(); }
+}
+function camNear() {
+  if (game.cam === 'cab') return { vol: 1 };
+  if (game.cam === 'window') return { vol: 0.55 };
+  const d = V3.len(V3.sub(camState.eye, train.loco.pos));
+  return { vol: clamp(1.4 / (1 + d / 25), 0.08, 1) };
+}
+
+// ---- カメラ ----------------------------------------------------------------------------
+function camTarget() {
+  const loco = train.loco, m = loco.m, f = loco.fwd;
+  const right = [-f[2], 0, f[0]];
+  let eye, tgt, near = 0.6, fov = 60;
+  switch (game.cam) {
+    case 'cab': {
+      const c = cams.cab;
+      const bob = Math.sin(train.dist * 1.3) * 0.012 * Math.min(1, train.v / 8);
+      eye = M4.pt(m, [-1.42, 3.0 + bob, -1.45]);
+      const yaw = c.yaw, p = c.pitch;
+      const dl = [Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p)];
+      tgt = V3.add(eye, M4.dir(m, dl));
+      near = 0.12; fov = 66;
+      break;
+    }
+    case 'window': {
+      const c = cams.window, car = train.cars[1];
+      const side = c.side;
+      eye = M4.pt(car.m, [side * (1.15 - c.dist), 2.3, 0.0]);
+      const yaw = c.yaw, p = c.pitch;
+      const dl = [side * Math.cos(yaw) * Math.cos(p), Math.sin(p), Math.sin(yaw) * Math.cos(p)];
+      tgt = V3.add(eye, M4.dir(car.m, dl));
+      near = 0.1; fov = 68;
+      break;
+    }
+    case 'sky': {
+      const c = cams.sky;
+      const ctr = train.cars[3].pos;
+      const yaw = Math.atan2(f[0], f[2]) + Math.PI + c.yaw;
+      eye = [ctr[0] + Math.sin(yaw) * Math.cos(c.pitch) * c.dist, ctr[1] + Math.sin(c.pitch) * c.dist, ctr[2] + Math.cos(yaw) * Math.cos(c.pitch) * c.dist];
+      tgt = V3.madd(ctr, f, 20);
+      near = 2; fov = 55;
+      break;
+    }
+    case 'side': {
+      const c = cams.side;
+      const lp = loco.pos;
+      if (!c.pos || (V3.dot(V3.sub(lp, c.pos), f) > 70 && game.state === 'run')) {
+        const ahead = 110 + Math.random() * 90;
+        const s = train.s + game.dir * ahead;
+        const sideSign = Math.random() < 0.6 ? -1 : 1;
+        let d = sideSign * (12 + Math.random() * 28);
+        if (game.state !== 'run') { d = -30; }
+        const p = Route.world(game.state === 'run' ? s : train.s - game.dir * 30, d);
+        const g = world.ground(p[0], p[1]);
+        const h = Math.max(g, 0) + (Math.random() < 0.25 ? 9 : 1.7);
+        c.pos = [p[0], h, p[1]];
+        camState.blend = 1;
+      }
+      eye = c.pos;
+      tgt = V3.add(train.cars[1].pos, [0, 2, 0]);
+      near = 0.6; fov = 50;
+      break;
+    }
+    case 'intro': {
+      const t = smooth(game.introT / 5.2);
+      const ctr = train.cars[2].pos;
+      const yaw0 = Math.atan2(f[0], f[2]) + 2.2;
+      const yaw = yaw0 + (1 - t) * 1.2;
+      const dist = lerp(700, 26, t), hgt = lerp(380, 6, Math.pow(t, 0.8));
+      eye = [ctr[0] + Math.sin(yaw) * dist, ctr[1] + hgt, ctr[2] + Math.cos(yaw) * dist];
+      tgt = V3.lerp([ctr[0], 0, ctr[2]], train.loco.pos, t);
+      near = 1; fov = 55;
+      break;
+    }
+    case 'title': {
+      const ctr = train.cars[2].pos;
+      const yaw = game.time * 0.05 + 1.5;
+      eye = [ctr[0] + Math.sin(yaw) * 42, ctr[1] + 9 + Math.sin(game.time * 0.1) * 3, ctr[2] + Math.cos(yaw) * 42];
+      tgt = V3.add(ctr, [0, 1.5, 0]);
+      fov = 55;
+      break;
+    }
+    default: { // chase
+      const c = cams.chase;
+      const ctr = V3.add(loco.pos, [0, 2, 0]);
+      const yaw = Math.atan2(f[0], f[2]) + c.yaw;
+      eye = [ctr[0] + Math.sin(yaw) * Math.cos(c.pitch) * c.dist, ctr[1] + Math.sin(c.pitch) * c.dist, ctr[2] + Math.cos(yaw) * Math.cos(c.pitch) * c.dist];
+      tgt = V3.madd(ctr, f, -c.dist * 0.15);
+      near = 0.5; fov = 55;
+    }
+  }
+  void right;
+  // じめんの したに もぐらない
+  if (world && game.cam !== 'cab' && game.cam !== 'window') {
+    const g = Math.max(world.ground(eye[0], eye[2]), 0.3) + 1.0;
+    if (eye[1] < g) eye[1] = g;
+  }
+  return { eye, tgt, near, fov };
+}
+
+function frustumPlanes(m) {
+  const P = [];
+  const row = (r) => [m[r], m[4 + r], m[8 + r], m[12 + r]];
+  const r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
+  for (const [a, s] of [[r0, 1], [r0, -1], [r1, 1], [r1, -1], [r2, 1], [r2, -1]]) {
+    P.push([r3[0] + s * a[0], r3[1] + s * a[1], r3[2] + s * a[2], r3[3] + s * a[3]]);
+  }
+  return P;
+}
+function boxVisible(P, mn, mx) {
+  for (const p of P) {
+    const x = p[0] >= 0 ? mx[0] : mn[0], y = p[1] >= 0 ? mx[1] : mn[1], z = p[2] >= 0 ? mx[2] : mn[2];
+    if (p[0] * x + p[1] * y + p[2] * z + p[3] < 0) return false;
+  }
+  return true;
+}
+
+// ---- かもめ ----------------------------------------------------------------------------
+function buildBirds() {
+  const b = birdB; b.n = 0; b.min = [Infinity, Infinity, Infinity]; b.max = [-Infinity, -Infinity, -Infinity];
+  const base = train.cars[2].pos;
+  const col = [0.95, 0.95, 0.95];
+  for (let i = 0; i < 14; i++) {
+    const ph = i * 1.7, r = 40 + (i % 5) * 25;
+    const a = game.time * (0.12 + (i % 3) * 0.03) + ph;
+    const cx = base[0] + Math.cos(ph * 3.1) * 120, cz = base[2] + Math.sin(ph * 2.3) * 120;
+    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, y = 18 + (i % 4) * 6 + Math.sin(game.time + i) * 2;
+    const flap = Math.sin(game.time * 6 + i) * 0.6;
+    const dx = -Math.sin(a), dz = Math.cos(a);
+    const rx = dz, rz = -dx;
+    const w = 0.9;
+    const P = (u, v, h) => [x + rx * u + dx * v, y + h, z + rz * u + dz * v];
+    b.triW(P(0, 0.3, 0), P(-w, -0.1, flap * w), P(0, -0.3, 0), col);
+    b.triW(P(0, 0.3, 0), P(0, -0.3, 0), P(w, -0.1, flap * w), col);
+  }
+  birdMesh = R.updateMesh(birdMesh, b);
+}
+
+// ---- えがく --------------------------------------------------------------------------
+let lastT = 0, fpsAcc = 0, fpsN = 0, dpr = Math.min(window.devicePixelRatio || 1, 1.6), hudT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = clamp((now - lastT) / 1000 || 0.016, 0.001, 0.1);
+  lastT = now;
+  update(dt);
+  // しっかり うごかない きかいは こまかさを さげる
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 2.5) {
+    const fps = fpsN / fpsAcc;
+    if (fps < 28 && dpr > 0.75) dpr = Math.max(0.75, dpr - 0.2);
+    else if (fps > 55 && dpr < Math.min(window.devicePixelRatio || 1, 1.6)) dpr = Math.min(dpr + 0.1, Math.min(window.devicePixelRatio || 1, 1.6));
+    fpsAcc = 0; fpsN = 0;
+  }
+  const aspect = R.resize(dpr);
+  const env = Object.assign({}, ENVS[game.tod], { time: game.time });
+  env.fogCol = env.horizon;
+  // カメラ
+  const ct = camTarget();
+  if (camState.blend < 1 && camState.fromEye) {
+    camState.blend = Math.min(1, camState.blend + dt * 1.6);
+    const k = smooth(camState.blend);
+    camState.eye = V3.lerp(camState.fromEye, ct.eye, k);
+    camState.tgt = V3.lerp(camState.fromTgt, ct.tgt, k);
+  } else { camState.eye = ct.eye; camState.tgt = ct.tgt; }
+  const eye = camState.eye, tgt = camState.tgt;
+  const fov = ct.fov * Math.PI / 180;
+  const view = M4.lookAt(eye, tgt, [0, 1, 0]);
+  const proj = M4.perspective(fov, aspect, ct.near, 4200);
+  const fwd = V3.norm(V3.sub(tgt, eye)), right = V3.norm(V3.cross(fwd, [0, 1, 0])), up = V3.cross(right, fwd);
+  const cam = { vp: M4.mul(proj, view), pos: eye, fwd, right, up, tanY: Math.tan(fov / 2), tanX: Math.tan(fov / 2) * aspect };
+  const gl = R.gl;
+  gl.clearColor(env.horizon[0], env.horizon[1], env.horizon[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  R.sky(cam, env);
+  // とおくの やま
+  const camFar = Object.assign({}, cam, { vp: M4.mul(M4.perspective(fov, aspect, 40, 70000), view) });
+  R.beginLit(camFar, env, 1 / 30000);
+  R.setFlat(0.55);
+  R.draw(farMesh);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  // せかい
+  R.beginLit(cam, env);
+  const P = frustumPlanes(cam.vp);
+  const maxD = 3000;
+  let drawn = 0;
+  for (const t of tiles) {
+    const cx = (t.min[0] + t.max[0]) / 2, cz = (t.min[2] + t.max[2]) / 2;
+    const rad = Math.hypot(t.max[0] - t.min[0], t.max[2] - t.min[2]) / 2;
+    if (Math.hypot(cx - eye[0], cz - eye[2]) - rad > maxD) continue;
+    if (!boxVisible(P, t.min, t.max)) continue;
+    R.draw(t); drawn++;
+  }
+  train.draw(cam, env, game.time);
+  buildBirds();
+  R.draw(birdMesh);
+  R.lines(wireMesh, cam, env, env.wire);
+  R.signs(signMesh, signTex, cam, env, env.sign);
+  R.water(cam, env);
+  R.particles(smoke.list(cam), cam, env);
+  window.__drawn = drawn;
+  hudT -= dt;
+  if (hudT < 0) { hudT = 0.1; updateHud(); }
+}
+
+// ---- HUD -----------------------------------------------------------------------------
+function updateRouteBar(init) {
+  const bar = $('routeBar');
+  if (init) {
+    bar.innerHTML = '';
+    game.order.forEach((st, i) => {
+      const km = game.dir > 0 ? st.km : 29 - st.km;
+      const el = document.createElement('span');
+      el.className = 'rst' + (i % 2 ? ' lo' : ''); el.style.left = (km / 29 * 100) + '%';
+      el.dataset.id = st.id;
+      el.innerHTML = `<i></i><b>${st.kana}</b>`;
+      bar.appendChild(el);
+    });
+    const tr = document.createElement('span'); tr.className = 'rtrain'; tr.id = 'rtrain'; tr.textContent = '🚂';
+    bar.appendChild(tr);
+  }
+  if (!$('rtrain')) return;
+  const km = sToKm(train.s), p = game.dir > 0 ? km / 29 : (29 - km) / 29;
+  $('rtrain').style.left = (clamp(p, 0, 1) * 100) + '%';
+  $('rtrain').classList.toggle('flip', game.dir < 0);
+  bar.querySelectorAll('.rst').forEach((el) => el.classList.toggle('done', game.visited.includes(el.dataset.id)));
+}
+function fmtClock(m) {
+  const h = Math.floor(m / 60), mm = Math.floor(m % 60);
+  return `${h < 12 ? 'ごぜん' : 'ごご'} ${h > 12 ? h - 12 : h}じ ${mm}ふん`;
+}
+function updateHud() {
+  if (game.state === 'title' || game.state === 'loading') return;
+  updateRouteBar(false);
+  $('clock').textContent = fmtClock(game.clock);
+  const kmh = Math.round(train.speedKmh);
+  $('speedNum').textContent = kmh;
+  $('speedNeedle').style.transform = `rotate(${-120 + clamp(kmh / 50, 0, 1) * 240}deg)`;
+  $('presNeedle').style.transform = `rotate(${-120 + clamp(train.pressure / 1.1, 0, 1) * 240}deg)`;
+  $('fireBar').style.height = (clamp(train.fire / 1.2, 0, 1) * 100) + '%';
+  $('fireBar').classList.toggle('low', train.fire < 0.3);
+  $('presBox').classList.toggle('low', train.pressure < 0.4);
+  const st = targetStation();
+  const nx = $('nextSt');
+  if (st && (game.state === 'run' || game.state === 'ready')) {
+    const D = (stopS(st, game.dir) - train.s) * game.dir;
+    const real = Math.max(0, D) * 4;
+    nx.innerHTML = `つぎは <ruby>${st.kanji}<rt>${st.kana}</rt></ruby> <small>あと ${real > 1000 ? (real / 1000).toFixed(1) + 'キロ' : Math.round(real / 10) * 10 + 'm'}</small>`;
+    // とまる ところ ガイド
+    const guide = $('stopGuide');
+    if (game.mode === 'manual' && D < 140 && D > -26 && game.state === 'run') {
+      guide.classList.remove('hide');
+      const p = clamp(1 - (D + 26) / 166, 0, 1);
+      $('stopMark').style.left = (p * 100) + '%';
+      $('stopText').textContent = D > 1 ? `とまる いちまで あと ${Math.ceil(D)}m` : D > -1 ? 'ここ！ ぴったり！' : 'すぎちゃった！';
+      guide.classList.toggle('near', Math.abs(D) < 2);
+      if (D < 70 && train.v > Math.sqrt(2 * 0.8 * Math.max(D, 1)) + 1 && game.hintT <= 0) { hint('ブレーキを おして！', 2); game.hintT = 3; }
+    } else guide.classList.add('hide');
+  } else { nx.innerHTML = game.state === 'stopped' ? 'とうちゃく！' : ''; $('stopGuide').classList.add('hide'); }
+  game.hintT -= 0.1;
+  if (game.mode === 'manual' && game.state === 'run' && st && train.v === 0 && game.hintT <= 0 && game.time - (game.departT || 0) > 3) {
+    const D = (stopS(st, game.dir) - train.s) * game.dir;
+    if (D > 26) { hint(game.brakeHeld ? 'ブレーキを はなして、レバーを あげよう' : 'まだ えきの てまえ。レバーを あげて すすもう！', 3); game.hintT = 5; }
+  }
+  if (game.mode === 'manual' && game.state === 'run' && train.pressure < 0.45 && game.hintT <= 0) { hint('じょうきが たりない！ せきたんを くべよう ⛏️', 2.5); game.hintT = 6; }
+  $('btnFf').textContent = game.ffwd === 1 ? '⏩ ×1' : `⏩ ×${game.ffwd}`;
+}
+
+// ---- ゆびの そうさ --------------------------------------------------------------------
+function setupInput() {
+  const cv = $('gl');
+  const pts = new Map();
+  let pinch0 = 0;
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) pinch0 = pinchDist(); });
+  const end = (e) => { pts.delete(e.pointerId); pinch0 = 0; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 2) {
+      const d = pinchDist();
+      if (pinch0) zoom(pinch0 / d);
+      pinch0 = d; return;
+    }
+    const c = cams[game.cam];
+    if (!c || game.cam === 'side') return;
+    const k = 0.006;
+    const sgn = game.cam === 'chase' || game.cam === 'sky' ? -1 : -1;
+    c.yaw += dx * k * sgn * (game.cam === 'window' ? -cams.window.side : 1);
+    c.pitch = clamp(c.pitch + dy * k * (game.cam === 'chase' || game.cam === 'sky' ? 1 : -1), game.cam === 'chase' ? -0.05 : game.cam === 'sky' ? 0.15 : -0.6, game.cam === 'sky' ? 1.45 : 0.9);
+    if (game.cam === 'cab') c.yaw = clamp(c.yaw, -2.0, 2.0);
+    if (game.cam === 'window') c.yaw = clamp(c.yaw, -1.2, 1.2);
+  });
+  function pinchDist() { const a = [...pts.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1; }
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+  function zoom(f) {
+    if (game.cam === 'chase') cams.chase.dist = clamp(cams.chase.dist * f, 9, 160);
+    else if (game.cam === 'sky') cams.sky.dist = clamp(cams.sky.dist * f, 40, 500);
+    else if (game.cam === 'window') cams.window.dist = clamp(cams.window.dist / f, 0.35, 1.0);
+  }
+  // ボタン
+  document.querySelectorAll('[data-cam]').forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam)));
+  document.querySelectorAll('#reg button').forEach((b) => b.addEventListener('click', () => setNotch(+b.dataset.n)));
+  const brk = $('btnBrake');
+  const on = (e) => { e.preventDefault(); game.brakeHeld = true; brk.classList.add('on'); };
+  const off = () => { game.brakeHeld = false; brk.classList.remove('on'); };
+  brk.addEventListener('pointerdown', on); brk.addEventListener('pointerup', off); brk.addEventListener('pointerleave', off); brk.addEventListener('pointercancel', off);
+  $('btnWhistle').addEventListener('click', whistle);
+  $('btnCoal').addEventListener('click', shovel);
+  $('btnFf').addEventListener('click', () => { game.ffwd = game.ffwd === 1 ? 2 : game.ffwd === 2 ? 4 : 1; });
+  $('btnMode').addEventListener('click', () => {
+    game.mode = game.mode === 'auto' ? 'manual' : 'auto';
+    $('hud').dataset.mode = game.mode;
+    game.ffwd = 1;
+    if (game.mode === 'manual') { setNotch(Math.round(train.reg * 4)); hint('じぶんで うんてん！ レバーと ブレーキを つかってね', 3); }
+    else hint('おまかせ うんてんに したよ', 2);
+  });
+  $('btnSound').addEventListener('click', () => { snd.init(); snd.setOn(!snd.on); save.sound = snd.on; store(); renderTitleOptions(); });
+  $('btnSoundT').addEventListener('click', () => { snd.init(); snd.setOn(!snd.on); save.sound = snd.on; store(); renderTitleOptions(); });
+  $('btnMenu').addEventListener('click', () => { $('menu').classList.remove('hide'); });
+  $('menuClose').addEventListener('click', () => $('menu').classList.add('hide'));
+  $('menuTitle').addEventListener('click', () => { $('menu').classList.add('hide'); backToTitle(); });
+  document.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { game.dir = +b.dataset.dir; save.dir = game.dir; store(); renderTitleOptions(); setupTitleScene(); }));
+  document.querySelectorAll('[data-tod]').forEach((b) => b.addEventListener('click', () => { game.tod = b.dataset.tod; save.tod = game.tod; store(); renderTitleOptions(); }));
+  $('btnAuto').addEventListener('click', () => startGame('auto'));
+  $('btnManual').addEventListener('click', () => startGame('manual'));
+  $('btnStamps').addEventListener('click', openStamps);
+  $('menuStamps').addEventListener('click', () => { $('menu').classList.add('hide'); openStamps(); });
+  $('stampsClose').addEventListener('click', () => $('stamps').classList.add('hide'));
+  $('resAgain').addEventListener('click', () => { $('result').classList.add('hide'); startGame(game.mode); });
+  $('resBack').addEventListener('click', () => { $('result').classList.add('hide'); game.dir = -game.dir; save.dir = game.dir; store(); startGame(game.mode); });
+  $('resTitle').addEventListener('click', () => { $('result').classList.add('hide'); backToTitle(); });
+  $('resStamps').addEventListener('click', openStamps);
+  window.addEventListener('keydown', (e) => {
+    if (game.state !== 'run' && game.state !== 'ready') return;
+    if (e.key === 'ArrowUp') setNotch(game.regNotch + 1);
+    else if (e.key === 'ArrowDown') setNotch(game.regNotch - 1);
+    else if (e.key === ' ') { game.brakeHeld = true; e.preventDefault(); }
+    else if (e.key === 'h' || e.key === 'H') whistle();
+    else if (e.key === 'c' || e.key === 'C') shovel();
+    else if ('12345'.includes(e.key)) setCam(['cab', 'window', 'chase', 'sky', 'side'][+e.key - 1]);
+  });
+  window.addEventListener('keyup', (e) => { if (e.key === ' ') game.brakeHeld = false; });
+}
+function backToTitle() {
+  game.state = 'title';
+  $('hud').classList.add('hide'); $('card').classList.add('hide'); $('toast').classList.remove('show');
+  $('title').classList.remove('hide');
+  setupTitleScene();
+}
+function openStamps() {
+  const grid = $('stampGrid');
+  grid.innerHTML = STATIONS.map((st) => `<div class="stamp ${save.stamps[st.id] ? 'got' : ''}">${stampSvg(st)}<span>${st.kana}</span></div>`).join('') +
+    STAMP_EXTRA.map((b) => `<div class="stamp badge ${save.badges[b.id] ? 'got' : ''}"><div class="bi">${b.emoji}</div><span>${b.name}</span><small>${b.desc}</small></div>`).join('');
+  const best = [];
+  if (save.best.up) best.push(`よこはま→しんばし ${save.best.up}ぷん`);
+  if (save.best.down) best.push(`しんばし→よこはま ${save.best.down}ぷん`);
+  $('stampBest').textContent = best.length ? 'いちばん はやい きろく: ' + best.join(' ／ ') : '';
+  $('stamps').classList.remove('hide');
+}
+
+window.addEventListener('load', () => {
+  renderTitleOptions();
+  setupInput();
+  boot();
+});
