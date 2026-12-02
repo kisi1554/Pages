@@ -18,6 +18,7 @@ class World {
     this.rng = makeRng(1872);
     this.stats = {};
     this.mapHouses = []; this.roadPts = [];
+    this.trash = new MeshBuilder(64);
   }
   b(x, z) {
     const i = Math.floor(x / TILE), j = Math.floor(z / TILE), k = i + ',' + j;
@@ -26,7 +27,9 @@ class World {
     t.b.m = M4.ident(); t.b.stack = []; t.b.sway = null;
     return t.b;
   }
-  at(x, y, z, ry) { const b = this.b(x, z); b.tr(x, y, z); if (ry) b.ry(ry); return b; }
+  at(x, y, z, ry) {
+    if (typeof TOWN !== 'undefined' && TOWN.inZone(x, z)) { this.trash.n = 0; this.trash.m = M4.ident(); this.trash.stack = []; return this.trash; }
+    const b = this.b(x, z); b.tr(x, y, z); if (ry) b.ry(ry); return b; }
   atS(s, d, y) { const p = Route.world(s, d); const b = this.b(p[0], p[1]); b.mul(frameAt(s, d, y)); return b; }
   mh(p, w, d, ry) { this.mapHouses.push([p[0], p[1], w, d, -ry]); }
   count(k) { this.stats[k] = (this.stats[k] || 0) + 1; }
@@ -41,7 +44,7 @@ class World {
       ['country', () => this.country()],
       ['forest', () => this.forest()],
       ['sea', () => this.sea()],
-      ['places', () => { this.yokohamaTown(); this.shimbashiTown(); this.crossings(); }],
+      ['places', () => { this.yokohamaTown(); buildTown(this); this.shimbashiTown(); this.crossings(); }],
       ['far', () => this.farLand()],
     ];
     return steps;
@@ -359,7 +362,7 @@ class World {
   }
   // かんばん（よこから よむ）
   signQuad(p, r, t, y0, y1, w, idx) {
-    const u0 = 0, u1 = 1, v0 = (idx * 128 + 2) / 1024, v1 = (idx * 128 + 126) / 1024;
+    const u0 = 0, u1 = 1, v0 = (idx * 128 + 2) / 2048, v1 = (idx * 128 + 126) / 2048;
     const A = [p[0] - t[0] * w / 2, y0, p[1] - t[1] * w / 2], B = [p[0] + t[0] * w / 2, y0, p[1] + t[1] * w / 2];
     const Cc = [B[0], y1, B[2]], D = [A[0], y1, A[2]];
     const off = [r[0] * 0.03, 0, r[1] * 0.03];
@@ -664,18 +667,6 @@ class World {
   yokohamaTown() {
     const rng = makeRng(99);
     const st = STATIONS[0];
-    // 外国人 きょりゅうち（えきの みなみ）
-    for (let k = 0; k < 70; k++) {
-      const s = st.s - PLAT_LEN - 60 - rng() * 560, d = -120 + rng() * 230;
-      const p = Route.world(s, d), h = this.ground(p[0], p[1]);
-      if (h < 0.8) continue;
-      const t = Route.tan(s);
-      const ry = Math.atan2(t[0], t[1]) + Math.floor(rng() * 4) * Math.PI / 2;
-      const b = this.at(p[0], h, p[1], ry);
-      if (rng() < 0.55) { const ww = 10 + rng() * 6, dd = 9 + rng() * 4; westernHouse(b, rng, ww, dd, rng() < 0.6 ? 2 : 1); this.mh(p, ww, dd, ry); }
-      else { const ww = 6 + rng() * 3; machiya(b, rng, ww, 8, rng() < 0.5); this.mh(p, ww, 8, ry); }
-      if (rng() < 0.5) { const pb = this.at(p[0] + 8, h, p[1] + 8, rng() * 6); person(pb, { style: rng() < 0.5 ? 'suit' : 'kimono', rng }); }
-    }
     // ガスとう ではなく ランプの みち（1872年10月 ガスとう は もうすこし あと）
     // みなとの ふね
     let ships = 0;
@@ -686,14 +677,6 @@ class World {
       const b = this.at(x, 0, z, rng() * 6.28);
       if (rng() < 0.5) steamShip(b, rng); else tallShip(b, rng);
       ships++;
-    }
-    // ぞうのはな（はとば）
-    const pier = this.at(320, 0, 240, -0.4);
-    for (let i = 0; i < 12; i++) {
-      const a = i * 0.12;
-      pier.push(); pier.tr(Math.sin(a) * 60, 0, -Math.cos(a) * 60 + 60); pier.ry(-a);
-      pier.box(-4, -3, -5.5, 4, 1.8, 5.5, C.stone);
-      pier.pop();
     }
   }
   // ---- しんばしの まわり（大名やしき・はまりきゅう） ---------------------------
@@ -806,9 +789,9 @@ function lerp3(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp
 // えきめいの かんばん（canvas に かく）
 function makeSignAtlas() {
   const cv = document.createElement('canvas');
-  cv.width = 512; cv.height = 1024;
+  cv.width = 512; cv.height = 2048;
   const g = cv.getContext('2d');
-  g.clearRect(0, 0, 512, 1024);
+  g.clearRect(0, 0, 512, 2048);
   const font = '"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif';
   const draw = (i, big, small, roma, bg, fg) => {
     const y = i * 128;
@@ -821,5 +804,7 @@ function makeSignAtlas() {
   };
   STATIONS.forEach((st, i) => draw(i, st.kanji, st.kana, st.roma, '#f6f1e4', '#1c1c1c'));
   draw(6, '祝 開業', 'てつどう かいぎょう おめでとう', '', '#f6f1e4', '#b0161e');
+  // よこはまの まちの かんばん（7〜）
+  for (const [i, big, small, bg, fg] of TOWN_SIGNS) draw(i, big, small, '', bg, fg);
   return cv;
 }

@@ -142,6 +142,39 @@ class MapView {
       halo(ctx, l.text, p[0], p[1], (l.type === 'water' ? 'italic ' : '') + 'bold 13px sans-serif', col, 'center');
       if (l.kana) halo(ctx, l.kana, p[0], p[1] + 14, '10px sans-serif', col, 'center');
     }
+    // よこはまの まち（ほり・みち・たずねる ところ）
+    if (sc > 0.3 && typeof TOWN !== 'undefined') {
+      const poly = (u0, v0, u1, v1) => { const q = [TOWN.toW(u0, v0), TOWN.toW(u1, v0), TOWN.toW(u1, v1), TOWN.toW(u0, v1)].map((a) => P(a[0], a[1])); ctx.beginPath(); ctx.moveTo(...q[0]); q.slice(1).forEach((a) => ctx.lineTo(...a)); ctx.closePath(); };
+      ctx.fillStyle = 'rgb(170,218,255)';
+      for (const c of TOWN.CANALS) { poly(c[0], Math.max(c[1], TOWN.V0), Math.min(c[2], TOWN.U1), c[3]); ctx.fill(); }
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#dadce0'; ctx.lineWidth = 1;
+      for (const s of TOWN.streets) { poly(...s.r); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = '#c9b38a';
+      for (const b of TOWN.BRIDGES) { poly(...b.r); ctx.fill(); }
+      ctx.strokeStyle = '#9aa0a6'; ctx.lineWidth = Math.max(3, 8 * sc); ctx.lineCap = 'round';
+      ctx.beginPath(); TOWN.PIER.forEach((q, i) => { const w = TOWN.toW(q[0], q[1]), p = P(w[0], w[1]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.stroke();
+      if (opt.town && sc > 0.6) {
+        for (const q of TOWN_POI) {
+          const w = TOWN.toW(q.u, q.v), p = P(w[0], w[1]);
+          const done = opt.townVisited && opt.townVisited[q.id];
+          ctx.fillStyle = done ? '#34a853' : '#ea4335'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(p[0], p[1] - 14, 12, 0, 6.283); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(p[0] - 5, p[1] - 4); ctx.lineTo(p[0] + 5, p[1] - 4); ctx.lineTo(p[0], p[1] + 2); ctx.closePath(); ctx.fill();
+          ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText(q.emoji, p[0], p[1] - 14);
+          if (sc > 1.0) halo(ctx, Voice.plain(q.title.replace(/\{([^|}]+)\|[^}]+\}/g, '$1')), p[0], p[1] + 10, 'bold 11px sans-serif', '#3c4043', 'center');
+        }
+      }
+    }
+    // あるいて いる ひと
+    if (opt.walker) {
+      const p = P(opt.walker.x, opt.walker.z), ang = opt.walker.ang;
+      const grd = ctx.createRadialGradient(p[0], p[1], 4, p[0], p[1], 40);
+      grd.addColorStop(0, 'rgba(66,133,244,.6)'); grd.addColorStop(1, 'rgba(66,133,244,0)');
+      ctx.fillStyle = grd; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.arc(p[0], p[1], 40, ang - 0.55, ang + 0.55); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#4285f4'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p[0], p[1], 8, 0, 6.283); ctx.fill(); ctx.stroke();
+      if (opt.label) halo(ctx, '🚶 いま ここ', p[0], p[1] + 22, 'bold 13px sans-serif', '#1a73e8', 'center');
+    }
     // きしゃ
     if (opt.train) {
       const t = opt.train;
@@ -180,10 +213,10 @@ function halo(ctx, text, x, y, font, col, align) {
   ctx.strokeText(text, x, y); ctx.fillStyle = col; ctx.fillText(text, x, y);
 }
 // きょりの めもり（ほんものの ながさで）
-function scaleBar(sc) {
-  const opts = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
+function scaleBar(sc, lifeSize) {
+  const opts = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000], k = lifeSize ? 1 : 4;
   for (let i = opts.length - 1; i >= 0; i--) {
-    const px = (opts[i] / 4) * sc;
+    const px = (opts[i] / k) * sc;
     if (px <= 110) return { px, text: opts[i] >= 1000 ? opts[i] / 1000 + 'キロ' : opts[i] + 'm' };
   }
   return { px: (50 / 4) * sc, text: '50m' };

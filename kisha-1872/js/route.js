@@ -197,6 +197,7 @@ function terrainH(s, d, x, z) {
       h = lerp(h, 2.35, ts * td);
     }
   }
+  if (typeof TOWN !== 'undefined') h = TOWN.terrain(x, z, h);
   return h;
 }
 

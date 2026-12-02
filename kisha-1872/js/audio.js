@@ -120,6 +120,11 @@ class Sound {
     if (!this.ctx) return;
     [784, 988, 1175, 1568].forEach((f, i) => this._tone(this.t + i * 0.09, f, 0.5, 0.18, 'triangle', 0.005));
   }
+  step() {
+    if (!this.ctx) return;
+    this._noiseHit(this.t, 0.09, 260, 0.9, 0.22, 'lowpass', 0.004);
+    this._noiseHit(this.t, 0.06, 2600, 1.2, 0.05, 'bandpass', 0.003);
+  }
   pop() { if (this.ctx) this._tone(this.t, 660, 0.12, 0.15, 'triangle', 0.005, 990); }
   cheer() {
     if (!this.ctx) return;

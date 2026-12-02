@@ -57,8 +57,8 @@ void main() {
   gl_FragColor = vec4(applyFog(c, vW, uCam), 1.0);
 }`,
   waterV: `
-attribute vec2 aXZ; uniform mat4 uVP; uniform vec2 uOff; varying vec3 vW;
-void main() { vW = vec3(aXZ.x + uOff.x, 0.0, aXZ.y + uOff.y); gl_Position = uVP * vec4(vW, 1.0); }`,
+attribute vec2 aXZ; uniform mat4 uVP; uniform vec2 uOff; uniform float uY; varying vec3 vW;
+void main() { vW = vec3(aXZ.x + uOff.x, uY, aXZ.y + uOff.y); gl_Position = uVP * vec4(vW, 1.0); }`,
   waterF: GLSL_HEAD + FOG_FN + `
 uniform vec3 uCam; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uWaterCol;
 varying vec3 vW;
@@ -200,6 +200,7 @@ class Renderer {
     m.count = mb.n;
     return m;
   }
+  waterPatch(xz, y) { (this.patches = this.patches || []).push({ buf: this._buf(new Float32Array(xz)), n: xz.length / 2, y }); }
   lineMesh(arr) { return { buf: this._buf(new Float32Array(arr)), count: arr.length / 3 }; }
   texSignMesh(arr) { return { buf: this._buf(new Float32Array(arr)), count: arr.length / 5 }; }
   texture(canvas) {
@@ -292,10 +293,18 @@ class Renderer {
     gl.uniform3fv(u.uZenith, env.zenith); gl.uniform3fv(u.uHorizon, env.horizon); gl.uniform3fv(u.uWaterCol, env.waterCol);
     const S = this.waterStep;
     gl.uniform2f(u.uOff, Math.round(cam.pos[0] / S) * S, Math.round(cam.pos[2] / S) * S);
+    gl.uniform1f(u.uY, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.waterBuf);
     gl.vertexAttribPointer(P.a.aXZ, 2, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(P.a.aXZ);
     gl.drawArrays(gl.TRIANGLES, 0, this.waterN);
+    // かわ・ほり（たかい ところの みず）
+    for (const pt of this.patches || []) {
+      gl.uniform2f(u.uOff, 0, 0); gl.uniform1f(u.uY, pt.y);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pt.buf);
+      gl.vertexAttribPointer(P.a.aXZ, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, pt.n);
+    }
     gl.disable(gl.BLEND);
   }
 

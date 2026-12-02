@@ -11,6 +11,8 @@ const save = (() => {
   d.stamps = d.stamps || {}; d.badges = d.badges || {};
   d.pittari = d.pittari || 0; d.coal = d.coal || 0; d.trips = d.trips || 0;
   if (d.sound === undefined) d.sound = true;
+  if (d.voice === undefined) d.voice = true;
+  d.town = d.town || {};
   d.tod = d.tod || 'asa'; d.dir = d.dir || 1; d.best = d.best || {};
   return d;
 })();
@@ -39,7 +41,7 @@ const game = {
   nextIdx: 1, order: [], visited: [], ffwd: 1, spotsShown: new Set(), coalCD: 0, lastKm: 0,
   ctrl: { reg: 0, brake: 0, emergency: false }, brakeHeld: false, regNotch: 0, hintT: 0,
 };
-let mapView = null;
+let mapView = null, townMovers = [], gemMesh = null;
 let R, world, tiles = [], farMesh, wireMesh, signMesh, signTex, train, smoke, birdB, birdMesh;
 const snd = new Sound();
 snd.on = save.sound;
@@ -90,6 +92,9 @@ function boot() {
     smoke = new Smoke();
     birdB = new MeshBuilder(2048);
     mapView = new MapView(world);
+    R.waterPatch(world.waterXZ, world.waterY);
+    townMovers = buildTownMovers(R);
+    { const gb = new MeshBuilder(64); gb.ellip(0, 0, 0, 0.32, 0.5, 0.32, [1.95, 1.55, 0.35], 4, 2); gemMesh = R.mesh(gb); }
     console.log('world', Math.round(performance.now() - t0) + 'ms', 'verts', verts, 'tiles', tiles.length, world.stats);
     window.__stats = { verts, ms: Math.round(performance.now() - t0), tiles: tiles.length, ...world.stats };
     $('loadBar').style.width = '100%';
@@ -119,20 +124,15 @@ function renderTitleOptions() {
   document.querySelectorAll('[data-tod]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tod === game.tod)));
   $('btnSoundT').textContent = snd.on ? '🔊 おと あり' : '🔇 おと なし';
   $('btnSound').textContent = snd.on ? '🔊' : '🔇';
+  $('wSound').textContent = snd.on ? '🔊' : '🔇';
+  const vt = save.voice ? '🗣️ こえ あり' : '🤐 こえ なし';
+  $('btnVoiceT').textContent = vt; $('menuVoice').textContent = vt; $('wVoice').textContent = save.voice ? '🗣️' : '🤐';
+  syncVoice();
 }
-function startGame(mode) {
-  snd.init(); snd.setOn(snd.on);
-  game.mode = mode;
-  game.order = stationOrder(game.dir);
-  game.nextIdx = 1; game.visited = []; game.finale = false; game.atsWarn = false; game.ticketDone = false; game.ticketPunched = false; toggleBigMap(false); game.spotsShown = new Set(); game.results = [];
-  game.time = 0; game.clock = ENVS[game.tod].clock; game.ffwd = 1; game.coalUsed = 0;
-  const st = game.order[0];
-  train.reset(stopS(st, game.dir), game.dir);
-  game.lastKm = sToKm(train.s);
-  game.regNotch = 0; game.ctrl = { reg: 0, brake: 1, emergency: false };
-  $('title').classList.add('hide');
-  // タイムスリップ
-  game.state = 'slip';
+function syncVoice() { Voice.on = !!(save.voice && snd.on); if (!Voice.on) Voice.stop(); }
+function toggleVoice() { save.voice = !save.voice; store(); Voice.unlock(); renderTitleOptions(); if (save.voice) Voice.say('こえで おはなし するよ', 'narrator'); }
+// タイムスリップの えんしゅつ
+function playSlip(done) {
   const slip = $('slip');
   slip.classList.remove('hide'); slip.classList.add('run');
   snd.slip();
@@ -144,14 +144,31 @@ function startGame(mode) {
     if (t < 1) requestAnimationFrame(tick);
     else {
       $('slipSub').classList.add('show');
+      Voice.say('めいじ ごねんへ ようこそ！', 'narrator');
       setTimeout(() => {
         slip.classList.add('fade');
-        beginIntro();
+        done();
         setTimeout(() => { slip.classList.add('hide'); slip.classList.remove('run', 'fade'); $('slipSub').classList.remove('show'); }, 900);
       }, 1500);
     }
   };
   requestAnimationFrame(tick);
+}
+function startGame(mode, opt = {}) {
+  snd.init(); snd.setOn(snd.on); Voice.unlock(); syncVoice();
+  $('walkHud').classList.add('hide'); $('chat').classList.remove('show');
+  game.mode = mode;
+  game.order = stationOrder(game.dir);
+  game.nextIdx = 1; game.visited = []; game.finale = false; game.atsWarn = false; game.ticketDone = false; game.ticketPunched = false; toggleBigMap(false); game.spotsShown = new Set(); game.results = [];
+  game.time = 0; game.clock = ENVS[game.tod].clock; game.ffwd = 1; game.coalUsed = 0;
+  const st = game.order[0];
+  train.reset(stopS(st, game.dir), game.dir);
+  game.lastKm = sToKm(train.s);
+  game.regNotch = 0; game.ctrl = { reg: 0, brake: 1, emergency: false };
+  $('title').classList.add('hide');
+  game.announced = null;
+  game.state = 'slip';
+  if (opt.noSlip) beginIntro(); else playSlip(beginIntro);
 }
 function beginIntro() {
   game.state = 'intro';
@@ -160,6 +177,7 @@ function beginIntro() {
   $('introText').innerHTML = rb(`<b>めいじ5ねん（1872ねん）10がつ</b><br>{${game.order[0].kanji}|${game.order[0].kana}}えき`);
   $('introText').classList.add('show');
   setTimeout(() => $('introText').classList.remove('show'), 4200);
+  setTimeout(() => Voice.say(`せんはっぴゃく ななじゅうに ねん、じゅうがつ。${game.order[0].kana}えき。にほんで はじめての てつどうの たびが はじまるよ`, 'narrator'), 600);
 }
 function enterReady() {
   game.state = 'ready';
@@ -193,7 +211,9 @@ function showStationCard(st, opt = {}) {
     if (last) showResult();
     else depart();
   };
+  $('cardWalk').classList.toggle('hide', !(opt.start && st.id === 'yokohama'));
   $('card').classList.remove('hide');
+  setTimeout(() => { if (!$('card').classList.contains('hide')) Voice.say(tx.title + '。' + tx.body, 'narrator'); }, opt.start ? 300 : 1100);
 }
 function stampSvg(st) {
   const tx = STATION_TEXT[st.id];
@@ -209,6 +229,7 @@ function depart() {
   if (game.nextIdx === 1 && !save.stamps[first.id]) { save.stamps[first.id] = true; store(); }
   game.state = 'run';
   snd.pea();
+  Voice.say('しゅっぱつ しんこう！', 'conductor');
   setTimeout(() => { snd.whistle(1.1); train.whistleT = 1.2; }, 700);
   train.drain = 3;
   game.ctrl.brake = 0;
@@ -274,6 +295,7 @@ function updateCamBtns() {
 let hintTimer = 0;
 function hint(text, sec = 3) {
   const h = $('hint'); h.innerHTML = rb(text); h.classList.add('show');
+  Voice.say(text, 'narrator', 0);
   clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.remove('show'), sec * 1000);
 }
 let toastTimer = 0;
@@ -284,6 +306,7 @@ function spotToast(sp) {
   $('toastNote').textContent = sp.note || '';
   $('toast').classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 11000);
+  Voice.say(text, 'narrator');
   snd.chime();
 }
 function badgeToast(id) {
@@ -305,6 +328,7 @@ function arrive(st, D) {
   game.results.push({ st, stars, err });
   store();
   snd.bell();
+  Voice.say(`${st.kana}ー、${st.kana}ー`, 'staff');
   const final = game.nextIdx >= game.order.length - 1;
   game.nextIdx++;
   if (final) {
@@ -340,6 +364,7 @@ function showResult() {
   game.state = 'result';
   const mins = Math.round(game.clock - ENVS[game.tod].clock);
   const rows = game.results.map((r) => `<li><span>${r.st.kana}</span><span>${r.passed ? 'つうか' : r.stars ? '★'.repeat(r.stars) : '🏁'}</span></li>`).join('');
+  $('resWalk').classList.toggle('hide', game.order[game.order.length - 1].id !== 'yokohama');
   $('resultBody').innerHTML = `<p class="big">${game.order[0].kana} → ${game.order[game.order.length - 1].kana}<br>
     <b>${mins}ぷん</b> で とうちゃく！<small>（ほんとうは 53ぷん）</small></p>
     <ul class="rlist">${rows}</ul>
@@ -385,6 +410,7 @@ function update(dt) {
     game.introT += dt;
     if (game.introT > 5.2) enterReady();
   }
+  if (game.state === 'walk') walkUpdate(dt);
   const running = game.state === 'run';
   if (running) {
     const sdt = dt * game.ffwd;
@@ -427,6 +453,10 @@ function checkStations() {
   const st = targetStation();
   if (!st) return;
   const D = (stopS(st, game.dir) - train.s) * game.dir;
+  if (D > 40 && D < 300 && game.announced !== st.id && game.time - (game.departT || 0) > 4) {
+    game.announced = st.id;
+    Voice.say(`まもなく ${st.kana}、${st.kana}です`, 'conductor');
+  }
   if (train.v === 0 && Math.abs(D) < 26 && game.time - (game.departT || 0) > 2) arrive(st, D);
   else if (D < -26) passStation(st);
 }
@@ -580,6 +610,15 @@ function camTarget() {
       near = 1; fov = 55;
       break;
     }
+    case 'walk': {
+      const bob = walk.moving ? Math.sin(walk.dist * (walk.run ? 2.6 : 3.4)) * 0.035 : 0;
+      const p = TOWN.toW(walk.u, walk.v);
+      eye = [p[0], bridgeY(walk.u, walk.v) + 1.42 + bob, p[1]];
+      const d = TOWN.dirW(Math.cos(walk.yaw) * Math.cos(walk.pitch), Math.sin(walk.yaw) * Math.cos(walk.pitch));
+      tgt = [eye[0] + d[0], eye[1] + Math.sin(walk.pitch), eye[2] + d[1]];
+      near = 0.1; fov = innerWidth < innerHeight ? 80 : 66;
+      break;
+    }
     case 'title': {
       const ctr = train.cars[2].pos;
       const yaw = game.time * 0.05 + 1.5;
@@ -599,7 +638,7 @@ function camTarget() {
   }
   void right;
   // じめんの したに もぐらない
-  if (world && game.cam !== 'cab' && game.cam !== 'window') {
+  if (world && game.cam !== 'cab' && game.cam !== 'window' && game.cam !== 'walk' && game.cam !== 'room') {
     const g = Math.max(world.ground(eye[0], eye[2]), 0.3) + 1.0;
     if (eye[1] < g) eye[1] = g;
   }
@@ -676,6 +715,7 @@ function frame(now) {
   const proj = M4.perspective(fov, aspect, ct.near, 4200);
   const fwd = V3.norm(V3.sub(tgt, eye)), right = V3.norm(V3.cross(fwd, [0, 1, 0])), up = V3.cross(right, fwd);
   const cam = { vp: M4.mul(proj, view), pos: eye, fwd, right, up, tanY: Math.tan(fov / 2), tanX: Math.tan(fov / 2) * aspect };
+  lastVP = cam.vp;
   const gl = R.gl;
   gl.clearColor(env.horizon[0], env.horizon[1], env.horizon[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -699,6 +739,7 @@ function frame(now) {
     R.draw(t); drawn++;
   }
   train.draw(cam, env, game.time);
+  drawTownExtras(eye);
   buildBirds();
   R.draw(birdMesh);
   R.lines(wireMesh, cam, env, env.wire);
@@ -828,6 +869,8 @@ function setupInput() {
     else hint('おまかせ うんてんに したよ', 2);
   });
   $('btnSound').addEventListener('click', () => { snd.init(); snd.setOn(!snd.on); save.sound = snd.on; store(); renderTitleOptions(); });
+  $('btnVoiceT').addEventListener('click', toggleVoice);
+  $('menuVoice').addEventListener('click', toggleVoice);
   $('btnSoundT').addEventListener('click', () => { snd.init(); snd.setOn(!snd.on); save.sound = snd.on; store(); renderTitleOptions(); });
   $('btnMenu').addEventListener('click', () => { $('menu').classList.remove('hide'); });
   $('menuClose').addEventListener('click', () => $('menu').classList.add('hide'));
@@ -844,6 +887,13 @@ function setupInput() {
   $('resTitle').addEventListener('click', () => { $('result').classList.add('hide'); backToTitle(); });
   $('resStamps').addEventListener('click', openStamps);
   window.addEventListener('keydown', (e) => {
+    if (game.state === 'walk') {
+      walk.keys[e.key.toLowerCase()] = true;
+      if (e.key === 'm' || e.key === 'M') toggleBigMap();
+      if (e.key === 'Enter' || e.key === 'e' || e.key === 'E') talkNear();
+      if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+      return;
+    }
     if (game.state !== 'run' && game.state !== 'ready') return;
     if (e.key === 'ArrowUp') setNotch(game.regNotch + 1);
     else if (e.key === 'ArrowDown') setNotch(game.regNotch - 1);
@@ -853,10 +903,11 @@ function setupInput() {
     else if ('123456'.includes(e.key)) setCam(['cab', 'window', 'room', 'chase', 'sky', 'side'][+e.key - 1]);
     else if (e.key === 'm' || e.key === 'M') toggleBigMap();
   });
-  window.addEventListener('keyup', (e) => { if (e.key === ' ') game.brakeHeld = false; });
+  window.addEventListener('keyup', (e) => { if (e.key === ' ') game.brakeHeld = false; delete walk.keys[e.key.toLowerCase()]; });
 }
 function backToTitle() {
   game.state = 'title';
+  Voice.stop(); $('walkHud').classList.add('hide'); $('chat').classList.remove('show'); $('result').classList.add('hide');
   $('hud').classList.add('hide'); $('card').classList.add('hide'); $('toast').classList.remove('show');
   $('title').classList.remove('hide');
   setupTitleScene();
@@ -864,7 +915,9 @@ function backToTitle() {
 function openStamps() {
   const grid = $('stampGrid');
   grid.innerHTML = STATIONS.map((st) => `<div class="stamp ${save.stamps[st.id] ? 'got' : ''}">${stampSvg(st)}<span>${st.kana}</span></div>`).join('') +
-    STAMP_EXTRA.map((b) => `<div class="stamp badge ${save.badges[b.id] ? 'got' : ''}"><div class="bi">${b.emoji}</div><span>${b.name}</span><small>${b.desc}</small></div>`).join('');
+    STAMP_EXTRA.map((b) => `<div class="stamp badge ${save.badges[b.id] ? 'got' : ''}"><div class="bi">${b.emoji}</div><span>${b.name}</span><small>${b.desc}</small></div>`).join('') +
+    '<h3 class="sgh">🚶 よこはま まちあるき</h3>' +
+    TOWN_POI.map((p) => `<div class="stamp town ${save.town[p.id] ? 'got' : ''}">${poiStampSvg(p)}<span>${rb(p.title)}</span></div>`).join('');
   const best = [];
   if (save.best.up) best.push(`よこはま→しんばし ${save.best.up}ぷん`);
   if (save.best.down) best.push(`しんばし→よこはま ${save.best.down}ぷん`);
@@ -923,6 +976,7 @@ function updateChatter(dt, cam) {
   if (!cand.length) { chat.t = 2; return; }
   const q = cand[Math.floor(Math.random() * cand.length)];
   el.textContent = chatLine(cs.cls, q.style);
+  Voice.say(el.textContent, q.style === 'kid' ? 'kid' : q.style === 'woman' || q.style === 'lady' ? 'woman' : 'man', 0);
   chat.cur = { q, life: 4.2, car: cs.car };
   el.classList.add('show');
 }
@@ -938,6 +992,7 @@ function openTicket(check) {
   tk.className = 'tk c' + cls + (game.ticketPunched ? ' punched' : '');
   $('tkSay').textContent = check ? 'しゃしょうさん「きっぷを はいけん します」' : 'きみの きっぷ';
   $('tkShow').classList.toggle('hide', !!game.ticketPunched);
+  if (check) Voice.say('きっぷを はいけん します', 'conductor');
   $('ticket').classList.remove('hide');
 }
 function punchTicket() {
@@ -945,6 +1000,7 @@ function punchTicket() {
   $('tkCard').classList.add('punched');
   snd.pop(); setTimeout(() => snd.chime(), 150);
   $('tkSay').textContent = 'パチン！「ありがとう ございます。よい たびを！」';
+  Voice.say('ありがとう ございます。よい たびを！', 'conductor');
   $('tkShow').classList.add('hide');
   setTimeout(() => $('ticket').classList.add('hide'), 1800);
 }
@@ -960,6 +1016,7 @@ function fitCanvas(cv) {
 }
 function drawMaps() {
   if (!mapView || game.state === 'title' || game.state === 'loading') return;
+  if (game.state === 'walk') { drawWalkMaps(); mapFrame++; return; }
   const lp = train.loco.pos;
   const opt = { train, route: true, dir: game.dir, visited: game.visited };
   if (bigMap.open) {
@@ -994,7 +1051,8 @@ function mapInfo() {
 function toggleBigMap(force) {
   bigMap.open = force === undefined ? !bigMap.open : force;
   $('bigMap').classList.toggle('hide', !bigMap.open);
-  if (bigMap.open) { const lp = train.loco.pos; Object.assign(mapView.big, { cx: lp[0], cz: lp[2], follow: true }); mapInfo(); }
+  if (bigMap.open && game.state === 'walk') { const p = TOWN.toW(walk.u, walk.v); Object.assign(mapView.big, { cx: p[0], cz: p[1], follow: true, sc: Math.max(mapView.big.sc, 1.1) }); }
+  else if (bigMap.open) { const lp = train.loco.pos; Object.assign(mapView.big, { cx: lp[0], cz: lp[2], follow: true }); mapInfo(); }
 }
 function setupMapInput() {
   const cv = $('mapCv'), pts = new Map();
@@ -1039,3 +1097,185 @@ function setupMapInput() {
   $('tkClose').addEventListener('click', () => $('ticket').classList.add('hide'));
 }
 window.addEventListener('load', setupMapInput);
+
+// ---- よこはまの まちあるき ------------------------------------------------------------
+const walk = { u: -14, v: -4, yaw: 0, pitch: -0.04, run: false, keys: {}, joy: [0, 0], near: null, greeted: new Set(), stepT: 0, dist: 0, moving: false, talk: null };
+cams.walk = walk;
+function startWalk(fromTitle) {
+  snd.init(); snd.setOn(snd.on); Voice.unlock(); syncVoice();
+  ['title', 'hud', 'card', 'result', 'stamps', 'menu'].forEach((id) => $(id).classList.add('hide'));
+  $('toast').classList.remove('show'); toggleBigMap(false);
+  game.order = stationOrder(1); game.dir = 1;
+  train.reset(stopS(STATIONS[0], 1), 1);
+  Object.assign(walk, { u: -14, v: -4, yaw: 0, pitch: -0.04, run: false, keys: {}, joy: [0, 0], near: null, talk: null });
+  walk.greeted = new Set();
+  game.state = 'slip';
+  const go = () => {
+    game.state = 'walk'; game.cam = 'walk'; camState.blend = 1;
+    $('walkHud').classList.remove('hide');
+    updateWalkHud();
+    $('introText').innerHTML = rb('<b>めいじ5ねんの {横浜|よこはま}</b><br>まちを あるいて みよう！');
+    $('introText').classList.add('show');
+    setTimeout(() => $('introText').classList.remove('show'), 3800);
+    setTimeout(() => Voice.say('めいじ ごねんの よこはまに ついたよ。ひかる しるしの ひとに、はなしを きいて みよう', 'narrator'), 500);
+    if (!save.walkHelp) { save.walkHelp = true; store(); setTimeout(() => hint('ひだりしたの まるで あるく。がめんを ゆびで うごかすと まわりを みられるよ', 5), 4500); }
+  };
+  if (fromTitle) playSlip(go); else go();
+}
+function walkUpdate(dt) {
+  const k = walk.keys;
+  let f = 0, s = 0, turn = 0;
+  if (k.w || k.arrowup) f += 1;
+  if (k.s || k.arrowdown) f -= 1;
+  if (k.a) s -= 1;
+  if (k.d) s += 1;
+  if (k.arrowleft) turn -= 1;
+  if (k.arrowright) turn += 1;
+  f += -walk.joy[1]; turn += walk.joy[0] * 0.9;
+  walk.yaw += turn * 1.9 * dt;
+  f = clamp(f, -1, 1); s = clamp(s, -1, 1);
+  const run = walk.run || k.shift;
+  const sp = (run ? 5.5 : 2.7) * dt;
+  const cf = Math.cos(walk.yaw), sf = Math.sin(walk.yaw);
+  const du = (cf * f - sf * s) * sp, dv = (sf * f + cf * s) * sp;
+  walk.moving = Math.abs(f) + Math.abs(s) > 0.15;
+  if (walk.moving) {
+    if (townPass(walk.u + du, walk.v + dv)) { walk.u += du; walk.v += dv; }
+    else if (townPass(walk.u + du, walk.v)) walk.u += du;
+    else if (townPass(walk.u, walk.v + dv)) walk.v += dv;
+    walk.dist += Math.hypot(du, dv);
+    walk.stepT -= dt * (run ? 1.6 : 1);
+    if (walk.stepT < 0) { walk.stepT = 0.42; snd.step(); }
+  }
+  // ちかくの ひと
+  let near = null, nd = 1e9;
+  for (const p of TOWN_POI) {
+    const d = Math.hypot(p.u - walk.u, p.v - walk.v);
+    if (d < nd) { nd = d; near = p; }
+  }
+  if (near && nd < 9 && !walk.greeted.has(near.id)) {
+    walk.greeted.add(near.id);
+    walk.talk = { p: near, text: near.greet, life: 3.5 };
+    Voice.say(near.greet, near.role, 0);
+  }
+  walk.near = nd < 6 ? near : null;
+  const tb = $('talkBtn');
+  if (walk.near) { tb.innerHTML = `👂 ${rb(walk.near.title)} の はなしを きく`; tb.classList.remove('hide'); }
+  else tb.classList.add('hide');
+  if (walk.talk) { walk.talk.life -= dt; if (walk.talk.life < 0) walk.talk = null; }
+  if ((walk.hudT = (walk.hudT || 0) - dt) < 0) { walk.hudT = 0.3; updateWalkHud(); }
+}
+function updateWalkHud() {
+  const n = TOWN_POI.filter((p) => save.town[p.id]).length;
+  $('wWhere').textContent = '📍 ' + townStreetName(walk.u, walk.v);
+  $('wCount').textContent = `🏮 スタンプ ${n}/${TOWN_POI.length}`;
+}
+function talkNear() {
+  const p = walk.near;
+  if (!p) return;
+  const fresh = !save.town[p.id];
+  save.town[p.id] = true;
+  const n = TOWN_POI.filter((q) => save.town[q.id]).length;
+  let badge = false;
+  if (n === TOWN_POI.length && !save.badges.machi) { save.badges.machi = true; badge = true; }
+  store();
+  $('cardEmoji').textContent = p.emoji;
+  $('cardTitle').innerHTML = rb(p.title);
+  $('cardBody').innerHTML = rb(p.body);
+  $('cardNote').textContent = p.note;
+  const st2 = $('cardStamp');
+  st2.innerHTML = poiStampSvg(p);
+  st2.classList.remove('pop'); void st2.offsetWidth; st2.classList.add('pop');
+  $('cardStars').classList.add('hide');
+  $('cardWalk').classList.add('hide');
+  $('cardGo').textContent = fresh ? `スタンプ ゲット！（${n}/${TOWN_POI.length}）` : 'とじる';
+  $('cardGo').onclick = () => { $('card').classList.add('hide'); Voice.stop(); if (badge) setTimeout(() => badgeToast('machi'), 300); };
+  $('card').classList.remove('hide');
+  if (fresh) snd.chime();
+  Voice.say(p.title + '。' + p.body, p.role === 'kid' ? 'narrator' : p.role);
+  updateWalkHud();
+}
+function poiStampSvg(p) {
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="8" y="8" width="104" height="104" rx="18" fill="none" stroke="currentColor" stroke-width="6"/>
+  <text x="60" y="62" text-anchor="middle" font-size="40">${p.emoji}</text>
+  <text x="60" y="96" text-anchor="middle" font-size="12" font-weight="bold" fill="currentColor">よこはま 1872</text></svg>`;
+}
+function drawTownExtras(eye) {
+  const o = TOWN.toW(130, 0);
+  if (Math.hypot(eye[0] - o[0], eye[2] - o[1]) > 900) return;
+  for (const m of townMovers) R.draw(m.mesh, moverMatrix(m, game.time));
+  if (game.state !== 'walk') return;
+  for (const p of TOWN_POI) {
+    const y = (p.id === 'gas' ? TOWN.Y + 5.6 : p.id === 'zou' ? TOWN.Y + 2.8 : TOWN.Y + 2.65) + Math.sin(game.time * 2 + p.u) * 0.12;
+    const uu = p.id === 'gas' ? 119.9 : p.u;
+    const mm = M4.mul(TOWN.frame(uu, p.v, y), M4.rotY(game.time * 1.5));
+    R.draw(gemMesh, mm, save.town[p.id] ? [0.55, 1.0, 0.6] : null);
+  }
+  // NPC の ふきだし
+  const el = $('chat');
+  if (walk.talk) {
+    const p = walk.talk.p, w = TOWN.toW(p.u, p.v);
+    const sp = projectScreen([w[0], TOWN.Y + 1.9, w[1]]);
+    if (sp) { el.textContent = walk.talk.text; el.style.left = sp[0] + 'px'; el.style.top = sp[1] + 'px'; el.classList.add('show'); }
+    else el.classList.remove('show');
+  } else if (game.state === 'walk') el.classList.remove('show');
+}
+let lastVP = null;
+function projectScreen(w) {
+  const m = lastVP; if (!m) return null;
+  const x = m[0] * w[0] + m[4] * w[1] + m[8] * w[2] + m[12], y = m[1] * w[0] + m[5] * w[1] + m[9] * w[2] + m[13];
+  const ww = m[3] * w[0] + m[7] * w[1] + m[11] * w[2] + m[15];
+  if (ww < 0.2) return null;
+  const cv = $('gl'), sx = (x / ww * 0.5 + 0.5) * cv.clientWidth, sy = (1 - (y / ww * 0.5 + 0.5)) * cv.clientHeight;
+  if (sx < -50 || sx > cv.clientWidth + 50 || sy < 0 || sy > cv.clientHeight) return null;
+  return [sx, sy];
+}
+function drawWalkMaps() {
+  const p = TOWN.toW(walk.u, walk.v), d = TOWN.dirW(Math.cos(walk.yaw), Math.sin(walk.yaw));
+  const opt = { walker: { x: p[0], z: p[1], ang: Math.atan2(d[1], d[0]) }, town: true, townVisited: save.town };
+  if (bigMap.open) {
+    const v = mapView.big;
+    if (v.follow) { v.cx = lerp(v.cx, p[0], 0.3); v.cz = lerp(v.cz, p[1], 0.3); }
+    const { ctx, w, h } = fitCanvas($('mapCv'));
+    mapView.draw(ctx, { cx: v.cx, cz: v.cz, sc: v.sc, w, h }, Object.assign({ label: true }, opt));
+    const sb = scaleBar(v.sc, true);
+    $('mapScale').style.width = sb.px + 'px'; $('mapScaleT').textContent = sb.text;
+    $('mapFollow').classList.toggle('off', !v.follow);
+    if (mapFrame % 6 === 0) {
+      const n = TOWN_POI.filter((q) => save.town[q.id]).length;
+      let near = null, nd = 1e9;
+      for (const q of TOWN_POI) { if (save.town[q.id]) continue; const dd = Math.hypot(q.u - walk.u, q.v - walk.v); if (dd < nd) { nd = dd; near = q; } }
+      $('mapInfo').innerHTML = `<p class="mw">📍 いま: ${townStreetName(walk.u, walk.v)}</p><p>めいじ5ねんの よこはま ・ スタンプ ${n}/${TOWN_POI.length}</p>` +
+        (near ? `<p>まだの ばしょ: ${near.emoji} ${rb(near.title)}（あと ${Math.round(nd)}m）</p>` : '<p>ぜんぶ まわったね！ 🎉</p>');
+    }
+  } else if (mapFrame % 3 === 0) {
+    const { ctx, w, h } = fitCanvas($('wMiniCv'));
+    mapView.draw(ctx, { cx: p[0], cz: p[1], sc: 1.3, w, h }, opt);
+  }
+}
+function setupWalkInput() {
+  const joy = $('joy'), knob = $('joyKnob');
+  let jid = null, c0 = null;
+  const setJ = (x, y) => {
+    const r = joy.clientWidth / 2;
+    let dx = (x - c0[0]) / r, dy = (y - c0[1]) / r; const l = Math.hypot(dx, dy);
+    if (l > 1) { dx /= l; dy /= l; }
+    walk.joy = [dx, dy]; knob.style.transform = `translate(${dx * r * 0.6}px, ${dy * r * 0.6}px)`;
+  };
+  joy.addEventListener('pointerdown', (e) => { e.preventDefault(); jid = e.pointerId; joy.setPointerCapture(jid); const b = joy.getBoundingClientRect(); c0 = [b.left + b.width / 2, b.top + b.height / 2]; setJ(e.clientX, e.clientY); });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) setJ(e.clientX, e.clientY); });
+  const up = (e) => { if (e.pointerId !== jid) return; jid = null; walk.joy = [0, 0]; knob.style.transform = ''; };
+  joy.addEventListener('pointerup', up); joy.addEventListener('pointercancel', up);
+  $('wRun').addEventListener('click', () => { walk.run = !walk.run; $('wRun').classList.toggle('on', walk.run); });
+  $('talkBtn').addEventListener('click', talkNear);
+  $('wMini').addEventListener('click', () => toggleBigMap(true));
+  $('wMap').addEventListener('click', () => toggleBigMap(true));
+  $('wVoice').addEventListener('click', toggleVoice);
+  $('wSound').addEventListener('click', () => { snd.init(); snd.setOn(!snd.on); save.sound = snd.on; store(); renderTitleOptions(); });
+  $('wTrain').addEventListener('click', () => { $('walkHud').classList.add('hide'); game.dir = 1; save.dir = 1; store(); startGame(game.mode || 'auto', { noSlip: true }); });
+  $('wTitle').addEventListener('click', backToTitle);
+  $('btnWalk').addEventListener('click', () => startWalk(true));
+  $('cardWalk').addEventListener('click', () => { $('card').classList.add('hide'); $('hud').classList.add('hide'); startWalk(false); });
+  $('resWalk').addEventListener('click', () => { $('result').classList.add('hide'); $('hud').classList.add('hide'); startWalk(false); });
+}
+window.addEventListener('load', setupWalkInput);

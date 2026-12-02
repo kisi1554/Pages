@@ -27,10 +27,14 @@ function person(b, opt = {}) {
   let body = col, low = col;
   if (style === 'suit') { body = C.black; low = hex('#2a2a30'); }
   if (style === 'staff') { body = C.navy; low = C.navy; }
+  if (style === 'foreign') { body = hex('#3a3230'); low = hex('#5a5048'); }
+  if (style === 'lady') { body = opt.col || hex('#6b3f6e'); low = body; }
   if (style === 'farmer') { body = hex('#5a6b7a'); low = hex('#4a4a40'); }
   if (opt.sit) {
     b.box(-0.2, 0.45, -0.05, 0.2, 0.6, 0.45, low);  // ひざ
     b.box(-0.18, 0.0, 0.32, 0.18, 0.5, 0.45, low);
+  } else if (style === 'lady') {
+    b.cylY(0, 0, 0, 0.42, 0.2, legH + 0.05, 10, low, true);
   } else if (style === 'woman' || style === 'kimono' || style === 'kid') {
     b.box(-0.21, 0, -0.15, 0.21, legH, 0.15, low);
     if (style === 'woman') b.box(-0.22, 0.7, -0.16, 0.22, 0.86, 0.16, hex('#d9b25a')); // おび
@@ -56,8 +60,10 @@ function person(b, opt = {}) {
   const hy = y0 + 0.56 + 0.15;
   b.ellip(0, hy, 0, 0.13, 0.15, 0.13, C.skin, 6, 4);
   if (style === 'woman') { b.ellip(0, hy + 0.08, -0.03, 0.15, 0.12, 0.14, C.hair, 6, 3); b.ellip(0, hy + 0.17, -0.08, 0.1, 0.08, 0.08, C.hair, 5, 3); }
+  else if (style === 'foreign' || style === 'lady') b.ellip(0, hy + 0.05, -0.02, 0.14, 0.11, 0.14, hex('#a0703a'), 6, 3);
   else b.ellip(0, hy + 0.05, -0.02, 0.14, 0.11, 0.14, C.hair, 6, 3);
-  if (style === 'suit') { b.cylY(0, hy + 0.1, 0, 0.17, 0.17, 0.03, 8, C.black); b.cylY(0, hy + 0.12, 0, 0.11, 0.1, 0.14, 8, C.black); }
+  if (style === 'suit' || style === 'foreign') { b.cylY(0, hy + 0.1, 0, 0.17, 0.17, 0.03, 8, C.black); b.cylY(0, hy + 0.12, 0, 0.11, 0.1, style === 'foreign' ? 0.24 : 0.14, 8, C.black); }
+  else if (style === 'lady') { b.cylY(0, hy + 0.1, 0, 0.26, 0.24, 0.04, 10, hex('#e8dcc0')); b.ellip(0.1, hy + 0.16, 0, 0.06, 0.05, 0.06, hex('#c0392b'), 5, 3); }
   else if (style === 'staff') { b.cylY(0, hy + 0.08, 0, 0.14, 0.14, 0.12, 8, C.navy); b.box(-0.1, hy + 0.06, 0.08, 0.1, hy + 0.09, 0.2, C.black); }
   else if (style === 'farmer') b.cylY(0, hy + 0.06, 0, 0.34, 0.0, 0.2, 8, C.straw);
   else if (style !== 'woman' && rng() < 0.35) b.box(-0.03, hy + 0.12, -0.12, 0.03, hy + 0.17, 0.08, C.hair); // まげ
