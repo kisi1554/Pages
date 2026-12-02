@@ -135,83 +135,143 @@ function buildWheel(r, spokes, col, tire) {
 }
 
 const CLASS_INFO = {
-  1: { body: hex('#6e2b24'), seat: hex('#9b2335'), label: 'じょうとう' },
-  2: { body: hex('#2f4a63'), seat: hex('#3d5a8a'), label: 'ちゅうとう' },
-  3: { body: hex('#6b4a2c'), seat: hex('#a07a4f'), label: 'かとう' },
-  9: { body: hex('#5a4330'), seat: hex('#a07a4f'), label: 'しゃしょう' },
+  1: { body: hex('#6e2b24'), seat: hex('#9b2335'), wall: hex('#d6c29a'), floor: hex('#6e2a2a'), label: 'じょうとう', kanji: '上等', fare: '1円12銭5厘', nx: 3 },
+  2: { body: hex('#2f4a63'), seat: hex('#3d5a8a'), wall: hex('#b8986a'), floor: hex('#5b4a3a'), label: 'ちゅうとう', kanji: '中等', fare: '75銭', nx: 3 },
+  3: { body: hex('#6b4a2c'), seat: hex('#a07a4f'), wall: hex('#a6865b'), floor: hex('#5b4a3a'), label: 'かとう', kanji: '下等', fare: '37銭5厘', nx: 4 },
+  9: { body: hex('#5a4330'), seat: hex('#a07a4f'), wall: hex('#a6865b'), floor: hex('#5b4a3a'), label: 'しゃしょう', nx: 0 },
 };
+// きゃくしつ（3つの くぎり）
+const COACH = { L: 6.6, W: 2.3, y0: 1.05, fl: 1.11, yw0: 1.82, yw1: 2.62, yt: 3.0, comp: [-2.2, 0, 2.2], half: 0.72 };
+// すわる ばしょ: bench 0 = うしろがわ（まえを むく）、1 = まえがわ（うしろを むく）
+function seatList(cls) {
+  const n = CLASS_INFO[cls].nx, xs = n === 4 ? [-0.8, -0.27, 0.27, 0.8] : [-0.7, 0, 0.7];
+  const out = [];
+  for (let bench = 0; bench < 2; bench++) xs.forEach((x, i) => out.push({ id: bench * 10 + i, bench, x, face: bench === 0 ? 1 : -1, window: i === 0 || i === xs.length - 1 }));
+  return out;
+}
+function seatPos(cls, zc, seat) { return { x: seat.x, z: zc - seat.face * 0.8 }; }
+
 function buildCoach(cls, seed) {
-  const b = new MeshBuilder(8192);
-  const info = CLASS_INFO[cls], body = info.body, K = hex('#1b1b1d');
-  const L = 6.6, hl = L / 2, W = 2.3, hw = W / 2;
-  const y0 = 1.05, yw0 = 1.95, yw1 = 2.6, yt = 3.0;
+  const b = new MeshBuilder(16384);
+  const info = CLASS_INFO[cls], body = info.body, K = hex('#1b1b1d'), wall = info.wall;
+  const { L, W, y0, fl, yw0, yw1, yt } = COACH, hl = L / 2, hw = W / 2;
   const rng = makeRng(seed);
+  const wood = hex('#5a4432');
   // したまわり
   b.box(-0.9, 0.62, -hl - 0.1, 0.9, 1.05, hl + 0.1, K);
   for (const z of [hl + 0.1, -hl - 0.1]) {
     const sg = z > 0 ? 1 : -1;
     for (const x of [-0.82, 0.82]) { b.tube([x, 0.92, z], [x, 0.92, z + sg * 0.32], 0.08, 0.08, 6, K); b.tube([x, 0.92, z + sg * 0.3], [x, 0.92, z + sg * 0.36], 0.17, 0.17, 8, K); }
   }
-  // ゆか
-  b.box(-hw, y0, -hl, hw, y0 + 0.06, hl, hex('#5b4a3a'));
-  // かべ（まどは あな）
-  const nWin = cls === 9 ? 4 : 7, pitch = L / nWin;
+  b.box(-hw, y0, -hl, hw, fl, hl, info.floor);
+  // まどの あな（くぎり ごと）
+  const wins = cls === 9 ? [[-0.5, 0.5]] : COACH.comp.map((zc) => [zc - COACH.half, zc + COACH.half]);
+  const solid = [];
+  let z = -hl;
+  for (const [a, e] of wins) { solid.push([z, a]); z = e; }
+  solid.push([z, hl]);
   for (const sx of [-1, 1]) {
-    const x0 = sx > 0 ? hw - 0.06 : -hw, x1 = sx > 0 ? hw : -hw + 0.06;
-    b.box(x0, y0, -hl, x1, yw0, hl, body);
-    b.box(x0, yw1, -hl, x1, yt, hl, body);
-    for (let i = 0; i <= nWin; i++) {
-      const z = -hl + i * pitch;
-      b.box(x0, yw0, z - 0.1, x1, yw1, z + 0.1, body);
+    // そと（からだの いろ）と なか（かべの いろ）
+    for (const [col, x0, x1] of [[body, sx > 0 ? hw - 0.03 : -hw, sx > 0 ? hw : -hw + 0.03], [wall, sx > 0 ? hw - 0.06 : -hw + 0.03, sx > 0 ? hw - 0.03 : -hw + 0.06]]) {
+      b.box(x0, y0, -hl, x1, yw0, hl, col);
+      b.box(x0, yw1, -hl, x1, yt, hl, col);
+      for (const [a, e] of solid) b.box(x0, yw0, a, x1, yw1, e, col);
+      // ドアの わく
+      for (const [a, e] of wins) for (const m of [-0.27, 0.27]) { const c = (a + e) / 2 + m; b.box(x0, yw0, c - 0.025, x1, yw1, c + 0.025, col); }
     }
-    // ふち どり
     const xo = sx > 0 ? hw : -hw - 0.012;
     b.box(xo, yw0 - 0.05, -hl, xo + 0.012, yw0, hl, LOCO_LINE);
     b.box(xo, 1.2, -hl + 0.02, xo + 0.012, 1.24, hl - 0.02, LOCO_LINE);
-    // ドアの とって
-    for (let i = 1; i < nWin; i += 2) b.box(xo, 1.6, -hl + i * pitch - 0.02, xo + 0.03, 1.66, -hl + i * pitch + 0.12, C.brass);
-    // ステップ
+    for (const [a, e] of wins) {
+      const c = (a + e) / 2;
+      b.box(xo, 1.45, c - 0.27, xo + 0.012, 1.48, c + 0.27, LOCO_LINE);
+      b.box(xo, 1.55, c + 0.18, xo + 0.03, 1.6, c + 0.24, C.brass); // とって
+      if (cls !== 9) b.box(sx > 0 ? hw - 0.08 : -hw + 0.06, yw0 - 0.25, c - 0.03, sx > 0 ? hw - 0.06 : -hw + 0.08, yw0, c + 0.03, hex('#4a2f1e')); // まどの かわベルト
+    }
     b.box(sx * (hw + 0.05) - 0.12, 0.8, -hl + 0.3, sx * (hw + 0.05) + 0.12, 0.85, hl - 0.3, K);
   }
-  // はしの かべ
-  for (const z of [-hl, hl]) {
-    b.box(-hw, y0, z - 0.03, hw, yt, z + 0.03, body);
-    if (cls === 9 && z < 0) b.box(-0.1, 2.4, z - 0.05, 0.1, 2.6, z - 0.04, [1.9, 0.35, 0.3]);
+  for (const zz of [-hl, hl]) {
+    b.box(-hw, y0, zz - 0.03, hw, yt, zz + 0.03, body);
+    if (cls === 9 && zz < 0) b.box(-0.1, 2.4, zz - 0.05, 0.1, 2.6, zz - 0.04, [1.9, 0.35, 0.3]);
   }
-  // やね
+  // やね（そと・なか）
   b.arcRoof(0, yt, 0, W + 0.18, L + 0.18, 0.32, hex('#c9c3b5'), 8);
-  b.arcRoof(0, yt - 0.02, 0, W + 0.02, L, 0.3, hex('#e6dfcf'), 6);
-  // ランプ
-  for (let z = -hl + pitch; z < hl - 0.2; z += pitch * 2) { b.cylY(0, yt + 0.28, z, 0.13, 0.12, 0.2, 8, K); b.cylY(0, yt + 0.48, z, 0.1, 0.02, 0.1, 8, K); }
-  // なか: こしかけ と おきゃくさん
-  if (cls !== 9) {
-    const seat = info.seat;
-    for (let i = 0; i < nWin; i += 2) {
-      const zc = -hl + (i + 1) * pitch;
-      // しきり
-      if (i > 0) b.box(-hw + 0.06, y0, zc - pitch - 0.04, hw - 0.06, cls === 3 ? 1.9 : 2.5, zc - pitch + 0.04, hex('#5a4432'));
-      for (const sz of [-1, 1]) {
-        const zz = zc + sz * (pitch * 0.72);
-        b.box(-hw + 0.06, y0, Math.min(zz, zz - sz * 0.5), hw - 0.06, y0 + 0.45, Math.max(zz, zz - sz * 0.5), seat);
-        b.box(-hw + 0.06, y0 + 0.45, Math.min(zz, zz + sz * 0.1), hw - 0.06, y0 + 1.15, Math.max(zz, zz + sz * 0.1), seat);
-        // おきゃくさん
-        for (const x of [-0.65, 0, 0.65]) {
-          if (rng() < (cls === 3 ? 0.25 : 0.45)) continue;
-          if (cls === 1 && Math.abs(zz - sz * 0.25) < 1.1) continue; // まどの カメラの まえは あける
-          b.push(); b.tr(x, y0 + 0.0, zz - sz * 0.25); b.ry(sz > 0 ? Math.PI : 0);
-          const r = rng();
-          person(b, { sit: true, rng, style: cls === 1 ? (r < 0.5 ? 'suit' : 'woman') : (r < 0.4 ? 'woman' : r < 0.55 ? 'kid' : 'kimono') });
-          b.pop();
-        }
-      }
-    }
-  } else {
-    // しゃしょうの へや
-    b.box(-0.9, y0, -0.5, -0.4, y0 + 0.9, 0.5, hex('#4a3a2a'));
-    b.push(); b.tr(0.4, y0, 0.6); b.ry(Math.PI * 0.6); person(b, { style: 'staff', rng }); b.pop();
+  b.arcRoof(0, yt - 0.02, 0, W - 0.04, L - 0.04, 0.28, cls === 1 ? hex('#efe6cf') : hex('#ddd2b8'), 8);
+  if (cls === 9) {
+    b.box(-0.9, fl, -0.5, -0.4, fl + 0.9, 0.5, hex('#4a3a2a'));
+    b.push(); b.tr(0.4, fl, 0.6); b.ry(Math.PI * 0.6); person(b, { style: 'staff', rng }); b.pop();
     b.box(-hw - 0.3, 2.0, -0.6, -hw, 2.7, 0.6, body);
     b.box(hw, 2.0, -0.6, hw + 0.3, 2.7, 0.6, body);
+    return b;
   }
+  COACH.comp.forEach((zc, k) => {
+    // ランプ（やねの うえ・なか）
+    b.cylY(0, yt + 0.28, zc, 0.13, 0.12, 0.2, 8, K); b.cylY(0, yt + 0.48, zc, 0.1, 0.02, 0.1, 8, K);
+    b.cylY(0, yt + 0.12, zc, 0.06, 0.06, 0.16, 6, C.brass, false);
+    b.ellip(0, yt + 0.06, zc, 0.13, 0.1, 0.13, [1.9, 1.75, 1.3], 8, 4);
+    // しきり
+    for (const pz of [zc - 1.1, zc + 1.1]) {
+      if (Math.abs(pz) > hl - 0.05) continue;
+      b.box(-hw + 0.06, fl, pz - 0.03, hw - 0.06, cls === 3 ? 2.05 : yt + 0.2, pz + 0.03, wall);
+    }
+    for (const bench of [0, 1]) {
+      const f = bench === 0 ? 1 : -1, bz = zc - f * 0.8;
+      const z0 = Math.min(bz - f * 0.25, bz + f * 0.25), z1 = Math.max(bz - f * 0.25, bz + f * 0.25);
+      const bk0 = zc - f * 1.07, bk1 = zc - f * 0.97;
+      if (cls === 3) {
+        b.box(-hw + 0.07, fl + 0.38, z0, hw - 0.07, fl + 0.45, z1, info.seat);
+        b.box(-hw + 0.07, fl, bz - 0.02, hw - 0.07, fl + 0.38, bz + 0.02, wood);
+        b.box(-hw + 0.07, fl + 0.6, Math.min(bk0, bk1), hw - 0.07, fl + 0.72, Math.max(bk0, bk1), info.seat);
+        b.box(-hw + 0.07, fl + 0.85, Math.min(bk0, bk1), hw - 0.07, fl + 0.95, Math.max(bk0, bk1), info.seat);
+      } else {
+        b.box(-hw + 0.07, fl, z0, hw - 0.07, fl + 0.46, z1, info.seat);
+        b.box(-hw + 0.07, fl + 0.46, Math.min(bk0, bk1), hw - 0.07, fl + 1.2, Math.max(bk0, bk1), info.seat);
+        b.box(-hw + 0.07, fl + 0.46, z0, hw - 0.07, fl + 0.5, z1, vary(info.seat, rng, 0.06));
+        // ボタンじめ
+        for (const x of [-0.8, -0.4, 0, 0.4, 0.8]) for (const y of [0.75, 1.0]) b.box(x - 0.02, fl + y - 0.02, bk1 - f * 0.005 - 0.01, x + 0.02, fl + y + 0.02, bk1 - f * 0.005 + 0.01, vary(info.seat, rng, 0.3));
+      }
+      if (cls === 1) {
+        for (const x of [-0.35, 0.35]) b.box(x - 0.05, fl + 0.46, z0, x + 0.05, fl + 0.72, z1, hex('#6b2030'));
+        for (const x of [-0.7, 0, 0.7]) b.box(x - 0.18, fl + 1.0, Math.min(bk1, bk1 + f * 0.01), x + 0.18, fl + 1.22, Math.max(bk1, bk1 + f * 0.01) + 0.005, C.white);
+        b.box(-0.45, fl + 1.3, Math.min(bk0, bk0 + f * 0.02) - 0.005, 0.45, fl + 1.75, Math.max(bk0, bk0 + f * 0.02) + 0.005, hex('#9fb0b8')); // かがみ
+      }
+      // あみだな
+      const rz = zc - f * 0.85;
+      for (const x of [-0.6, 0.6]) b.box(x - 0.015, 2.72, rz - 0.18, x + 0.015, 2.75, rz + 0.18, C.brass);
+      b.box(-0.9, 2.7, rz - 0.18, 0.9, 2.72, rz + 0.18, cls === 3 ? hex('#8a7a5a') : hex('#b9a37a'));
+      if (rng() < 0.7) b.box(-0.5 + rng() * 0.6, 2.75, rz - 0.13, -0.1 + rng() * 0.6, 2.95, rz + 0.13, rng() < 0.5 ? hex('#6b4a2c') : hex('#2d3f73'));
+    }
+    // ゆか の にもつ（かとう）
+    if (cls === 3) for (let i = 0; i < 2; i++) {
+      const x = -0.6 + rng() * 1.2, zz = zc + (rng() - 0.5) * 0.4;
+      if (rng() < 0.5) b.cylY(x, fl, zz, 0.18, 0.22, 0.3, 8, hex('#b8925a'));
+      else b.blk(x, fl, zz, 0.4, 0.25, 0.3, KIMONO[Math.floor(rng() * KIMONO.length)]);
+    }
+    if (k !== 1) addRoomPeople(b, cls, zc, rng, null);
+  });
+  return b;
+}
+// くぎりの おきゃくさん（skip = カメラの せき）
+function addRoomPeople(b, cls, zc, rng, skip) {
+  for (const seat of seatList(cls)) {
+    if (skip && seat.id === skip) continue;
+    const keep = cls === 3 ? 0.78 : cls === 2 ? 0.6 : 0.5;
+    if (rng() > keep) continue;
+    const p = seatPos(cls, zc, seat);
+    b.push(); b.tr(p.x, COACH.fl, p.z - seat.face * 0.05); b.ry(seat.face > 0 ? 0 : Math.PI);
+    const r = rng();
+    const style = cls === 1 ? (r < 0.45 ? 'suit' : r < 0.85 ? 'woman' : 'kid') : (r < 0.35 ? 'woman' : r < 0.55 ? 'kid' : r < 0.65 ? 'suit' : 'kimono');
+    person(b, { sit: true, rng, style, wave: style === 'kid' && rng() < 0.6 });
+    b.pop();
+    if (b.people) b.people.push({ x: p.x, z: p.z - seat.face * 0.05, style, face: seat.face });
+  }
+}
+// まんなかの くぎりの ひとたち（すわる せきを かえると つくりなおす）
+function buildRoomPeople(cls, seed, skip) {
+  const b = new MeshBuilder(2048);
+  b.people = [];
+  if (cls === 9) return b;
+  addRoomPeople(b, cls, 0, makeRng(seed), skip);
   return b;
 }
 
@@ -227,7 +287,9 @@ class Train {
     this.rodB = new MeshBuilder(512); this.rodMesh = null;
     const coaches = [1, 2, 2, 3, 3, 9];
     this.cars = [{ type: 'loco', len: 8.3, half: 4.15, axles: [2.2, 0, -2.0], mesh: this.locoMesh }];
-    coaches.forEach((c, i) => this.cars.push({ type: 'coach', cls: c, len: 7.4, half: 3.7, axles: [1.9, -1.9], mesh: r.mesh(buildCoach(c, 100 + i)) }));
+    coaches.forEach((c, i) => this.cars.push({ type: 'coach', cls: c, len: 7.4, half: 3.7, axles: [1.9, -1.9], seed: 100 + i,
+      mesh: r.mesh(buildCoach(c, 100 + i)) }));
+    this.setRoomSeat(-1, null);
     this.length = this.cars.reduce((a, c) => a + c.len, 0);
     this.reset(0, 1);
   }
@@ -286,6 +348,17 @@ class Train {
     this.drain = Math.max(0, this.drain - dt);
     this.place();
   }
+  // カメラの せきを あける
+  setRoomSeat(carIdx, seatId) {
+    this.cars.forEach((car, i) => {
+      if (car.type !== 'coach') return;
+      const skip = i === carIdx ? seatId : null;
+      if (car.roomSkip === skip && car.room) return;
+      car.roomSkip = skip;
+      const mb = buildRoomPeople(car.cls, 500 + i - 1, skip);
+      car.room = this.r.updateMesh(car.room, mb); car.roomPeople = mb.people;
+    });
+  }
   shovel() { this.fire = Math.min(1.25, this.fire + 0.2); }
 
   draw(cam, env, time) {
@@ -293,6 +366,7 @@ class Train {
     const ang = this.dist / 0.68;
     for (const car of this.cars) {
       r.draw(car.mesh, car.m);
+      if (car.room) r.draw(car.room, car.m);
       if (car.type === 'loco') {
         const flick = 0.75 + 0.25 * Math.sin(time * 23) * Math.sin(time * 7.3);
         const f = clamp(this.fire, 0.15, 1.2) * flick;

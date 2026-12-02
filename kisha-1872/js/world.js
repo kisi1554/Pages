@@ -17,6 +17,7 @@ class World {
     this.far = new MeshBuilder(8192);
     this.rng = makeRng(1872);
     this.stats = {};
+    this.mapHouses = []; this.roadPts = [];
   }
   b(x, z) {
     const i = Math.floor(x / TILE), j = Math.floor(z / TILE), k = i + ',' + j;
@@ -27,6 +28,7 @@ class World {
   }
   at(x, y, z, ry) { const b = this.b(x, z); b.tr(x, y, z); if (ry) b.ry(ry); return b; }
   atS(s, d, y) { const p = Route.world(s, d); const b = this.b(p[0], p[1]); b.mul(frameAt(s, d, y)); return b; }
+  mh(p, w, d, ry) { this.mapHouses.push([p[0], p[1], w, d, -ry]); }
   count(k) { this.stats[k] = (this.stats[k] || 0) + 1; }
 
   build(progress) {
@@ -303,6 +305,9 @@ class World {
       b.triW(P(s0, edge, y0), P(s1, back, y1), P(s1, edge, y1), hex('#a99f8a'));
     }
     const mid = (a + e) / 2;
+    { const t = Route.tan(mid), ang = Math.atan2(t[1], t[0]);
+      this.mapHouses.push([...Route.world(mid, (edge + back) / 2), PLAT_LEN, Math.abs(back - edge), ang]);
+      this.mapHouses.push([...Route.world(mid, st.big ? back - 9 : back - 5), st.big ? 60 : 20, st.big ? 16 : 8, ang]); }
     if (st.big) this.bigStationBuilding(st, mid, back, top, rng);
     else this.smallStationBuilding(st, mid, back, top, rng);
     // えきめい ひょう
@@ -470,6 +475,7 @@ class World {
         const b = this.b(p[0], p[1]), col = hex('#b8a47c');
         b.triW(prev.L, prev.R, R, col, [0, 1, 0]); b.triW(prev.L, R, L, col, [0, 1, 0]);
       }
+      this.roadPts.push([p[0], p[1], h > 0.2]);
       prev = { L, R, h };
     }
     // なみき と まちなみ
@@ -496,13 +502,14 @@ class World {
           const b = this.at(p[0], h, p[1]);
           b.mul(M4.basis([0, 0, 0], [t[0], 0, t[1]], [0, 1, 0], [-t[1] * side * -1, 0, t[0] * side * -1]));
           machiya(b, rng, w, dep, rng() < 0.4);
+          this.mapHouses.push([p[0], p[1], w, dep, Math.atan2(t[1], t[0])]);
           this.count('house');
           // うらの いえ
           if (rng() < town * 0.6) {
             const dd2 = dd + side * (dep + 4 + rng() * 6);
             if (Math.abs(dd2) > 13 && dd2 < coastAt(s) - 15) {
               const p2 = Route.world(s, dd2), h2 = this.ground(p2[0], p2[1]);
-              if (h2 > 0.4) { const b2 = this.at(p2[0], h2, p2[1], rng() * 0.2 + Math.atan2(t[0], t[1])); machiya(b2, rng, 5 + rng() * 3, 7, false); }
+              if (h2 > 0.4) { const ry = rng() * 0.2 + Math.atan2(t[0], t[1]); const b2 = this.at(p2[0], h2, p2[1], ry); const w2 = 5 + rng() * 3; machiya(b2, rng, w2, 7, false); this.mh(p2, w2, 7, ry); }
             }
           }
           // みちを あるく ひと
@@ -528,7 +535,7 @@ class World {
         const d = rng() < 0.75 ? -(40 + rng() * (hs + 200)) : 30 + rng() * Math.max(0, c - 90);
         const p = Route.world(s, d), h = this.ground(p[0], p[1]);
         if (h > 0.6 && h < 6 && Math.abs(d - roadAt(s)) > 18 && !stationAt(s, 60)) {
-          const b = this.at(p[0], h, p[1], rng() * 6.28); farmhouse(b, rng); this.count('farm');
+          const ry = rng() * 6.28; const b = this.at(p[0], h, p[1], ry); farmhouse(b, rng); this.count('farm'); this.mh(p, 9, 13, ry);
           for (let k = 0; k < 6; k++) {
             const a = rng() * 6.28, rr = 10 + rng() * 10;
             const x = p[0] + Math.cos(a) * rr, z = p[1] + Math.sin(a) * rr, hh = this.ground(x, z);
@@ -663,9 +670,10 @@ class World {
       const p = Route.world(s, d), h = this.ground(p[0], p[1]);
       if (h < 0.8) continue;
       const t = Route.tan(s);
-      const b = this.at(p[0], h, p[1], Math.atan2(t[0], t[1]) + Math.floor(rng() * 4) * Math.PI / 2);
-      if (rng() < 0.55) westernHouse(b, rng, 10 + rng() * 6, 9 + rng() * 4, rng() < 0.6 ? 2 : 1);
-      else machiya(b, rng, 6 + rng() * 3, 8, rng() < 0.5);
+      const ry = Math.atan2(t[0], t[1]) + Math.floor(rng() * 4) * Math.PI / 2;
+      const b = this.at(p[0], h, p[1], ry);
+      if (rng() < 0.55) { const ww = 10 + rng() * 6, dd = 9 + rng() * 4; westernHouse(b, rng, ww, dd, rng() < 0.6 ? 2 : 1); this.mh(p, ww, dd, ry); }
+      else { const ww = 6 + rng() * 3; machiya(b, rng, ww, 8, rng() < 0.5); this.mh(p, ww, 8, ry); }
       if (rng() < 0.5) { const pb = this.at(p[0] + 8, h, p[1] + 8, rng() * 6); person(pb, { style: rng() < 0.5 ? 'suit' : 'kimono', rng }); }
     }
     // ガスとう ではなく ランプの みち（1872年10月 ガスとう は もうすこし あと）
@@ -697,7 +705,8 @@ class World {
       const p = Route.world(s, d), h = this.ground(p[0], p[1]);
       if (h < 0.8) continue;
       const t = Route.tan(s), b = this.at(p[0], h, p[1], Math.atan2(t[0], t[1]));
-      namakoWall(b, 40 + rng() * 40);
+      const wl = 40 + rng() * 40; namakoWall(b, wl); this.mh(p, wl, 0.8, Math.atan2(t[0], t[1]));
+      this.mh([p[0] - t[1] * 14, p[1] + t[0] * 14], 12, 24, Math.atan2(t[0], t[1]));
       const in2 = this.at(p[0] - t[1] * 14, h, p[1] + t[0] * 14, Math.atan2(t[0], t[1]));
       in2.box(-6, 0, -12, 6, 4, 12, C.woodD); in2.hip(0, 4, 0, 14, 26, 4, C.tileD);
     }
@@ -705,8 +714,8 @@ class World {
       const s = st.s - 100 + rng() * 600, d = -60 - rng() * 600;
       const p = Route.world(s, d), h = this.ground(p[0], p[1]);
       if (h < 0.8) continue;
-      const b = this.at(p[0], h, p[1], rng() * 6.28);
-      machiya(b, rng, 6 + rng() * 3, 8, rng() < 0.5);
+      const ry = rng() * 6.28, b = this.at(p[0], h, p[1], ry);
+      const ww = 6 + rng() * 3; machiya(b, rng, ww, 8, rng() < 0.5); this.mh(p, ww, 8, ry);
     }
     // はまりきゅうの まつ
     for (let k = 0; k < 60; k++) {

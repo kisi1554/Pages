@@ -39,14 +39,16 @@ const game = {
   nextIdx: 1, order: [], visited: [], ffwd: 1, spotsShown: new Set(), coalCD: 0, lastKm: 0,
   ctrl: { reg: 0, brake: 0, emergency: false }, brakeHeld: false, regNotch: 0, hintT: 0,
 };
+let mapView = null;
 let R, world, tiles = [], farMesh, wireMesh, signMesh, signTex, train, smoke, birdB, birdMesh;
 const snd = new Sound();
 snd.on = save.sound;
 
 const cams = {
   cab: { yaw: 0.07, pitch: -0.06 },
-  window: { yaw: 0, pitch: -0.02, side: -1, dist: 0.6 },
-  chase: { yaw: 2.4, pitch: 0.2, dist: 24 },
+  window: { yaw: 0.3, pitch: -0.04, side: -1, dist: 0.45 },
+  room: { yaw: 0, pitch: -0.08, cls: 1, seat: 0 },
+  chase: { yaw: -0.9, pitch: 0.16, dist: 24 },
   sky: { yaw: 0.6, pitch: 0.75, dist: 140 },
   side: { pos: null, timer: 0 },
 };
@@ -87,6 +89,7 @@ function boot() {
     train = new Train(R);
     smoke = new Smoke();
     birdB = new MeshBuilder(2048);
+    mapView = new MapView(world);
     console.log('world', Math.round(performance.now() - t0) + 'ms', 'verts', verts, 'tiles', tiles.length, world.stats);
     window.__stats = { verts, ms: Math.round(performance.now() - t0), tiles: tiles.length, ...world.stats };
     $('loadBar').style.width = '100%';
@@ -121,7 +124,7 @@ function startGame(mode) {
   snd.init(); snd.setOn(snd.on);
   game.mode = mode;
   game.order = stationOrder(game.dir);
-  game.nextIdx = 1; game.visited = []; game.finale = false; game.atsWarn = false; game.spotsShown = new Set(); game.results = [];
+  game.nextIdx = 1; game.visited = []; game.finale = false; game.atsWarn = false; game.ticketDone = false; game.ticketPunched = false; toggleBigMap(false); game.spotsShown = new Set(); game.results = [];
   game.time = 0; game.clock = ENVS[game.tod].clock; game.ffwd = 1; game.coalUsed = 0;
   const st = game.order[0];
   train.reset(stopS(st, game.dir), game.dir);
@@ -236,7 +239,7 @@ function shovel() {
 }
 function setCam(c, instant) {
   if (c === game.cam) {
-    if (c === 'window') { cams.window.side *= -1; cams.window.yaw = 0; updateCamBtns(); }
+    if (c === 'window') { cams.window.side *= -1; cams.window.yaw = 0.3; updateCamBtns(); roomSeatSync(); }
     return;
   }
   if (!instant) { camState.fromEye = camState.eye.slice(); camState.fromTgt = camState.tgt.slice(); camState.blend = 0; }
@@ -244,6 +247,24 @@ function setCam(c, instant) {
   game.cam = c;
   if (c === 'side') cams.side.pos = null;
   updateCamBtns();
+  roomSeatSync();
+  if ((c === 'room' || c === 'window') && !game.ticketDone && (game.state === 'run' || game.state === 'ready')) {
+    game.ticketDone = true;
+    setTimeout(() => { if (game.cam === 'room' || game.cam === 'window') openTicket(true); }, 2200);
+  }
+}
+const ROOM_CAR = { 1: 1, 2: 2, 3: 4 };
+// いま カメラが すわっている くるまと せき
+function camSeat() {
+  if (game.cam === 'window') { const sl = seatList(1); return { car: 1, cls: 1, seat: cams.window.side < 0 ? sl[0] : sl[2] }; }
+  if (game.cam === 'room') { const cls = cams.room.cls, sl = seatList(cls); return { car: ROOM_CAR[cls], cls, seat: sl[cams.room.seat % sl.length] }; }
+  return null;
+}
+function roomSeatSync() {
+  const cs = camSeat();
+  train.setRoomSeat(cs ? cs.car : -1, cs ? cs.seat.id : null);
+  $('roomBar').classList.toggle('hide', game.cam !== 'room');
+  document.querySelectorAll('[data-cls]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.cls === cams.room.cls)));
 }
 function updateCamBtns() {
   document.querySelectorAll('[data-cam]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === game.cam)));
@@ -502,11 +523,21 @@ function camTarget() {
     case 'window': {
       const c = cams.window, car = train.cars[1];
       const side = c.side;
-      eye = M4.pt(car.m, [side * (1.15 - c.dist), 2.3, 0.0]);
+      eye = M4.pt(car.m, [side * (1.15 - c.dist), COACH.fl + 1.15, -0.5]);
       const yaw = c.yaw, p = c.pitch;
       const dl = [side * Math.cos(yaw) * Math.cos(p), Math.sin(p), Math.sin(yaw) * Math.cos(p)];
       tgt = V3.add(eye, M4.dir(car.m, dl));
       near = 0.1; fov = 68;
+      break;
+    }
+    case 'room': {
+      const c = cams.room, cs = camSeat(), car = train.cars[cs.car], seat = cs.seat;
+      const sway = Math.sin(train.dist * 1.1) * 0.008 * Math.min(1, train.v / 8);
+      eye = M4.pt(car.m, [seat.x + sway, COACH.fl + 1.16, -seat.face * 0.72]);
+      const yaw = c.yaw, p = c.pitch;
+      const dl = [Math.sin(yaw) * Math.cos(p), Math.sin(p), seat.face * Math.cos(yaw) * Math.cos(p)];
+      tgt = V3.add(eye, M4.dir(car.m, dl));
+      near = 0.08; fov = innerWidth < innerHeight ? 86 : 72;
       break;
     }
     case 'sky': {
@@ -675,6 +706,8 @@ function frame(now) {
   R.water(cam, env);
   R.particles(smoke.list(cam), cam, env);
   window.__drawn = drawn;
+  updateChatter(dt, cam);
+  drawMaps();
   hudT -= dt;
   if (hudT < 0) { hudT = 0.1; updateHud(); }
 }
@@ -768,13 +801,14 @@ function setupInput() {
     c.pitch = clamp(c.pitch + dy * k * (game.cam === 'chase' || game.cam === 'sky' ? 1 : -1), game.cam === 'chase' ? -0.05 : game.cam === 'sky' ? 0.15 : -0.6, game.cam === 'sky' ? 1.45 : 0.9);
     if (game.cam === 'cab') c.yaw = clamp(c.yaw, -2.0, 2.0);
     if (game.cam === 'window') c.yaw = clamp(c.yaw, -1.2, 1.2);
+    if (game.cam === 'room') c.pitch = clamp(c.pitch, -0.9, 0.7);
   });
   function pinchDist() { const a = [...pts.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1; }
   cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
   function zoom(f) {
     if (game.cam === 'chase') cams.chase.dist = clamp(cams.chase.dist * f, 9, 160);
     else if (game.cam === 'sky') cams.sky.dist = clamp(cams.sky.dist * f, 40, 500);
-    else if (game.cam === 'window') cams.window.dist = clamp(cams.window.dist / f, 0.35, 1.0);
+    else if (game.cam === 'window') cams.window.dist = clamp(cams.window.dist / f, 0.3, 0.9);
   }
   // ボタン
   document.querySelectorAll('[data-cam]').forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam)));
@@ -816,7 +850,8 @@ function setupInput() {
     else if (e.key === ' ') { game.brakeHeld = true; e.preventDefault(); }
     else if (e.key === 'h' || e.key === 'H') whistle();
     else if (e.key === 'c' || e.key === 'C') shovel();
-    else if ('12345'.includes(e.key)) setCam(['cab', 'window', 'chase', 'sky', 'side'][+e.key - 1]);
+    else if ('123456'.includes(e.key)) setCam(['cab', 'window', 'room', 'chase', 'sky', 'side'][+e.key - 1]);
+    else if (e.key === 'm' || e.key === 'M') toggleBigMap();
   });
   window.addEventListener('keyup', (e) => { if (e.key === ' ') game.brakeHeld = false; });
 }
@@ -842,3 +877,165 @@ window.addEventListener('load', () => {
   setupInput();
   boot();
 });
+
+// ---- きゃくしつ: おきゃくさんの おしゃべり ------------------------------------------------
+const chat = { t: 3, cur: null };
+function chatLine(cls, who) {
+  const L = ['はやいねえ！ うまより ずっと はやいよ', 'ガタン ゴトン、ゆれるねえ', 'きしゃに のるのは はじめて！', 'けむりの においが するね',
+    'あたらしい じだいが きたねえ', 'まどの そとを みてごらん', 'おべんとう もって きたよ', 'よこはまから しんばしまで 53ぷん なんだって！'];
+  if (cls === 1) L.push('この いす、ふかふかだねえ', 'せいようの のりものは すごいなあ');
+  if (cls === 3) L.push('こんでるねえ', 'にもつが おもいなあ', 'かとうでも あるくより ずっと はやいよ');
+  if (who === 'kid') L.push('わあ！ はやーい！', 'もっと はやく はしって〜！', 'きてき、また ならないかなあ');
+  const lp = train.loco.pos, sd = world.sd(lp[0], lp[2]), sea = coastAt(sd.s) - sd.d;
+  if (riverAt(train.s, 80)) return 'おおきな かわ！ はしの うえだよ';
+  if (game.state === 'stopped') return 'えきに ついたね。のる ひとが いっぱい';
+  const st = targetStation();
+  if (st && game.state === 'run') { const D = (stopS(st, game.dir) - train.s) * game.dir; if (D > 0 && D < 300) return `もうすぐ ${st.kana}えき だね`; }
+  if (sea < 260) L.push('うみが すぐ そこ！', 'ふねが みえるよ', 'かもめが とんでる！', 'しおの かおりが するね');
+  if (townAt(train.s) < 0.3 && sea > 300) L.push('たんぼが きんいろだね', 'おひゃくしょうさんが てを ふってるよ');
+  if (game.tod === 'yugata') L.push('ゆうひが きれいだねえ');
+  return L[Math.floor(Math.random() * L.length)];
+}
+function headScreen(car, q, cam) {
+  const w = M4.pt(car.m, [q.x, COACH.fl + 1.38, q.z]);
+  const m = cam.vp, x = m[0] * w[0] + m[4] * w[1] + m[8] * w[2] + m[12], y = m[1] * w[0] + m[5] * w[1] + m[9] * w[2] + m[13];
+  const ww = m[3] * w[0] + m[7] * w[1] + m[11] * w[2] + m[15];
+  if (ww < 0.2) return null;
+  const cv = $('gl');
+  return [(x / ww * 0.5 + 0.5) * cv.clientWidth, (1 - (y / ww * 0.5 + 0.5)) * cv.clientHeight];
+}
+function updateChatter(dt, cam) {
+  const el = $('chat');
+  const cs = camSeat();
+  if (!cs || !(game.state === 'run' || game.state === 'stopped' || game.state === 'ready')) { el.classList.remove('show'); chat.cur = null; return; }
+  const car = train.cars[cs.car];
+  if (chat.cur) {
+    chat.cur.life -= dt;
+    const sp = headScreen(car, chat.cur.q, cam);
+    if (!sp || chat.cur.life < 0 || chat.cur.car !== cs.car) { el.classList.remove('show'); chat.cur = null; chat.t = 4 + Math.random() * 4; return; }
+    el.style.left = sp[0] + 'px'; el.style.top = sp[1] + 'px';
+    return;
+  }
+  chat.t -= dt;
+  if (chat.t > 0) return;
+  const cv = $('gl');
+  const cand = (car.roomPeople || []).filter((q) => { const sp = headScreen(car, q, cam); return sp && sp[0] > 40 && sp[0] < cv.clientWidth - 40 && sp[1] > 120 && sp[1] < cv.clientHeight - 40; });
+  if (!cand.length) { chat.t = 2; return; }
+  const q = cand[Math.floor(Math.random() * cand.length)];
+  el.textContent = chatLine(cs.cls, q.style);
+  chat.cur = { q, life: 4.2, car: cs.car };
+  el.classList.add('show');
+}
+
+// ---- きっぷ ------------------------------------------------------------------------
+function openTicket(check) {
+  const cls = game.cam === 'room' ? cams.room.cls : 1, info = CLASS_INFO[cls];
+  const a = game.order[0] || STATIONS[0], b = game.order[game.order.length - 1] || STATIONS[5];
+  $('tkFrom').textContent = a.kanji; $('tkTo').textContent = b.kanji;
+  $('tkCls').textContent = info.kanji; $('tkClsKana').textContent = info.label;
+  $('tkFare').textContent = info.fare;
+  const tk = $('tkCard');
+  tk.className = 'tk c' + cls + (game.ticketPunched ? ' punched' : '');
+  $('tkSay').textContent = check ? 'しゃしょうさん「きっぷを はいけん します」' : 'きみの きっぷ';
+  $('tkShow').classList.toggle('hide', !!game.ticketPunched);
+  $('ticket').classList.remove('hide');
+}
+function punchTicket() {
+  game.ticketPunched = true;
+  $('tkCard').classList.add('punched');
+  snd.pop(); setTimeout(() => snd.chime(), 150);
+  $('tkSay').textContent = 'パチン！「ありがとう ございます。よい たびを！」';
+  $('tkShow').classList.add('hide');
+  setTimeout(() => $('ticket').classList.add('hide'), 1800);
+}
+
+// ---- ちず ------------------------------------------------------------------------
+let mapFrame = 0;
+const bigMap = { open: false };
+function fitCanvas(cv) {
+  const d = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0);
+  return { ctx, w, h };
+}
+function drawMaps() {
+  if (!mapView || game.state === 'title' || game.state === 'loading') return;
+  const lp = train.loco.pos;
+  const opt = { train, route: true, dir: game.dir, visited: game.visited };
+  if (bigMap.open) {
+    const v = mapView.big;
+    if (v.follow) { v.cx = lerp(v.cx, lp[0], 0.25); v.cz = lerp(v.cz, lp[2], 0.25); }
+    const { ctx, w, h } = fitCanvas($('mapCv'));
+    mapView.draw(ctx, { cx: v.cx, cz: v.cz, sc: v.sc, w, h }, Object.assign({ label: true }, opt));
+    const sb = scaleBar(v.sc);
+    $('mapScale').style.width = sb.px + 'px'; $('mapScaleT').textContent = sb.text;
+    $('mapFollow').classList.toggle('off', !v.follow);
+    if (mapFrame % 6 === 0) mapInfo();
+  } else if (!$('miniMap').classList.contains('hide') && mapFrame % 3 === 0) {
+    const { ctx, w, h } = fitCanvas($('miniCv'));
+    mapView.draw(ctx, { cx: lp[0], cz: lp[2], sc: 0.2, w, h }, opt);
+  }
+  mapFrame++;
+}
+function mapInfo() {
+  const km = sToKm(train.s);
+  let prev = null, next = null;
+  for (const st of STATIONS) { if (st.km <= km + 0.05) prev = st; else if (!next) next = st; }
+  if (game.dir < 0) [prev, next] = [next || prev, prev];
+  const st = targetStation();
+  const end = game.order[game.order.length - 1];
+  const remain = Math.abs(end.km - km);
+  let where = prev && next && prev !== next ? `<ruby>${prev.kanji}<rt>${prev.kana}</rt></ruby> と <ruby>${next.kanji}<rt>${next.kana}</rt></ruby> の あいだ` : `<ruby>${(prev || next).kanji}<rt>${(prev || next).kana}</rt></ruby>えき`;
+  if (stationAt(train.s, 0) && train.v < 3) { const sa = stationAt(train.s, 0); where = `<ruby>${sa.kanji}<rt>${sa.kana}</rt></ruby>えき`; }
+  const spd = Math.round(train.speedKmh);
+  const nextTxt = st ? `つぎは <b>${st.kana}</b> あと ${Math.max(0, Math.abs(st.km - km)).toFixed(1)}キロ` : 'とうちゃく！';
+  $('mapInfo').innerHTML = `<p class="mw">📍 いま: ${where}</p><p>${nextTxt}</p><p>${end.kana}まで あと ${remain.toFixed(1)}キロ ・ じそく ${spd}キロ</p>`;
+}
+function toggleBigMap(force) {
+  bigMap.open = force === undefined ? !bigMap.open : force;
+  $('bigMap').classList.toggle('hide', !bigMap.open);
+  if (bigMap.open) { const lp = train.loco.pos; Object.assign(mapView.big, { cx: lp[0], cz: lp[2], follow: true }); mapInfo(); }
+}
+function setupMapInput() {
+  const cv = $('mapCv'), pts = new Map();
+  let pd = 0;
+  const zoomAt = (f, x, y) => {
+    const v = mapView.big, w = cv.clientWidth, h = cv.clientHeight;
+    const ns = clamp(v.sc * f, 0.03, 4);
+    const wx = v.cx + (x - w / 2) / v.sc, wz = v.cz + (y - h / 2) / v.sc;
+    v.sc = ns; v.cx = wx - (x - w / 2) / ns; v.cz = wz - (y - h / 2) / ns;
+  };
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { const a = [...pts.values()]; pd = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); } });
+  const up = (e) => { pts.delete(e.pointerId); pd = 0; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    const v = mapView.big;
+    if (pts.size === 2) {
+      const a = [...pts.values()], d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      const r = cv.getBoundingClientRect();
+      if (pd) zoomAt(d / pd, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top);
+      pd = d; v.follow = false; return;
+    }
+    if (Math.abs(dx) + Math.abs(dy) > 0) { v.cx -= dx / v.sc; v.cz -= dy / v.sc; v.follow = false; }
+  });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  $('mapIn').addEventListener('click', () => zoomAt(1.6, cv.clientWidth / 2, cv.clientHeight / 2));
+  $('mapOut').addEventListener('click', () => zoomAt(1 / 1.6, cv.clientWidth / 2, cv.clientHeight / 2));
+  $('mapFollow').addEventListener('click', () => { mapView.big.follow = true; });
+  $('mapAll').addEventListener('click', () => { const v = mapView.big; v.follow = false; v.cx = 1450; v.cz = -2950; v.sc = Math.min(cv.clientWidth / 4200, cv.clientHeight / 7600); });
+  $('mapClose').addEventListener('click', () => toggleBigMap(false));
+  $('miniMap').addEventListener('click', () => toggleBigMap(true));
+  // きゃくしつ
+  document.querySelectorAll('[data-cls]').forEach((b) => b.addEventListener('click', () => {
+    cams.room.cls = +b.dataset.cls; cams.room.seat = 0; cams.room.yaw = 0;
+    camState.fromEye = camState.eye.slice(); camState.fromTgt = camState.tgt.slice(); camState.blend = 0.35;
+    roomSeatSync(); hint(`${CLASS_INFO[cams.room.cls].label}の きゃくしつ`, 1.6);
+  }));
+  $('btnSeat').addEventListener('click', () => { cams.room.seat++; cams.room.yaw = 0; roomSeatSync(); snd.pop(); });
+  $('btnTicket').addEventListener('click', () => openTicket(false));
+  $('tkShow').addEventListener('click', punchTicket);
+  $('tkClose').addEventListener('click', () => $('ticket').classList.add('hide'));
+}
+window.addEventListener('load', setupMapInput);
