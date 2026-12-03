@@ -72,14 +72,14 @@ document.querySelectorAll('[data-btn]').forEach(b => {
 
 // ───────── ポートレート ─────────
 const portraitCache = {};
-function portrait(look, size) {
-  const key = (look.hair + look.hairC + look.eye) + size;
+function portrait(look, size, expr) {
+  const key = (look.hair + look.hairC + look.eye) + size + (expr || '');
   if (portraitCache[key]) return portraitCache[key];
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d');
-  const k = size / 50;
-  g.translate(size * 0.46, size * 0.6); g.scale(k, k); g.translate(-3, 88);
-  drawHead(g, look, 0.3, false);
+  const k = size / 52;
+  g.translate(size * 0.47, size * 0.6); g.scale(k, k); g.translate(-3, 88);
+  drawHead(g, look, 0.3, false, expr);
   portraitCache[key] = c;
   return c;
 }
@@ -1297,6 +1297,7 @@ function drawPlayer(p, refl) {
   else { pose.swing = 0.55 + Math.sin(G.t * 2) * 0.05; pose.back = 0.9; }
   if (G.ougi && G.ougi.ch === ch) { pose.swing = Math.sin(G.t * 26) * 1.6; lean = 0.2; }
   pose.lean = lean;
+  if (p.state === 'skill' || G.ougi || (p.state === 'attack' && p.atk && p.atk.fin)) pose.expr = 'shout';
   if (p.state === 'attack' || (p.state === 'skill' && p.sk.type !== 'wave') || G.ougi) pose.bladeLen = 64;
   drawHuman(ctx, Object.assign({}, ch.look, { whip: ch.whip, wavy: ch.id === 'obanai' }), pose);
   ctx.restore();
@@ -1699,7 +1700,7 @@ function drawCutin() {
   ctx.globalCompositeOperation = 'source-over';
   element(ch.ougi.fx, G.cam.x + rnd(0, W), rnd(H * 0.2, H * 0.8), 0.3, 1);
   // かお
-  const pimg = portrait(ch.look, 360);
+  const pimg = portrait(ch.look, 360, 'shout');
   const ps = Math.min(H * 0.62, W * 0.36);
   ctx.drawImage(pimg, W * 0.04, H * 0.5 - ps * 0.52, ps, ps);
   ctx.restore();

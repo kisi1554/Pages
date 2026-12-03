@@ -8,7 +8,7 @@ const CHARS = [
   {
     id: 'tanjiro', name: 'たんじろう', full: 'かまど たんじろう', breath: 'みずの こきゅう ／ ヒノカミかぐら',
     color: '#4fb6ff', color2: '#ff8a2a', fx: 'water', hp: 110, atk: 11, speed: 1.0,
-    look: { hair: 'tanjiro', hairC: '#5b1d17', hairC2: '#8a2b1e', eye: '#a3261f', skin: '#f6d3b4',
+    look: { hair: 'tanjiro', brow: '#5b1d17',  hairC: '#5b1d17', hairC2: '#8a2b1e', eye: '#a3261f', skin: '#f6d3b4',
       haori: 'check', h1: '#1d7a52', h2: '#141414', uni: '#1b1e2c', blade: '#26282e', edge: '#9ab', scar: true, earring: true },
     skill: { type: 'spin', name: 'ろくのかた ねじれうずしお', fx: 'water', hits: 5, dmg: 0.9, radius: 130, dur: 0.7 },
     ougi: { name: 'ヒノカミかぐら えんぶいちもん', fx: 'fire', hits: 8, dmg: 1.5, sub: 'たいようの ような ほのおの まい' },
@@ -16,7 +16,7 @@ const CHARS = [
   {
     id: 'zenitsu', name: 'ぜんいつ', full: 'あがつま ぜんいつ', breath: 'かみなりの こきゅう',
     color: '#ffe14d', color2: '#fff6b0', fx: 'thunder', hp: 90, atk: 10, speed: 1.25,
-    look: { hair: 'zenitsu', hairC: '#ffd23a', hairC2: '#ff9d1a', eye: '#b8862a', skin: '#f7d8b8',
+    look: { hair: 'zenitsu', brow: '#c8901a',  hairC: '#ffd23a', hairC2: '#ff9d1a', eye: '#b8862a', skin: '#f7d8b8',
       haori: 'tri', h1: '#ffc928', h2: '#fff5d6', uni: '#1b1e2c', blade: '#e9d98a', edge: '#fff' },
     skill: { type: 'dash', name: 'いちのかた へきれきいっせん', fx: 'thunder', dist: 380, dmg: 2.8, dur: 0.18 },
     ougi: { name: 'しちのかた ほのいかづちのかみ', fx: 'thunder', hits: 6, dmg: 2.0, sub: 'りゅうの かたちの いなずま', dragon: true },
@@ -32,7 +32,7 @@ const CHARS = [
   {
     id: 'giyu', name: 'ぎゆう', full: 'とみおか ぎゆう', breath: 'みずの こきゅう（みずばしら）',
     color: '#3f8dff', color2: '#bfe3ff', fx: 'water', hp: 130, atk: 13, speed: 1.0,
-    look: { hair: 'giyu', hairC: '#151821', hairC2: '#2a3247', eye: '#2b5cc4', skin: '#f3d1b2',
+    look: { hair: 'giyu', lid: 0.35,  hairC: '#151821', hairC2: '#2a3247', eye: '#2b5cc4', skin: '#f3d1b2',
       haori: 'half', h1: '#7a2230', h2: '#e2b23d', uni: '#1b1e2c', blade: '#4f7fe0', edge: '#d8ecff' },
     skill: { type: 'wave', name: 'じゅうのかた せいせいるてん', fx: 'water', speed: 720, dmg: 2.6, size: 46 },
     ougi: { name: 'じゅういちのかた なぎ', fx: 'water', hits: 7, dmg: 1.6, sub: 'すべての こうげきを むに する しずけさ', calm: true },
@@ -40,7 +40,7 @@ const CHARS = [
   {
     id: 'shinobu', name: 'しのぶ', full: 'こちょう しのぶ', breath: 'むしの こきゅう（むしばしら）',
     color: '#c78bff', color2: '#7ff0e0', fx: 'butterfly', hp: 85, atk: 9, speed: 1.2, poison: true,
-    look: { hair: 'shinobu', hairC: '#16131f', hairC2: '#6b3fa0', eye: '#9a6be0', skin: '#f8dcc6',
+    look: { hair: 'shinobu', fem: true, smile: true,  hairC: '#16131f', hairC2: '#6b3fa0', eye: '#9a6be0', skin: '#f8dcc6',
       haori: 'butterfly', h1: '#f4f1fb', h2: '#53d6c4', uni: '#1b1e2c', blade: '#bfa8ff', edge: '#fff', thin: true },
     skill: { type: 'dash', name: 'ちょうのまい たわむれ', fx: 'butterfly', dist: 300, dmg: 2.0, dur: 0.2 },
     ougi: { name: 'むかでのまい ひゃくそくじゃばら', fx: 'butterfly', hits: 9, dmg: 1.2, sub: 'どくの はりで なんども つく', zigzag: true },
@@ -48,7 +48,7 @@ const CHARS = [
   {
     id: 'kanao', name: 'カナヲ', full: 'つゆり カナヲ', breath: 'はなの こきゅう',
     color: '#ff8ec6', color2: '#ffe0f0', fx: 'petal', hp: 95, atk: 10, speed: 1.15,
-    look: { hair: 'kanao', hairC: '#17131d', hairC2: '#4a2d55', eye: '#c47ad9', skin: '#f8dcc6',
+    look: { hair: 'kanao', fem: true, lid: 0.1,  hairC: '#17131d', hairC2: '#4a2d55', eye: '#c47ad9', skin: '#f8dcc6',
       haori: 'cape', h1: '#ffffff', h2: '#e9e2f0', uni: '#1b1e2c', blade: '#ff9fd1', edge: '#fff' },
     skill: { type: 'flurry', name: 'ごのかた あだのしゃくやく', fx: 'petal', hits: 9, dmg: 0.45, reach: 125, dur: 0.55 },
     ougi: { name: 'ついのかた ひがんしゅがん', fx: 'petal', hits: 8, dmg: 1.3, sub: 'あいての うごきが ゆっくりに みえる', slow: true },
@@ -56,7 +56,7 @@ const CHARS = [
   {
     id: 'sanemi', name: 'さねみ', full: 'しなずがわ さねみ', breath: 'かぜの こきゅう（かぜばしら）',
     color: '#8dffb0', color2: '#e8fff0', fx: 'wind', hp: 125, atk: 13, speed: 1.1,
-    look: { hair: 'sanemi', hairC: '#eef2f2', hairC2: '#b9c6c4', eye: '#7a2a8c', skin: '#efcaa6',
+    look: { hair: 'sanemi', angry: true, brow: '#9aa6a4',  hairC: '#eef2f2', hairC2: '#b9c6c4', eye: '#7a2a8c', skin: '#efcaa6',
       haori: 'white', h1: '#f4f4f0', h2: '#d6d6cf', uni: '#1b1e2c', blade: '#7fdc9a', edge: '#eaffef', scars: true },
     skill: { type: 'wave', name: 'いちのかた じんせんぷう そぎ', fx: 'wind', speed: 640, dmg: 2.4, size: 54, tornado: true },
     ougi: { name: 'くのかた いだてんたいふう', fx: 'wind', hits: 9, dmg: 1.4, sub: 'おおきな たつまきで まきあげる' },
@@ -64,7 +64,7 @@ const CHARS = [
   {
     id: 'muichiro', name: 'むいちろう', full: 'ときとう むいちろう', breath: 'かすみの こきゅう（かすみばしら）',
     color: '#9ff0e6', color2: '#ffffff', fx: 'mist', hp: 95, atk: 12, speed: 1.2,
-    look: { hair: 'muichiro', hairC: '#121722', hairC2: '#5fd6c6', eye: '#5fd6c6', skin: '#f8dcc6',
+    look: { hair: 'muichiro', lid: 0.4,  hairC: '#121722', hairC2: '#5fd6c6', eye: '#5fd6c6', skin: '#f8dcc6',
       haori: 'sleeve', h1: '#1b1e2c', h2: '#2a2f45', uni: '#1b1e2c', blade: '#bdf3ec', edge: '#fff' },
     skill: { type: 'dash', name: 'にのかた やえかすみ', fx: 'mist', dist: 320, dmg: 2.4, dur: 0.25 },
     ougi: { name: 'ななのかた おぼろ', fx: 'mist', hits: 8, dmg: 1.5, sub: 'すがたが きえたり あらわれたり', mist: true },
@@ -72,7 +72,7 @@ const CHARS = [
   {
     id: 'mitsuri', name: 'みつり', full: 'かんろじ みつり', breath: 'こいの こきゅう（こいばしら）',
     color: '#ff7eb6', color2: '#b6ff9e', fx: 'love', hp: 110, atk: 11, speed: 1.1, whip: true,
-    look: { hair: 'mitsuri', hairC: '#ff85b8', hairC2: '#8fe07a', eye: '#4fbf6a', skin: '#fae0cc',
+    look: { hair: 'mitsuri', fem: true, smile: true, brow: '#e06a9a',  hairC: '#ff85b8', hairC2: '#8fe07a', eye: '#4fbf6a', skin: '#fae0cc',
       haori: 'white', h1: '#fbfbf7', h2: '#ffd6e8', uni: '#1b1e2c', blade: '#ff9ccb', edge: '#fff', bow: true },
     skill: { type: 'flurry', name: 'ごのかた ゆらめくこいごころ', fx: 'love', hits: 7, dmg: 0.6, reach: 190, dur: 0.6 },
     ougi: { name: 'ろくのかた ねこあしこいかぜ', fx: 'love', hits: 9, dmg: 1.3, sub: 'しなやかな やいばが がめんじゅうを まう' },
@@ -80,7 +80,7 @@ const CHARS = [
   {
     id: 'obanai', name: 'おばない', full: 'いぐろ おばない', breath: 'へびの こきゅう（へびばしら）',
     color: '#c9a7ff', color2: '#ffffff', fx: 'snake', hp: 105, atk: 12, speed: 1.15,
-    look: { hair: 'obanai', hairC: '#15141a', hairC2: '#2c2a35', eye: '#e3c33f', eye2: '#3fb8e3', skin: '#f6dcc8',
+    look: { hair: 'obanai', angry: true, lid: 0.2,  hairC: '#15141a', hairC2: '#2c2a35', eye: '#e3c33f', eye2: '#3fb8e3', skin: '#f6dcc8',
       haori: 'stripe', h1: '#f1f1f1', h2: '#1d1d22', uni: '#1b1e2c', blade: '#b089ff', edge: '#fff', snake: true, mask: true },
     skill: { type: 'dash', name: 'にのかた きょうずちのとぐろ', fx: 'snake', dist: 330, dmg: 2.5, dur: 0.28, wavy: true },
     ougi: { name: 'ごのかた えんえんちょうだ', fx: 'snake', hits: 8, dmg: 1.4, sub: 'へびの ように うねる ながい いちげき' },
@@ -96,7 +96,7 @@ const CHARS = [
   {
     id: 'genya', name: 'げんや', full: 'しなずがわ げんや', breath: 'なんばんじゅう と おにの ちから',
     color: '#ff9b6b', color2: '#ffe5a0', fx: 'gun', hp: 115, atk: 12, speed: 1.05, gun: true,
-    look: { hair: 'genya', hairC: '#1d1a22', hairC2: '#6b4f8a', eye: '#7a2a8c', skin: '#efcaa6',
+    look: { hair: 'genya', angry: true, fangs: true,  hairC: '#1d1a22', hairC2: '#6b4f8a', eye: '#7a2a8c', skin: '#efcaa6',
       haori: 'none', h1: '#1b1e2c', h2: '#2a2f45', uni: '#2a2440', blade: '#8a8f99', edge: '#ddd' },
     skill: { type: 'wave', name: 'なんばんじゅう れんしゃ', fx: 'gun', speed: 1100, dmg: 1.1, size: 14, count: 5 },
     ougi: { name: 'おにの ちから・ぜんりょくほうか', fx: 'gun', hits: 8, dmg: 1.6, sub: 'たべた おにの ちからを ときはなつ' },
@@ -115,17 +115,17 @@ const MOBS = {
 // じょうげん（ボス）
 const BOSSES = {
   kaigaku: { name: 'かいがく', rank: 'じょうげんの ろく', hp: 720, w: 50, h: 104, color: '#7a3cff',
-    look: { hair: 'kaigaku', hairC: '#121016', hairC2: '#2a2232', eye: '#ffcf3a', skin: '#e8d2c2', haori: 'none', h1: '#111', h2: '#222', uni: '#141218', blade: '#2c2238', edge: '#c08aff', marks: '#3b2b4c' } },
+    look: { hair: 'kaigaku', angry: true, mark: '陸', fangs: true,  hairC: '#121016', hairC2: '#2a2232', eye: '#ffcf3a', skin: '#e8d2c2', haori: 'none', h1: '#111', h2: '#222', uni: '#141218', blade: '#2c2238', edge: '#c08aff', marks: '#3b2b4c' } },
   doma: { name: 'どうま', rank: 'じょうげんの に', hp: 980, w: 52, h: 110, color: '#8fe8ff',
-    look: { hair: 'doma', hairC: '#f2e3b0', hairC2: '#d6c27a', eye: 'rainbow', skin: '#f5e6dc', haori: 'doma', h1: '#2a2440', h2: '#d9c27a', uni: '#3a2d55', fans: true } },
+    look: { hair: 'doma', smile: true, mark: '弐',  hairC: '#f2e3b0', hairC2: '#d6c27a', eye: 'rainbow', skin: '#f5e6dc', haori: 'doma', h1: '#2a2440', h2: '#d9c27a', uni: '#3a2d55', fans: true } },
   akaza: { name: 'アカザ', rank: 'じょうげんの さん', hp: 1100, w: 50, h: 106, color: '#ff6fae',
-    look: { hair: 'akaza', hairC: '#ff8fc0', hairC2: '#ff5c9a', eye: '#f3e27a', skin: '#efd6cc', haori: 'akaza', h1: '#e9d8f0', h2: '#4f3d7a', uni: '#2c2c52', tattoo: '#3f5fcf', fists: true } },
+    look: { hair: 'akaza', angry: true, mark: '参', brow: '#ff6fa8',  hairC: '#ff8fc0', hairC2: '#ff5c9a', eye: '#f3e27a', skin: '#efd6cc', haori: 'akaza', h1: '#e9d8f0', h2: '#4f3d7a', uni: '#2c2c52', tattoo: '#3f5fcf', fists: true } },
   nakime: { name: 'なきめ', rank: 'むげんじょうの あるじ', hp: 900, w: 50, h: 104, color: '#ffb347',
-    look: { hair: 'nakime', hairC: '#0e0c10', hairC2: '#221c26', eye: '#f7f0c0', skin: '#f2e4d8', haori: 'kimono', h1: '#4a2c3a', h2: '#9c6a4a', uni: '#3a1f2a', biwa: true } },
+    look: { hair: 'nakime', fem: true,  hairC: '#0e0c10', hairC2: '#221c26', eye: '#f7f0c0', skin: '#f2e4d8', haori: 'kimono', h1: '#4a2c3a', h2: '#9c6a4a', uni: '#3a1f2a', biwa: true } },
   kokushibo: { name: 'こくしぼう', rank: 'じょうげんの いち', hp: 1400, w: 56, h: 118, color: '#b07bff',
     look: { hair: 'kokushibo', hairC: '#120f17', hairC2: '#2c2236', eye: '#ffcf3a', skin: '#e8cfc0', haori: 'kokushibo', h1: '#4a2c6a', h2: '#2a1838', uni: '#2a1838', blade: '#6a3c8c', edge: '#e3b6ff', sixeyes: true, long: true } },
   muzan: { name: 'きぶつじ むざん', rank: 'おにの しそ', hp: 1800, w: 54, h: 114, color: '#ff3355',
-    look: { hair: 'muzan', hairC: '#0b0a0e', hairC2: '#221c2a', eye: '#ff2a44', skin: '#f2e4e4', haori: 'muzan', h1: '#f2f0ee', h2: '#1a1a1f', uni: '#111', tendrils: true } },
+    look: { hair: 'muzan', slit: true, lid: 0.2, angry: true,  hairC: '#0b0a0e', hairC2: '#221c2a', eye: '#ff2a44', skin: '#f2e4e4', haori: 'muzan', h1: '#f2f0ee', h2: '#1a1a1f', uni: '#111', tendrils: true } },
 };
 
 // ステージ … rooms は ざこの ウェーブ（ひとへやに 2ウェーブ）

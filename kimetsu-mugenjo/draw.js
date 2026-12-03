@@ -48,8 +48,19 @@ function spikes(g, cx, cy, r, a0, a1, n, len, jitter, seed) {
     g.lineTo(cx + Math.cos(a) * r * 0.92, cy + Math.sin(a) * r * 0.92);
     if (i < n) { const L = r + len * (0.7 + R() * jitter); g.lineTo(cx + Math.cos(am) * L, cy + Math.sin(am) * L); }
   }
-  g.lineTo(cx, cy);
+  g.lineTo(cx + r * 0.25, cy - r * 0.42);
+  g.lineTo(cx - r * 0.5, cy - r * 0.1);
   g.closePath();
+  g.fill();
+}
+// まえがみの たば（ひたいに たれる）
+function fringe(g, cx, cy, n, x0, x1, top, bottom, seed) {
+  const R = mulberry(seed || 3);
+  g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = lerp(x0, x1, i / n), b = lerp(x0, x1, (i + 1) / n), m = (a + b) / 2 + (R() - 0.5) * 2;
+    g.moveTo(cx + a - 1, cy + top); g.lineTo(cx + m, cy + bottom - R() * 3); g.lineTo(cx + b + 1, cy + top);
+  }
   g.fill();
 }
 function hairGrad(g, look, cx, cy, r) {
@@ -58,20 +69,74 @@ function hairGrad(g, look, cx, cy, r) {
   return gr;
 }
 
-function drawEye(g, x, y, col, k, open) {
-  if (open === 0) { g.strokeStyle = '#2a1a14'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 2.2 * k, y); g.lineTo(x + 2.2 * k, y); g.stroke(); return; }
-  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, y, 2.4 * k, 3.1, 0, 0, TAU); g.fill();
+// アニメふうの め。x,y は めの まんなか、w,h は しろめの はんけい、side=-1 は めじりが うしろ（ちかい め）
+function drawEye(g, x, y, col, w, h, open, side, opt) {
+  opt = opt || {};
+  const lash = opt.lash || '#1c1216';
+  if (!open) {
+    g.strokeStyle = lash; g.lineWidth = 1.5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x - w, y + 0.5); g.quadraticCurveTo(x, y + h * 0.6, x + w, y + 0.5); g.stroke();
+    g.lineCap = 'butt'; return;
+  }
+  const lid = opt.lid || 0; // 0〜1 … うわまぶたが さがる（ねむそう・しずか）
+  g.save();
+  // しろめ（うえが たいら ぎみの アーモンドがた）
+  g.beginPath();
+  g.moveTo(x - w, y - h * 0.15);
+  g.quadraticCurveTo(x - w * 0.4, y - h * (1.05 - lid), x + w * 0.35, y - h * (1.0 - lid));
+  g.quadraticCurveTo(x + w * 1.05, y - h * (0.8 - lid), x + w, y - h * 0.05);
+  g.quadraticCurveTo(x + w * 0.6, y + h * 1.0, x - w * 0.1, y + h * 0.95);
+  g.quadraticCurveTo(x - w * 0.9, y + h * 0.7, x - w, y - h * 0.15);
+  g.closePath();
+  g.fillStyle = '#fffdfa'; g.fill();
+  g.clip();
+  // くろめ
+  const ix = x + (opt.look || 0.15) * w, iw = w * 0.78, ih = h * 0.95;
+  let ig;
   if (col === 'rainbow') {
-    const rg = g.createLinearGradient(x, y - 3, x, y + 3); rg.addColorStop(0, '#7fd3ff'); rg.addColorStop(.35, '#b78cff'); rg.addColorStop(.65, '#ff9ad1'); rg.addColorStop(1, '#ffe27a');
-    g.fillStyle = rg;
-  } else g.fillStyle = col;
-  g.beginPath(); g.ellipse(x + 0.4, y + 0.2, 1.8 * k, 2.6, 0, 0, TAU); g.fill();
-  g.fillStyle = 'rgba(0,0,0,.65)'; g.beginPath(); g.ellipse(x + 0.6, y + 0.4, 0.9 * k, 1.4, 0, 0, TAU); g.fill();
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 1.1, y - 1, 0.7, 0, TAU); g.fill();
-  g.strokeStyle = '#2a1a14'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x - 2.6 * k, y - 2.8); g.lineTo(x + 2.8 * k, y - 3.1); g.stroke();
+    ig = g.createLinearGradient(ix, y - ih, ix, y + ih);
+    ig.addColorStop(0, '#5aa8ff'); ig.addColorStop(.35, '#b78cff'); ig.addColorStop(.65, '#ff8ac8'); ig.addColorStop(1, '#ffe27a');
+  } else {
+    ig = g.createLinearGradient(ix, y - ih, ix, y + ih);
+    ig.addColorStop(0, shade(col, -90)); ig.addColorStop(0.45, col); ig.addColorStop(1, shade(col, 70));
+  }
+  g.fillStyle = ig; g.beginPath(); g.ellipse(ix, y + h * 0.08, iw, ih, 0, 0, TAU); g.fill();
+  if (!opt.blind) {
+    g.fillStyle = 'rgba(20,8,16,.8)';
+    g.beginPath();
+    if (opt.slit) g.ellipse(ix, y + h * 0.1, iw * 0.18, ih * 0.75, 0, 0, TAU);
+    else g.ellipse(ix, y + h * 0.05, iw * 0.45, ih * 0.5, 0, 0, TAU);
+    g.fill();
+    // ふちの こい わ
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 0.6; g.beginPath(); g.ellipse(ix, y + h * 0.08, iw, ih, 0, 0, TAU); g.stroke();
+    if (opt.mark) { g.fillStyle = 'rgba(255,255,255,.5)'; g.font = 'bold ' + (ih * 0.9) + 'px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(opt.mark, ix, y + h * 0.15); }
+    // ハイライト
+    g.fillStyle = '#fff';
+    g.beginPath(); g.ellipse(ix - iw * 0.35, y - ih * 0.38, iw * 0.38, ih * 0.3, -0.4, 0, TAU); g.fill();
+    g.globalAlpha *= 0.85; g.beginPath(); g.arc(ix + iw * 0.4, y + ih * 0.5, iw * 0.18, 0, TAU); g.fill();
+  }
+  g.restore();
+  // うわまつげ（ふとい）と めじりの はね
+  g.fillStyle = lash;
+  g.beginPath();
+  const ty = y - h * (1.0 - lid);
+  g.moveTo(x - w * 1.15, y - h * 0.05 + (side < 0 ? -h * 0.25 : 0));
+  g.quadraticCurveTo(x - w * 0.45, y - h * (1.25 - lid), x + w * 0.35, ty - h * 0.18);
+  g.quadraticCurveTo(x + w * 1.1, y - h * (0.95 - lid), x + w * 1.15, y + (side > 0 ? -h * 0.2 : 0));
+  g.quadraticCurveTo(x + w * 0.9, y - h * (0.62 - lid), x + w * 0.35, ty + h * 0.12);
+  g.quadraticCurveTo(x - w * 0.4, y - h * (0.88 - lid), x - w * 1.15, y - h * 0.05 + (side < 0 ? -h * 0.25 : 0));
+  g.fill();
+  // めじりの はね
+  if (opt.fem) {
+    const ex = side < 0 ? x - w * 1.1 : x + w * 1.1;
+    g.beginPath(); g.moveTo(ex, y - h * 0.3); g.lineTo(ex + side * w * 0.55, y - h * 0.75); g.lineTo(ex + side * w * 0.1, y - h * 0.05); g.fill();
+  }
+  // したまつげ
+  g.strokeStyle = 'rgba(60,30,30,.55)'; g.lineWidth = 0.6;
+  g.beginPath(); g.moveTo(x - w * 0.5, y + h * 0.9); g.quadraticCurveTo(x + w * 0.2, y + h * 1.05, x + w * 0.8, y + h * 0.55); g.stroke();
 }
 
-function drawHead(g, look, t, blink) {
+function drawHead(g, look, t, blink, expr) {
   const cx = 0, cy = -88, r = 14;
   const hc = hairGrad(g, look, cx, cy, r);
   const h = look.hair;
@@ -119,54 +184,96 @@ function drawHead(g, look, t, blink) {
     return;
   }
   // くび
-  g.fillStyle = look.skin; g.fillRect(-4, cy + 10, 8, 8);
-  const fg = g.createRadialGradient(cx + 4, cy - 3, 2, cx, cy, r + 2); fg.addColorStop(0, look.skin); fg.addColorStop(1, shade(look.skin, -18));
-  g.fillStyle = fg; g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill();
-  // あご
-  g.beginPath(); g.moveTo(cx - 8, cy + 8); g.quadraticCurveTo(cx + 8, cy + 18, cx + 13, cy + 5); g.lineTo(cx, cy); g.fill();
+  g.fillStyle = shade(look.skin, -22); g.fillRect(-4, cy + 9, 8, 10);
+  // かお（まるい あたま＋ほそい あご）
+  const fg = g.createRadialGradient(cx + 5, cy - 2, 2, cx + 1, cy + 2, r + 4);
+  fg.addColorStop(0, look.skin); fg.addColorStop(0.75, look.skin); fg.addColorStop(1, shade(look.skin, -22));
+  g.fillStyle = fg;
+  g.beginPath();
+  g.moveTo(cx - r, cy);
+  g.arc(cx, cy, r, Math.PI, Math.PI * 2 - 0.05);
+  g.bezierCurveTo(cx + r * 1.02, cy + r * 0.45, cx + r * 0.85, cy + r * 0.8, cx + r * 0.42, cy + r * 1.08);
+  g.quadraticCurveTo(cx + r * 0.1, cy + r * 1.12, cx - r * 0.35, cy + r * 0.82);
+  g.quadraticCurveTo(cx - r * 0.95, cy + r * 0.45, cx - r, cy);
+  g.fill();
+  // みみ
+  g.fillStyle = shade(look.skin, -12); g.beginPath(); g.ellipse(cx - r * 0.45, cy + 3, 2.4, 3.6, 0.2, 0, TAU); g.fill();
 
-  // め
   const open = blink ? 0 : 1;
+  const fem = !!look.fem;
   if (h === 'nakime') {
     g.fillStyle = hc; g.beginPath(); g.arc(cx, cy, r + 2, Math.PI * 0.95, Math.PI * 2.08); g.lineTo(cx + r + 1, cy + 14); g.lineTo(cx - r - 2, cy + 16); g.fill();
-    g.fillStyle = '#fff8e0'; g.beginPath(); g.ellipse(cx + 4, cy + 1, 6, 4.5, 0, 0, TAU); g.fill();
-    g.fillStyle = '#a07a2a'; g.beginPath(); g.arc(cx + 5, cy + 1, 3, 0, TAU); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(cx + 5, cy + 1, 1.3, 0, TAU); g.fill();
+    g.save(); g.beginPath(); g.ellipse(cx + 5, cy + 1, 4.5, 5, 0, 0, TAU); g.clip();
+    g.fillStyle = shade(look.skin, -10); g.fillRect(cx - 2, cy - 6, 14, 14); g.restore();
+    drawEye(g, cx + 5, cy + 1.5, '#c09030', 3.6, 4.2, 1, 1, { mark: '肆', look: 0.2 });
     return;
   }
-  if (h === 'himejima') {
-    drawEye(g, cx + 6, cy, '#eee', 1, open); drawEye(g, cx + 12, cy, '#eee', 0.6, open);
-    g.strokeStyle = '#9a6b54'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx - 2, cy - 12); g.lineTo(cx + 6, cy - 6); g.stroke();
-  } else if (look.sixeyes) {
-    for (let i = 0; i < 3; i++) { drawEye(g, cx + 6, cy - 7 + i * 6.5, look.eye, 0.8, 1); drawEye(g, cx + 12, cy - 7 + i * 6.5, look.eye, 0.5, 1); }
-  } else {
-    drawEye(g, cx + 6, cy + 1, look.eye, 1, open);
-    drawEye(g, cx + 12.4, cy + 1, look.eye2 || look.eye, 0.55, open);
+  // ほお
+  if (!look.mask && !look.tattoo) {
+    const bl = g.createRadialGradient(cx + 6, cy + 6.5, 0, cx + 6, cy + 6.5, 4);
+    bl.addColorStop(0, 'rgba(255,120,130,' + (fem ? 0.4 : 0.22) + ')'); bl.addColorStop(1, 'rgba(255,120,130,0)');
+    g.fillStyle = bl; g.fillRect(cx + 1, cy + 2, 10, 9);
   }
+  // まゆ
+  const browC = look.brow || shade(look.hairC2, -30);
+  function brow(x0, y0, x1, y1, wd) { g.strokeStyle = browC; g.lineWidth = wd; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2, Math.min(y0, y1) - 1.2, x1, y1); g.stroke(); g.lineCap = 'butt'; }
+  const angry = look.angry ? 1.6 : 0;
+  // め
+  const ey = cy + 2.2;
+  if (look.sixeyes) {
+    for (let i = 0; i < 3; i++) {
+      const yy = cy - 6 + i * 6, s2 = 1 - i * 0.12;
+      drawEye(g, cx + 4, yy, look.eye, 2.8 * s2, 2.4 * s2, 1, -1, { slit: true, lid: 0.25 });
+      drawEye(g, cx + 11.2, yy, look.eye, 1.9 * s2, 2.3 * s2, 1, 1, { slit: true, lid: 0.25 });
+    }
+  } else {
+    const o = {
+      fem, lid: look.lid || 0, slit: !!look.slit, blind: h === 'himejima', mark: look.mark,
+    };
+    brow(cx - 0.5, ey - 6.2 + (look.angry ? -0.8 : 0), cx + 7, ey - 6.8 + angry, fem ? 0.9 : 1.3);
+    brow(cx + 9.5, ey - 6.6 + angry, cx + 13.4, ey - 6.2, fem ? 0.8 : 1.1);
+    drawEye(g, cx + 3.8, ey, look.eye, 3.4, 4.3, open, -1, o);
+    drawEye(g, cx + 11.4, ey, look.eye2 || look.eye, 2.2, 4.1, open, 1, o);
+    if (h === 'himejima' && open) { g.strokeStyle = 'rgba(160,210,255,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx + 4, ey + 4.5); g.quadraticCurveTo(cx + 3.5, ey + 8, cx + 4.5, ey + 10); g.stroke(); }
+  }
+  // はな
+  g.strokeStyle = 'rgba(150,80,70,.55)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(cx + 13.6, cy + 4.6); g.lineTo(cx + 14.3, cy + 6.6); g.lineTo(cx + 13.2, cy + 6.9); g.stroke();
   // くち
-  g.strokeStyle = 'rgba(90,40,30,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx + 7, cy + 9); g.lineTo(cx + 10, cy + 9); g.stroke();
-  if (look.mask) { g.fillStyle = '#f3f1ec'; g.beginPath(); g.moveTo(cx - 2, cy + 4); g.lineTo(cx + 14, cy + 3); g.lineTo(cx + 12, cy + 13); g.lineTo(cx - 2, cy + 12); g.fill(); g.strokeStyle = '#ccc'; g.beginPath(); g.moveTo(cx, cy + 8); g.lineTo(cx + 13, cy + 8); g.stroke(); }
-  if (look.scar) { g.fillStyle = 'rgba(170,50,40,.55)'; g.beginPath(); g.ellipse(cx + 4, cy - 8, 4, 2.5, -0.5, 0, TAU); g.fill(); }
-  if (look.scars) { g.strokeStyle = 'rgba(150,80,70,.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx + 2, cy - 10); g.lineTo(cx + 12, cy + 8); g.moveTo(cx - 6, cy + 2); g.lineTo(cx + 2, cy + 12); g.stroke(); }
-  if (look.tattoo) { g.strokeStyle = look.tattoo; g.lineWidth = 1.3; g.beginPath(); g.moveTo(cx - 2, cy - 12); g.lineTo(cx - 2, cy + 10); g.moveTo(cx + 4, cy - 12); g.lineTo(cx + 4, cy - 5); g.moveTo(cx + 9, cy + 5); g.lineTo(cx + 9, cy + 12); g.stroke(); }
-  if (h === 'kaigaku') { g.strokeStyle = look.marks; g.lineWidth = 1.3; g.beginPath(); g.moveTo(cx - 8, cy - 4); g.lineTo(cx - 2, cy + 2); g.lineTo(cx - 6, cy + 8); g.stroke(); }
-  if (h === 'kokushibo') { g.fillStyle = 'rgba(190,40,40,.75)'; g.beginPath(); g.moveTo(cx - 4, cy - 14); g.quadraticCurveTo(cx + 2, cy - 8, cx - 2, cy - 2); g.quadraticCurveTo(cx - 6, cy - 8, cx - 4, cy - 14); g.fill(); }
+  const mx = cx + 10.5, my = cy + 10.3;
+  if (expr === 'shout') {
+    g.fillStyle = '#7a2030'; g.beginPath(); g.moveTo(mx - 3, my - 1); g.quadraticCurveTo(mx, my - 2, mx + 2.6, my - 1.4); g.quadraticCurveTo(mx + 1.5, my + 4, mx - 1, my + 3.4); g.closePath(); g.fill();
+    g.fillStyle = '#ff8a96'; g.beginPath(); g.ellipse(mx - 0.2, my + 2.2, 1.6, 0.9, 0, 0, TAU); g.fill();
+    g.fillStyle = '#fff'; g.fillRect(mx - 2.4, my - 1.4, 4.4, 1);
+  } else if (look.smile) {
+    g.strokeStyle = 'rgba(110,40,40,.8)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(mx - 2.4, my - 0.6); g.quadraticCurveTo(mx, my + 1.6, mx + 2.2, my - 0.8); g.stroke();
+  } else {
+    g.strokeStyle = 'rgba(110,40,40,.75)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(mx - 2, my); g.quadraticCurveTo(mx, my + (look.angry ? -0.6 : 0.5), mx + 1.8, my - 0.2); g.stroke();
+  }
+  if (look.fangs) { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(mx + 0.6, my); g.lineTo(mx + 1.3, my + 2); g.lineTo(mx + 1.8, my - 0.1); g.fill(); }
+  if (look.mask) { g.fillStyle = '#f3f1ec'; g.beginPath(); g.moveTo(cx - 3, cy + 5.5); g.lineTo(cx + 15, cy + 5); g.lineTo(cx + 12, cy + 14); g.quadraticCurveTo(cx + 4, cy + 16.5, cx - 3, cy + 12); g.fill(); g.strokeStyle = '#cfcac0'; g.lineWidth = 0.6; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(cx - 2, cy + 7.5 + i * 2.2); g.lineTo(cx + 13, cy + 7 + i * 2.2); g.stroke(); } }
+  if (look.scar) { const sg = g.createRadialGradient(cx + 2, cy - 7, 0, cx + 2, cy - 7, 5); sg.addColorStop(0, 'rgba(170,50,40,.7)'); sg.addColorStop(1, 'rgba(170,50,40,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(cx + 2, cy - 7, 5, 3.2, -0.4, 0, TAU); g.fill(); }
+  if (look.scars) { g.strokeStyle = 'rgba(150,80,70,.75)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx + 2, cy - 9); g.lineTo(cx + 9, cy + 10); g.moveTo(cx - 6, cy + 3); g.lineTo(cx + 1, cy + 12); g.moveTo(cx + 12, cy - 4); g.lineTo(cx + 14, cy + 2); g.stroke(); }
+  if (look.tattoo) { g.strokeStyle = look.tattoo; g.lineWidth = 1.1; g.beginPath(); g.moveTo(cx - 3, cy - 10); g.lineTo(cx - 3, cy + 9); g.moveTo(cx + 1, cy + 7); g.lineTo(cx + 1, cy + 12); g.moveTo(cx + 7.5, cy + 6.5); g.lineTo(cx + 7.5, cy + 12); g.moveTo(cx + 13, cy + 6.5); g.lineTo(cx + 13, cy + 10); g.stroke(); }
+  if (h === 'kaigaku') { g.strokeStyle = look.marks; g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx - 8, cy - 2); g.lineTo(cx - 3, cy + 3); g.lineTo(cx - 6, cy + 8); g.lineTo(cx - 1, cy + 11); g.stroke(); }
+  if (h === 'kokushibo') { g.fillStyle = 'rgba(190,40,40,.8)'; g.beginPath(); g.moveTo(cx - 5, cy - 13); g.quadraticCurveTo(cx + 3, cy - 9, cx - 1, cy - 2); g.quadraticCurveTo(cx - 4, cy + 4, cx - 7, cy + 9); g.quadraticCurveTo(cx - 8, cy - 4, cx - 5, cy - 13); g.fill(); }
+  if (h === 'muzan') { g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(cx + 2, ey + 5); g.lineTo(cx + 6, ey + 5.5); g.stroke(); }
 
   // まえがみ
   g.fillStyle = hc;
   switch (h) {
-    case 'tanjiro': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 2.05, 9, 7, 0.6, 3); break;
-    case 'zenitsu': spikes(g, cx, cy, r, Math.PI * 0.8, Math.PI * 2.1, 11, 9, 0.7, 5); break;
-    case 'sanemi': spikes(g, cx, cy, r + 1, Math.PI * 0.75, Math.PI * 2.08, 12, 10, 0.9, 9); break;
-    case 'giyu': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 2.05, 9, 6, 0.6, 11); break;
-    case 'kaigaku': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 2.05, 8, 6, 0.5, 13); break;
-    case 'akaza': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 2.05, 10, 5, 0.6, 21); break;
+    case 'tanjiro': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 1.93, 9, 7, 0.6, 3); fringe(g, cx, cy, 4, -2, 14, -10, -3, 3); break;
+    case 'zenitsu': spikes(g, cx, cy, r, Math.PI * 0.8, Math.PI * 1.93, 11, 9, 0.7, 5); fringe(g, cx, cy, 4, -2, 14, -10, -1, 5); break;
+    case 'sanemi': spikes(g, cx, cy, r + 1, Math.PI * 0.75, Math.PI * 1.93, 12, 10, 0.9, 9); fringe(g, cx, cy, 4, -2, 14, -10, -1, 9); break;
+    case 'giyu': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 1.93, 9, 6, 0.6, 11); fringe(g, cx, cy, 4, -2, 14, -10, -3, 11); break;
+    case 'kaigaku': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 1.93, 8, 6, 0.5, 13); fringe(g, cx, cy, 4, -2, 14, -10, -3, 13); break;
+    case 'akaza': spikes(g, cx, cy, r, Math.PI * 0.85, Math.PI * 1.93, 10, 5, 0.6, 21); fringe(g, cx, cy, 4, -2, 14, -10, -1, 21); break;
     case 'genya':
       g.fillStyle = shade(look.skin, -30); g.beginPath(); g.arc(cx, cy, r, Math.PI, TAU); g.fill();
       g.fillStyle = hc; spikes(g, cx - 2, cy - 4, 9, Math.PI * 1.15, Math.PI * 1.95, 6, 12, 0.5, 17); break;
     case 'himejima': g.beginPath(); g.arc(cx, cy, r + 0.5, Math.PI * 0.95, Math.PI * 2.02); g.closePath(); g.fill(); break;
     case 'shinobu': case 'kanao': case 'muichiro': case 'mitsuri': case 'obanai': case 'doma': case 'muzan': case 'kokushibo': {
       g.beginPath(); g.arc(cx, cy, r + 1.5, Math.PI * 0.85, Math.PI * 2.02);
-      g.lineTo(cx + 14, cy - 2); g.lineTo(cx + 9, cy - 6); g.lineTo(cx + 6, cy + 1); g.lineTo(cx + 2, cy - 6); g.lineTo(cx - 4, cy + 4);
+      g.lineTo(cx + 14.5, cy - 3); g.lineTo(cx + 12, cy - 7); g.lineTo(cx + 9.5, cy - 2.5); g.lineTo(cx + 6.5, cy - 7.5); g.lineTo(cx + 3, cy - 2); g.lineTo(cx - 1, cy - 7); g.lineTo(cx - 5, cy + 2);
       if (h === 'shinobu' || h === 'mitsuri' || h === 'muichiro' || h === 'doma' || h === 'obanai') g.lineTo(cx - 14, cy + (h === 'shinobu' ? 12 : 16));
       g.closePath(); g.fill();
       if (h === 'muzan') { for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(cx - 10 + i * 5, cy - 12, 5, 0, TAU); g.fill(); } }
@@ -176,7 +283,7 @@ function drawHead(g, look, t, blink) {
   }
   // かざり
   if (h === 'shinobu' || h === 'kanao') butterfly(g, cx - 10, cy - 8, h === 'shinobu' ? 7 : 5, t, h === 'shinobu' ? '#b48cff' : '#ff9fd1', 0);
-  if (look.earring) { g.fillStyle = '#fff'; g.fillRect(cx - 3, cy + 7, 4, 7); g.fillStyle = '#c0392b'; g.beginPath(); g.arc(cx - 1, cy + 10.5, 1.6, 0, TAU); g.fill(); }
+  if (look.earring) { g.fillStyle = '#f4efe4'; g.fillRect(cx - 8.2, cy + 6.5, 3.6, 6.5); g.fillStyle = '#c0392b'; g.beginPath(); g.arc(cx - 6.4, cy + 10.2, 1.4, 0, TAU); g.fill(); g.strokeStyle = '#333'; g.lineWidth = 0.4; g.strokeRect(cx - 8.2, cy + 6.5, 3.6, 6.5); }
   if (look.bow) { g.fillStyle = '#ff5c9a'; g.beginPath(); g.ellipse(cx - 6, cy - 13, 3, 2, 0.4, 0, TAU); g.fill(); }
   if (h === 'kokushibo') { g.fillStyle = hc; g.beginPath(); g.arc(cx - 6, cy - 14, 5, 0, TAU); g.fill(); }
 }
@@ -324,7 +431,9 @@ function drawHuman(g, look, pose) {
   }
 
   // あたま
-  drawHead(g, look, t, pose.blink);
+  g.save(); g.translate(0, -76); g.scale(1.2, 1.2); g.translate(0, 76);
+  drawHead(g, look, t, pose.blink, pose.expr);
+  g.restore();
 
   // まえの うで ＋ ぶき
   if (look.biwa) {
