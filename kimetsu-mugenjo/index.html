@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>むげんじょう けっせん ｜ きめつ アクション</title>
+<meta name="description" content="鬼滅の刃の むげんじょうを テーマにした ファンメイドの 2D アクションゲーム。12にんの けんしで じょうげんの おにと たたかう。">
+<meta name="theme-color" content="#140a12">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏯</text></svg>">
+<link rel="stylesheet" href="style.css?v=3ebe93c">
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- タイトル -->
+<section class="screen" id="title">
+  <div class="title-box">
+    <p class="kicker">きめつの やいば ファンメイド アクション</p>
+    <h1><ruby>無限城<rt>むげんじょう</rt></ruby> <ruby>決戦<rt>けっせん</rt></ruby></h1>
+    <p class="sub">ふすまの むこうは、どこまでも つづく おにの しろ。<br>12にんの けんしで じょうげんの おにに いどめ！</p>
+  </div>
+  <canvas id="showcase" width="1200" height="440"></canvas>
+  <div class="menu-btns">
+    <button class="big" id="startBtn">⚔️ しゅつじん</button>
+    <button id="howBtn">❓ あそびかた</button>
+  </div>
+  <div class="toggles">
+    <button data-toggle="sfx">こうかおん <b>オン</b></button>
+    <button data-toggle="bgm">おんがく <b>オン</b></button>
+    <button data-toggle="diff">むずかしさ <b>やさしい</b></button>
+  </div>
+  <p class="note">※ <ruby>非公式<rt>ひこうしき</rt></ruby>の ファンメイド です。えも おとも ぜんぶ プログラムで かいています。</p>
+</section>
+
+<!-- あそびかた -->
+<section class="screen" id="how" hidden>
+  <div class="panel">
+    <h2>あそびかた</h2>
+    <table class="how">
+      <tr><th></th><th>スマホ・タブレット</th><th>キーボード</th></tr>
+      <tr><td>うごく</td><td>◀ ▶</td><td>← → ／ A D</td></tr>
+      <tr><td>ジャンプ（2だんまで）</td><td>ジャンプ</td><td>↑ ／ W ／ スペース</td></tr>
+      <tr><td>きる（3れんげき）</td><td>きる</td><td>Z ／ J</td></tr>
+      <tr><td>わざ（ゲージ1つ）</td><td>わざ</td><td>X ／ K</td></tr>
+      <tr><td>おうぎ（ゲージ3つ）</td><td>おうぎ</td><td>C ／ L</td></tr>
+      <tr><td>なかまと こうたい</td><td>こうたい</td><td>V ／ Q</td></tr>
+      <tr><td>あしばから おりる</td><td>▼ ＋ ジャンプ</td><td>↓ ＋ ジャンプ</td></tr>
+    </table>
+    <ul class="tips">
+      <li>おにを きると <b>ゲージ</b> が たまる。1つで「わざ」、3つ まんたんで「おうぎ」！</li>
+      <li><b>あかく ひかる ばしょ</b> は こうげきの まえぶれ。ジャンプや いどうで よけよう。</li>
+      <li>3にんで しゅつじん。こうたいすると とうじょうぎりが でる。やすんでいる なかまは すこし かいふく。</li>
+      <li>へやの おにを ぜんぶ たおすと「べべん♪」で つぎの へやへ。さいごに じょうげんの おにが まっている。</li>
+      <li>さいごの たたかいは「よあけまで」。たいようが のぼれば かち！</li>
+    </ul>
+    <button data-back="title">もどる</button>
+  </div>
+</section>
+
+<!-- ステージ -->
+<section class="screen" id="stages" hidden>
+  <div class="panel wide">
+    <h2>どの そうに いく？</h2>
+    <div id="stageList" class="stage-list"></div>
+    <button data-back="title">タイトルへ</button>
+  </div>
+</section>
+
+<!-- なかま -->
+<section class="screen" id="team" hidden>
+  <div class="panel wide">
+    <h2>なかまを 3にん えらぼう</h2>
+    <p class="team-stage" id="teamStage"></p>
+    <div id="charList" class="char-list"></div>
+    <p class="team-now">じゅんばん: <span id="teamNow"></span></p>
+    <div class="row">
+      <button data-back="stages">もどる</button>
+      <button class="big" id="goBtn">⚔️ この 3にんで いく</button>
+    </div>
+  </div>
+</section>
+
+<!-- おはなし -->
+<section class="screen" id="story" hidden>
+  <div class="story-box">
+    <p class="story-title" id="storyTitle"></p>
+    <div class="crow" aria-hidden="true">🐦‍⬛</div>
+    <p class="story-text" id="storyText"></p>
+    <p class="tap">タップ・クリックで つぎへ ▶</p>
+  </div>
+</section>
+
+<!-- けっか -->
+<section class="screen" id="result" hidden>
+  <div class="panel">
+    <h2 id="resTitle"></h2>
+    <div id="resBody"></div>
+    <div class="row">
+      <button class="big" id="resRetry">🔁 ボスから やりなおす</button>
+      <button class="big" id="resNext">▶ つぎの そうへ</button>
+      <button id="resStages">そう えらびへ</button>
+    </div>
+  </div>
+</section>
+
+<!-- エンディング -->
+<section class="screen" id="ending" hidden>
+  <div class="panel ending">
+    <h2>よあけだ！</h2>
+    <p>たいようが のぼり、むざんは はいに なって きえた。<br>むげんじょうの たたかいは、みんなの ちからで おわったんだ。</p>
+    <div id="endChars" class="end-chars"></div>
+    <p class="thanks">あそんでくれて ありがとう！</p>
+    <button class="big" id="endBtn">そう えらびへ</button>
+  </div>
+</section>
+
+<!-- ひとやすみ -->
+<section id="pause" class="overlay" hidden>
+  <div class="panel">
+    <h2>ひとやすみ</h2>
+    <div class="toggles">
+      <button data-toggle="sfx">こうかおん <b>オン</b></button>
+      <button data-toggle="bgm">おんがく <b>オン</b></button>
+      <button data-toggle="diff">むずかしさ <b>やさしい</b></button>
+    </div>
+    <div class="row col">
+      <button class="big" id="resume">▶ つづける</button>
+      <button id="restart">🔁 この そうを さいしょから</button>
+      <button data-back="stages">そう えらびへ</button>
+    </div>
+  </div>
+</section>
+
+<!-- あそんでいる ときの ボタン -->
+<button id="pauseBtn" class="ingame" aria-label="ひとやすみ">⏸</button>
+<div id="pad" class="ingame">
+  <div class="pad-l">
+    <button data-btn="left" aria-label="ひだり">◀</button>
+    <button data-btn="down" class="small" aria-label="した">▼</button>
+    <button data-btn="right" aria-label="みぎ">▶</button>
+  </div>
+  <div class="pad-r">
+    <button data-btn="swap" class="b-swap">こうたい</button>
+    <button data-btn="ougi" class="b-ougi">おうぎ</button>
+    <button data-btn="skill" class="b-skill">わざ</button>
+    <button data-btn="jump" class="b-jump">ジャンプ</button>
+    <button data-btn="atk" class="b-atk">きる</button>
+  </div>
+</div>
+
+<script src="data.js?v=3ebe93c"></script>
+<script src="draw.js?v=3ebe93c"></script>
+<script src="audio.js?v=3ebe93c"></script>
+<script src="game.js?v=3ebe93c"></script>
+</body>
+</html>
