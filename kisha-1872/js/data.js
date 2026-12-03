@@ -67,6 +67,8 @@ const STAMP_EXTRA = [
   { id: 'kaeri', emoji: '↩️', name: 'かえりみち', desc: 'しんばし → よこはまを はしる' },
   { id: 'yugata', emoji: '🌇', name: 'ゆうやけ きしゃ', desc: 'ゆうがたに はしる' },
   { id: 'kikanshi', emoji: '🧑‍✈️', name: 'きかんし', desc: 'じぶんで うんてんして とうちゃく' },
+  { id: 'era1958', emoji: '🚃', name: 'こだまに のった', desc: '1958ねんの とっきゅう こだまで とうちゃく' },
+  { id: 'era2026', emoji: '🚆', name: 'いまの でんしゃ', desc: '2026ねんの でんしゃで とうちゃく' },
   { id: 'machi', emoji: '🚶', name: 'まちあるき めいじん', desc: 'よこはまの まちの 13かしょを ぜんぶ たずねる' },
   { id: 'sekitan', emoji: '⛏️', name: 'かまたき めいじん', desc: 'せきたんを 30かい くべる' },
 ];

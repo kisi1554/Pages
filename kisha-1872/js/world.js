@@ -28,13 +28,22 @@ class World {
     return t.b;
   }
   at(x, y, z, ry) {
-    if (typeof TOWN !== 'undefined' && TOWN.inZone(x, z)) { this.trash.n = 0; this.trash.m = M4.ident(); this.trash.stack = []; return this.trash; }
+    if (ERA.town && typeof TOWN !== 'undefined' && TOWN.inZone(x, z)) { this.trash.n = 0; this.trash.m = M4.ident(); this.trash.stack = []; return this.trash; }
     const b = this.b(x, z); b.tr(x, y, z); if (ry) b.ry(ry); return b; }
   atS(s, d, y) { const p = Route.world(s, d); const b = this.b(p[0], p[1]); b.mul(frameAt(s, d, y)); return b; }
   mh(p, w, d, ry) { this.mapHouses.push([p[0], p[1], w, d, -ry]); }
   count(k) { this.stats[k] = (this.stats[k] || 0) + 1; }
 
   build(progress) {
+    if (!ERA.steam) return [
+      ['grid', () => this.terrainGrid()],
+      ['terrain', () => this.terrainMesh()],
+      ['track', () => this.trackModern()],
+      ['stations', () => STATIONS.forEach((st) => this.stationModern(st))],
+      ['city', () => this.city()],
+      ['sea', () => this.seaModern()],
+      ['far', () => this.farLand()],
+    ];
     const steps = [
       ['grid', () => this.terrainGrid()],
       ['terrain', () => this.terrainMesh()],
@@ -92,6 +101,7 @@ class World {
       const f = Noise.fbm(x * 0.01, z * 0.01, 2);
       return lerp3(hex('#4d6a2b'), hex('#3a5626'), f);
     }
+    if (!ERA.steam) return this.cellColorModern(x, z, s, d, h, r, c);
     const town = townAt(s), road = roadAt(s);
     if (town > 0.45 && Math.abs(d - road) < 25 + town * 55 && d < c - 40) return vary(hex('#a8977a'), () => r, 0.05);
     if (Math.abs(d) < 14) return vary(hex('#7c8f45'), () => r, 0.08);
@@ -206,11 +216,11 @@ class World {
     }
     return offs;
   }
-  sleeper(b, q, off) {
+  sleeper(b, q, off, colIn) {
     const t = Route.tan(q), r = [-t[1], t[0]], p = Route.world(q, off);
     const hw = 1.05, hd = 0.11, y0 = 2.43, y1 = 2.53;
     const c = (u, v, y) => [p[0] + r[0] * u + t[0] * v, y, p[1] + r[1] * u + t[1] * v];
-    const col = hex('#5d4630');
+    const col = colIn || hex('#5d4630');
     b.triW(c(-hw, -hd, y1), c(hw, -hd, y1), c(hw, hd, y1), col, [0, 1, 0]);
     b.triW(c(-hw, -hd, y1), c(hw, hd, y1), c(-hw, hd, y1), col, [0, 1, 0]);
     b.triW(c(-hw, -hd, y0), c(hw, -hd, y0), c(hw, -hd, y1), col);
@@ -666,7 +676,7 @@ class World {
   // ---- よこはまの まち と みなと ---------------------------------------------
   yokohamaTown() {
     const rng = makeRng(99);
-    const st = STATIONS[0];
+    const st = GEO[0];
     // ガスとう ではなく ランプの みち（1872年10月 ガスとう は もうすこし あと）
     // みなとの ふね
     let ships = 0;
@@ -682,7 +692,7 @@ class World {
   // ---- しんばしの まわり（大名やしき・はまりきゅう） ---------------------------
   shimbashiTown() {
     const rng = makeRng(77);
-    const st = STATIONS[STATIONS.length - 1];
+    const st = GEO[GEO.length - 1];
     for (let k = 0; k < 10; k++) {
       const s = st.s - 40 + rng() * 380, d = -90 - rng() * 260;
       const p = Route.world(s, d), h = this.ground(p[0], p[1]);

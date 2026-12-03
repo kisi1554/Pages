@@ -48,19 +48,21 @@ class MapView {
   _labels() {
     const L = [];
     const at = (s, d) => Route.world(s, d);
-    const add = (p, text, kana, min, type = 'place') => L.push({ x: p[0], z: p[1], text, kana, min, type });
-    const y = STATIONS[0], sb = STATIONS[STATIONS.length - 1];
-    add(at(y.s - PLAT_LEN - 330, 40), '外国人居留地', 'がいこくじん きょりゅうち', 0.18);
+    const old = ERA.steam;
+    const add = (p, text, kana, min, type = 'place', only) => { if (only === 'old' && !old) return; L.push({ x: p[0], z: p[1], text, kana, min, type }); };
+    const y = GEO[0], sb = GEO[GEO.length - 1];
+    add(at(y.s - PLAT_LEN - 330, 40), '外国人居留地', 'がいこくじん きょりゅうち', 0.18, 'old');
     add([800, 150], '横浜港', 'よこはまこう', 0.08, 'water');
-    add(at(kmToS(1.2), 70), '野毛浦の 築堤', 'のげうらの ちくてい', 0.3);
+    add(at(kmToS(1.2), 70), '野毛浦の 築堤', 'のげうらの ちくてい', 0.3, 'old');
     add(at(kmToS(5), roadAt(kmToS(5)) - 18), '東海道', 'とうかいどう', 0.25, 'road');
     add(at(kmToS(15), roadAt(kmToS(15)) - 18), '東海道', 'とうかいどう', 0.25, 'road');
     for (const r of RIVERS) add(at(r.s, -320), r.name === 'tsurumigawa' ? '鶴見川' : '六郷川', r.name === 'tsurumigawa' ? 'つるみがわ' : 'ろくごうがわ（たまがわ）', 0.12, 'water');
     add(at(kmToS(17.5), -40), '大森', 'おおもり', 0.18);
-    add(at(kmToS(17.5), coastAt(kmToS(17.5)) + 150), '海苔ひび', 'のりひび', 0.4, 'water');
-    add(at(kmToS(26.0), 700), '品川台場', 'しながわ だいば', 0.12, 'water');
-    add(at(kmToS(26.1), 80), '高輪築堤', 'たかなわ ちくてい', 0.15);
+    add(at(kmToS(17.5), coastAt(kmToS(17.5)) + 150), '海苔ひび', 'のりひび', 0.4, 'water', 'old');
+    add(at(kmToS(26.0), 700), '品川台場', 'しながわ だいば', 0.12, 'water', 'old');
+    add(at(kmToS(26.1), 80), '高輪築堤', 'たかなわ ちくてい', 0.15, 'old');
     add(at(sb.s - 120, 200), '浜離宮', 'はまりきゅう', 0.2);
+    if (!old) { add(at(kmToS(27.6), -470), '東京タワー', 'とうきょうタワー', 0.15); if (ERA.skytree) add(at(kmToS(31.6), 1300), 'スカイツリー', 'とうきょう スカイツリー', 0.08); if (ERA.landmark) add(at(kmToS(0.4), 330), 'みなとみらい', 'ランドマークタワー', 0.15); }
     add(at(kmToS(10), 1800), 'うみ（いまの 東京湾）', 'とうきょうわん', 0.03, 'water');
     add(at(kmToS(3), -900), 'やま', '', 0.1);
     return L;

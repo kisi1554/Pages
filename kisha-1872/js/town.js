@@ -4,8 +4,8 @@
 // 通りの ならびは 当時の 地図を もとにした イメージ（距離は ちぢめている）
 
 const TOWN = (() => {
-  const y = STATIONS[0];
-  const sO = y.s - PLAT_LEN - 45;
+  const y = GEO[0];
+  const sO = y.s - 84 - 45;
   const t = Route.tan(sO);
   const U = [-t[0], -t[1]], V = [-t[1], t[0]];
   const O = Route.world(sO, 6);

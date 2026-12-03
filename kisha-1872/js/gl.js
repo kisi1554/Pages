@@ -201,6 +201,7 @@ class Renderer {
     return m;
   }
   waterPatch(xz, y) { (this.patches = this.patches || []).push({ buf: this._buf(new Float32Array(xz)), n: xz.length / 2, y }); }
+  free(m) { if (m && m.buf) this.gl.deleteBuffer(m.buf); }
   lineMesh(arr) { return { buf: this._buf(new Float32Array(arr)), count: arr.length / 3 }; }
   texSignMesh(arr) { return { buf: this._buf(new Float32Array(arr)), count: arr.length / 5 }; }
   texture(canvas) {

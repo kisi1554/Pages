@@ -21,6 +21,16 @@ class Sound {
     this.fireLoop = this._loop(220, 'lowpass', 0.9);
     this.hissLoop = this._loop(3500, 'highpass', 0.5);
     this.crowdLoop = this._loop(900, 'bandpass', 1.4);
+    // でんしゃの モーター
+    const mo = (type, f, ft, q) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+      const fl = ctx.createBiquadFilter(); fl.type = ft; fl.frequency.value = 900; fl.Q.value = q;
+      const g = ctx.createGain(); g.gain.value = 0;
+      o.connect(fl); fl.connect(g); g.connect(this.master); o.start();
+      return { o, g, fl };
+    };
+    this.mot = mo('sawtooth', 60, 'lowpass', 0.8);
+    this.mot2 = mo('square', 400, 'bandpass', 3);
   }
   _loop(freq, type, q) {
     const ctx = this.ctx, src = ctx.createBufferSource();
@@ -120,6 +130,38 @@ class Sound {
     if (!this.ctx) return;
     [784, 988, 1175, 1568].forEach((f, i) => this._tone(this.t + i * 0.09, f, 0.5, 0.18, 'triangle', 0.005));
   }
+  // でんしゃの けいてき
+  horn(kind, dur = 0.9, vol = 0.45) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = this.t, out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(vol, t + 0.04);
+    out.gain.setValueAtTime(vol, t + dur); out.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.2);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'air' ? 1400 : 2600;
+    out.connect(lp); lp.connect(this.master);
+    const fs = kind === 'air' ? [[311, 'square', 0.35], [370, 'square', 0.3]] : [[587, 'triangle', 0.5], [740, 'triangle', 0.4]];
+    for (const [f, type, a] of fs) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
+      g.gain.value = a; o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.3);
+    }
+  }
+  // はっしゃの ベル（1958）
+  depBell() {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = this.t, o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+    o.type = 'square'; o.frequency.value = 1750; l.frequency.value = 24; lg.gain.value = 0.06;
+    g.gain.value = 0; l.connect(lg); lg.connect(g.gain);
+    const env = ctx.createGain(); env.gain.setValueAtTime(1, t); env.gain.setValueAtTime(1, t + 2.0); env.gain.linearRampToValueAtTime(0, t + 2.1);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 2;
+    o.connect(g); g.connect(env); env.connect(bp); bp.connect(this.master);
+    o.start(t); l.start(t); o.stop(t + 2.2); l.stop(t + 2.2);
+  }
+  // ドアの チャイム と はっしゃメロディ（2026）
+  doorChime() {
+    if (!this.ctx) return;
+    [880, 1175, 988, 1319, 1175, 1568, 1319, 1760].forEach((f, i) => this._tone(this.t + i * 0.16, f, 0.3, 0.08, 'triangle', 0.01));
+    this._tone(this.t + 1.5, 1318, 0.5, 0.12, 'sine', 0.005); this._tone(this.t + 1.85, 1046, 0.7, 0.12, 'sine', 0.005);
+  }
   step() {
     if (!this.ctx) return;
     this._noiseHit(this.t, 0.09, 260, 0.9, 0.22, 'lowpass', 0.004);
@@ -162,5 +204,20 @@ class Sound {
     this.fireLoop.g.gain.setTargetAtTime(o.fire * 0.25, t, k);
     this.hissLoop.g.gain.setTargetAtTime(o.hiss * 0.12, t, 0.08);
     this.crowdLoop.g.gain.setTargetAtTime(o.crowd * 0.06, t, 0.4);
+    const m = o.motor;
+    if (m && m.v > 0.3) {
+      const vol = (0.05 + 0.1 * m.load) * o.near;
+      if (m.kind === '1958') {
+        this.mot.o.frequency.setTargetAtTime(40 + m.v * 4.5, t, k); this.mot.fl.frequency.setTargetAtTime(300 + m.v * 30, t, k);
+        this.mot2.o.frequency.setTargetAtTime(220 + m.v * 32, t, k); this.mot2.fl.frequency.setTargetAtTime(220 + m.v * 32, t, k);
+        this.mot.g.gain.setTargetAtTime(vol, t, k); this.mot2.g.gain.setTargetAtTime(vol * 0.25, t, k);
+      } else {
+        // VVVF: すこしずつ たかく なる おと
+        const f = m.v < 12 ? 340 + m.v * 60 : 500 + m.v * 28;
+        this.mot2.o.frequency.setTargetAtTime(f, t, k); this.mot2.fl.frequency.setTargetAtTime(f, t, k);
+        this.mot.o.frequency.setTargetAtTime(30 + m.v * 3, t, k); this.mot.fl.frequency.setTargetAtTime(250, t, k);
+        this.mot2.g.gain.setTargetAtTime(vol * 0.5 * (m.load > 0.05 ? 1 : 0.2), t, k); this.mot.g.gain.setTargetAtTime(vol * 0.5, t, k);
+      }
+    } else if (this.mot) { this.mot.g.gain.setTargetAtTime(0, t, k); this.mot2.g.gain.setTargetAtTime(0, t, k); }
   }
 }

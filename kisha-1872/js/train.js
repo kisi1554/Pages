@@ -277,13 +277,23 @@ function buildRoomPeople(cls, seed, skip) {
 
 // ---- きしゃ ぜんたい ---------------------------------------------------------
 class Train {
-  constructor(r) {
-    this.r = r;
+  constructor(r, kind = 'sl', light = false) {
+    this.r = r; this.kind = kind; this.emu = kind !== 'sl'; this.off = 0;
+    this.coachWheel = r.mesh(buildWheel(0.46, 10, hex('#2a2a2a'), hex('#202022')));
+    if (this.emu) {
+      const roles = ['head', 'mid', 'panto', 'mid', 'panto', 'head'];
+      this.cars = roles.map((role, i) => {
+        const e = buildEMU(kind, role === 'panto' ? 'panto' : role, 300 + i, !light, i === 2);
+        return { type: i === 0 ? 'loco' : 'emu', len: EMU.len, half: EMU.len / 2, axles: [EMU.bogie + 1.05, EMU.bogie - 1.05, -EMU.bogie + 1.05, -EMU.bogie - 1.05], flip: i === roles.length - 1, mesh: r.mesh(e.mb), roomPeople: e.people };
+      });
+      this.length = this.cars.reduce((a, c) => a + c.len, 0);
+      this.reset(0, 1);
+      return;
+    }
     this.locoMesh = r.mesh(buildLoco());
     this.fireMesh = r.mesh(buildFire());
     this.drvWheel = r.mesh(buildWheel(0.68, 14, hex('#3c5e3c'), hex('#202022')));
     this.leadWheel = r.mesh(buildWheel(0.52, 10, hex('#3c5e3c'), hex('#202022')));
-    this.coachWheel = r.mesh(buildWheel(0.46, 10, hex('#2a2a2a'), hex('#202022')));
     this.rodB = new MeshBuilder(512); this.rodMesh = null;
     const coaches = [1, 2, 2, 3, 3, 9];
     this.cars = [{ type: 'loco', len: 8.3, half: 4.15, axles: [2.2, 0, -2.0], mesh: this.locoMesh }];
@@ -293,7 +303,13 @@ class Train {
     this.length = this.cars.reduce((a, c) => a + c.len, 0);
     this.reset(0, 1);
   }
+  free() {
+    const f = (m) => this.r.free(m);
+    for (const c of this.cars) { f(c.mesh); f(c.room); }
+    [this.coachWheel, this.locoMesh, this.fireMesh, this.drvWheel, this.leadWheel, this.rodMesh].forEach(f);
+  }
   reset(s, dir) {
+    this.off = ERA.double ? -TRACK_OFF * dir : 0;
     this.s = s; this.dir = dir; this.v = 0; this.dist = 0;
     this.reg = 0; this.brake = 0; this.pressure = 0.85; this.fire = 0.7;
     this.whistleT = 0; this.valveT = 0; this.drain = 0;
@@ -304,27 +320,43 @@ class Train {
     let off = 0;
     for (const car of this.cars) {
       const c = this.s - this.dir * (off + car.half);
-      const a = 1.9;
-      const pf = Route.world(c + this.dir * a, 0), pr = Route.world(c - this.dir * a, 0);
+      const a = this.emu ? EMU.bogie : 1.9;
+      const pf = Route.world(c + this.dir * a, this.off), pr = Route.world(c - this.dir * a, this.off);
       const fx = pf[0] - pr[0], fz = pf[1] - pr[1], l = Math.hypot(fx, fz) || 1;
       const f = [fx / l, 0, fz / l], rgt = [-f[2], 0, f[0]];
       // ゆれ
       const sway = Math.sin(this.dist * 0.9 + off) * 0.008 * Math.min(1, this.v / 10);
       const up = V3.norm([rgt[0] * sway, 1, rgt[2] * sway]);
       car.m = M4.basis([(pf[0] + pr[0]) / 2, RAIL_Y + Math.abs(Math.sin(this.dist * 2.4 + off)) * 0.006 * Math.min(1, this.v / 8), (pf[1] + pr[1]) / 2], V3.cross(f, up), up, f);
+      if (car.flip) car.m = M4.mul(car.m, M4.rotY(Math.PI));
       car.center = c; car.pos = [(pf[0] + pr[0]) / 2, RAIL_Y, (pf[1] + pr[1]) / 2]; car.fwd = f;
       off += car.len;
     }
   }
   local(car, p) { return M4.pt(car.m, p); }
   get loco() { return this.cars[0]; }
-  get speedKmh() { return this.v * 2.5; }
+  get speedKmh() { return this.v * ERA.kmhK; }
 
   // ctrl: {reg, brake, auto}
   update(dt, ctrl) {
     // じょうき
     this.reg = lerp(this.reg, ctrl.reg, Math.min(1, dt * 3));
     this.brake = ctrl.brake > this.brake ? Math.min(ctrl.brake, this.brake + dt * 2.2) : Math.max(ctrl.brake, this.brake - dt * 3);
+    if (this.emu) {
+      this.pressure = 1; this.fire = 1; this.pf = 1; this.valve = false;
+      const vmax = ERA.vmax * (0.3 + 0.7 * this.reg);
+      const trac = 1.0 * this.reg * Math.max(0, 1 - this.v / vmax);
+      const res = this.v > 0.01 ? 0.01 + 0.00012 * this.v * this.v : 0;
+      const brk = this.brake * (ctrl.emergency ? 2.2 : 1.3);
+      this.acc = trac - res - (this.v > 0.001 ? brk : 0);
+      this.v = Math.max(0, this.v + this.acc * dt);
+      if (this.v < 0.02 && trac < 0.01) this.v = 0;
+      const ds = this.v * dt;
+      this.s += this.dir * ds; this.dist += ds;
+      this.whistleT = Math.max(0, this.whistleT - dt);
+      this.place();
+      return;
+    }
     const use = this.reg * (0.012 + 0.0035 * this.v) + (this.whistleT > 0 ? 0.01 : 0);
     const make = this.fire * 0.085;
     this.pressure += (make - use) * dt;
@@ -350,6 +382,7 @@ class Train {
   }
   // カメラの せきを あける
   setRoomSeat(carIdx, seatId) {
+    if (this.emu) return;
     this.cars.forEach((car, i) => {
       if (car.type !== 'coach') return;
       const skip = i === carIdx ? seatId : null;
@@ -364,6 +397,13 @@ class Train {
   draw(cam, env, time) {
     const r = this.r;
     const ang = this.dist / 0.68;
+    if (this.emu) {
+      for (const car of this.cars) {
+        r.draw(car.mesh, car.m);
+        for (const z of car.axles) r.draw(this.coachWheel, M4.mul(car.m, M4.mul(M4.translate(0, 0.46, z), M4.rotX(this.dist / 0.46))));
+      }
+      return;
+    }
     for (const car of this.cars) {
       r.draw(car.mesh, car.m);
       if (car.room) r.draw(car.room, car.m);
@@ -403,7 +443,7 @@ class Train {
     this.rodMesh = this.r.updateMesh(this.rodMesh, b);
   }
   // えんとつの うえ（せかい ざひょう）
-  chimney() { return this.local(this.loco, [0, 4.1, 3.3]); }
+  chimney() { return this.emu ? null : this.local(this.loco, [0, 4.1, 3.3]); }
 }
 
 // ---- けむり -----------------------------------------------------------------
@@ -446,4 +486,148 @@ class Smoke {
     }
     return out;
   }
+}
+
+// ---- でんしゃ（1958・2026） ---------------------------------------------------------
+const EMU = { L: 13.2, len: 13.6, W: 2.8, fl: 1.2, roof: 3.6, bogie: 4.3 };
+const LIVERY = {
+  kodama: { base: hex('#efe3c2'), band: hex('#a8233a'), skirt: hex('#a8233a'), roof: hex('#9a9a98'), seat: hex('#4a6a9a'), inner: hex('#e8e2d2'), win: [1.82, 2.72] },
+  shonan: { base: hex('#e8782a'), band: hex('#e8782a'), skirt: hex('#2f6e3a'), roof: hex('#5f6b5a'), seat: hex('#4a6a7a'), inner: hex('#dcd6c4'), win: [1.82, 2.7] },
+  e233: { base: hex('#cfd4d8'), band: hex('#f19a38'), band2: hex('#3a9a4f'), roof: hex('#a9aeb2'), seat: hex('#3d63a8'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
+  keihin: { base: hex('#cfd4d8'), band: hex('#2fb4e5'), band2: hex('#2fb4e5'), roof: hex('#a9aeb2'), seat: hex('#3d63a8'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
+};
+// くるま 1りょう。role: head（まえに うんてんせき） / mid。pass = おきゃくさんを のせる
+function buildEMU(kind, role, seed, pass = true, camRow = false) {
+  const b = new MeshBuilder(16384), lv = LIVERY[kind], rng = makeRng(seed);
+  const { L, W, fl, roof } = EMU, hl = L / 2, hw = W / 2, K = hex('#2a2a2c');
+  const commuter = !!lv.flat;
+  const z1 = role === 'head' ? (commuter ? hl - 2.2 : hl - 3.6) : hl;  // きゃくしつの おわり
+  const [w0, w1] = lv.win;
+  // した
+  b.box(-1.2, 0.75, -hl, 1.2, fl, hl, K);
+  for (const z of [-EMU.bogie, EMU.bogie]) { b.box(-1.3, 0.35, z - 1.5, 1.3, 0.75, z + 1.5, hex('#3a3a3c')); }
+  b.box(-hw, fl - 0.05, -hl, hw, fl, z1, hex('#6a6a66'));
+  // かべ（まどは あな）
+  const pitch = commuter ? 3.0 : 1.2;
+  const holes = [];
+  if (commuter) { for (let z = -hl + 1.0; z < z1 - 1; z += pitch) holes.push([z + 0.55, z + 1.75]); }
+  else for (let z = -hl + 0.4; z < z1 - 1.0; z += pitch) holes.push([z + 0.1, z + 1.05]);
+  const doors = commuter ? [-hl + 0.4, -0.65, hl - 2.0].filter((z) => z < z1 - 1).map((z) => [z, z + 1.3]) : [];
+  for (const sx of [-1, 1]) {
+    for (const [col, x0, x1] of [[lv.base, sx > 0 ? hw - 0.04 : -hw, sx > 0 ? hw : -hw + 0.04], [lv.inner, sx > 0 ? hw - 0.08 : -hw + 0.04, sx > 0 ? hw - 0.04 : -hw + 0.08]]) {
+      b.box(x0, fl, -hl, x1, w0, z1, col);
+      b.box(x0, w1, -hl, x1, roof, z1, col);
+      let z = -hl;
+      for (const [a, e] of holes) { if (a > z) b.box(x0, w0, z, x1, w1, a, col); z = e; }
+      if (z < z1) b.box(x0, w0, z, x1, w1, z1, col);
+    }
+    const xo = sx > 0 ? hw : -hw - 0.012;
+    if (commuter) {
+      b.box(xo, 1.55, -hl, xo + 0.012, 1.72, z1, lv.band); b.box(xo, 1.72, -hl, xo + 0.012, 1.85, z1, lv.band2);
+      for (const [a, e] of doors) { b.box(xo - (sx > 0 ? 0.01 : -0.01), fl + 0.02, a, xo + 0.02, 3.05, e, hex('#b8bcc0')); b.box(xo + 0.02 * sx, 1.95, a + 0.12, xo + 0.03 * sx, 2.8, a + 0.58, hex('#2a3540')); b.box(xo + 0.02 * sx, 1.95, a + 0.72, xo + 0.03 * sx, 2.8, e - 0.12, hex('#2a3540')); }
+    } else {
+      // まどの まわりの あか（まどは あけておく）
+      b.box(xo, w0 - 0.1, -hl, xo + 0.012, w0, z1, lv.band); b.box(xo, w1, -hl, xo + 0.012, w1 + 0.1, z1, lv.band);
+      let zz = -hl;
+      for (const [a, e] of holes) { if (a > zz) b.box(xo, w0, zz, xo + 0.012, w1, a, lv.band); zz = e; }
+      if (zz < z1) b.box(xo, w0, zz, xo + 0.012, w1, z1, lv.band);
+      b.box(xo, fl, -hl, xo + 0.012, fl + 0.22, z1, lv.skirt);
+    }
+  }
+  if (role !== 'head') b.box(-hw, fl, hl - 0.04, hw, roof, hl, lv.base);
+  b.box(-hw, fl, -hl, hw, roof, -hl + 0.04, lv.base);
+  // やね
+  b.arcRoof(0, roof, 0, W + 0.06, L, 0.32, lv.roof, 8);
+  b.arcRoof(0, roof - 0.02, (-hl + z1) / 2, W - 0.1, z1 + hl, 0.26, lv.inner, 8);
+  // あかり
+  for (let z = -hl + 1; z < z1 - 0.5; z += 2.2) b.box(-0.08, roof + 0.18, z, 0.08, roof + 0.2, z + 1.6, [1.6, 1.6, 1.55]);
+  // なか
+  const people = [];
+  const sit = (x, z, face, style) => { b.push(); b.tr(x, fl, z); b.ry(face); person(b, { sit: true, rng, style }); b.pop(); };
+  if (!commuter) {
+    for (let z = -hl + 0.9, row = 0; z < z1 - 0.8; z += 1.0, row++) {
+      const cam = camRow && Math.abs(z) < 0.5;
+      for (const x of [-1.05, -0.55, 0.55, 1.05]) {
+        b.box(x - 0.24, fl, z - 0.25, x + 0.24, fl + 0.45, z + 0.25, lv.seat);
+        b.box(x - 0.24, fl + 0.45, z - 0.36, x + 0.24, fl + 1.25, z - 0.26, lv.seat);
+        b.box(x - 0.2, fl + 1.08, z - 0.37, x + 0.2, fl + 1.24, z - 0.35, C.white);
+        if (pass && !cam && rng() < 0.55) { const st = rng() < 0.45 ? 'suit' : rng() < 0.5 ? 'woman' : rng() < 0.5 ? 'kid' : 'kimono'; sit(x, z - 0.08, 0, st); people.push({ x, z: z - 0.08, style: st }); }
+      }
+    }
+    for (const x of [-1.05, 1.05]) b.box(x - 0.3, 2.85, -hl + 0.5, x + 0.3, 2.88, z1 - 0.5, hex('#b9b2a0'));
+  } else {
+    // ロングシート
+    let za = -hl;
+    const segs = [];
+    for (const [a, e] of doors) { if (a - za > 1) segs.push([za + 0.15, a - 0.15]); za = e; }
+    if (z1 - za > 1) segs.push([za + 0.15, z1 - 0.15]);
+    for (const sx of [-1, 1]) for (const [a, e] of segs) {
+      const x0 = sx > 0 ? hw - 0.58 : -hw + 0.08, x1 = sx > 0 ? hw - 0.08 : -hw + 0.58;
+      b.box(x0, fl, a, x1, fl + 0.45, e, lv.seat);
+      b.box(sx > 0 ? hw - 0.18 : -hw + 0.08, fl + 0.45, a, sx > 0 ? hw - 0.08 : -hw + 0.18, fl + 1.0, e, lv.seat);
+      for (let z = a + 0.3; z < e - 0.2; z += 0.5) {
+        const cam = camRow && sx < 0 && Math.abs(z - 0.9) < 0.6;
+        if (pass && !cam && rng() < 0.6) { const st = rng() < 0.5 ? 'biz' : rng() < 0.5 ? 'modern' : rng() < 0.6 ? 'woman' : 'kid'; sit(sx * (hw - 0.5), z, -sx * Math.PI / 2, st); people.push({ x: sx * (hw - 0.5), z, style: st }); }
+      }
+    }
+    // つりかわ と たっている ひと
+    for (const x of [-0.65, 0.65]) {
+      b.box(x - 0.02, 3.05, -hl + 0.4, x + 0.02, 3.09, z1 - 0.4, hex('#c0c4c8'));
+      for (let z = -hl + 0.6; z < z1 - 0.5; z += 0.45) { b.box(x - 0.01, 2.75, z - 0.01, x + 0.01, 3.05, z + 0.01, C.white); b.ellip(x, 2.7, z, 0.07, 0.07, 0.02, hex('#f0c020'), 6, 2); }
+    }
+    for (const [a] of doors) { b.box(-0.35, 3.1, a + 0.3, 0.35, 3.3, a + 1.0, [1.2, 1.4, 1.9]); }
+    for (let i = 0; i < 3; i++) {
+      if (!pass || rng() < 0.4) continue;
+      const z = -hl + 1.5 + rng() * (z1 + hl - 3);
+      if (camRow && Math.abs(z + 1.5) < 1.2) continue;
+      const x = (rng() - 0.5) * 0.8, st = rng() < 0.5 ? 'biz' : 'modern';
+      b.push(); b.tr(x, fl, z); b.ry(rng() * 6.28); person(b, { rng, style: st, wave: false }); b.pop();
+      people.push({ x, z, style: st, stand: true });
+    }
+  }
+  // パンタグラフ
+  if (role === 'panto') {
+    const g = hex('#4a4d52');
+    b.box(-0.6, roof + 0.3, -0.6, 0.6, roof + 0.4, 0.6, g);
+    b.tube([0, roof + 0.4, -0.5], [0, roof + 1.35, 0.3], 0.04, 0.04, 4, g, false, false);
+    b.tube([0, roof + 1.35, 0.3], [0, roof + 1.75, -0.3], 0.03, 0.03, 4, g, false, false);
+    b.box(-0.8, roof + 1.73, -0.36, 0.8, roof + 1.8, -0.24, g);
+  }
+  // うんてんせき
+  if (role === 'head') {
+    if (!commuter) {
+      // ボンネット
+      const ce = lv.base;
+      b.box(-hw, fl, z1, -hw + 0.06, roof, hl - 1.3, ce); b.box(hw - 0.06, fl, z1, hw, roof, hl - 1.3, ce);
+      b.box(-hw, 2.75, z1, hw, roof, z1 + 0.06, ce);
+      b.box(-hw, fl, z1, hw, 2.2, z1 + 0.06, ce);
+      for (const sx of [-1, 1]) b.box(sx * hw - (sx > 0 ? 0.012 : -0.012) - 0.006, 2.45, z1 + 0.6, sx * hw + 0.006, 3.05, z1 + 1.8, hex('#2a3540'));
+      b.arcRoof(0, roof, hl - 2.45, W, 2.3, 0.3, lv.roof, 8);
+      // まどわく（あなを あける）
+      for (const x of [-hw, -0.05, hw - 0.12]) b.tube([x + 0.06, 2.55, hl - 1.0], [x + 0.06, 3.5, hl - 1.6], 0.06, 0.06, 4, ce, false, false);
+      b.box(-hw, 3.45, hl - 1.75, hw, roof + 0.1, hl - 1.3, ce);
+      b.box(-hw, 2.2, hl - 1.3, hw, 2.55, hl - 0.95, ce);
+      b.ellip(0, 1.75, hl - 0.6, 1.4, 0.85, 2.0, ce, 12, 6);
+      b.box(-hw, fl - 0.1, hl - 1.6, hw, 1.4, hl + 0.6, lv.skirt);
+      b.box(-0.7, 1.4, hl + 0.3, 0.7, 1.55, hl + 1.0, lv.band);
+      b.cylY(0, 2.5, hl - 0.6, 0.22, 0.2, 0.35, 10, ce);
+      b.tube([0, 2.72, hl - 0.75], [0, 2.72, hl - 0.4], 0.17, 0.17, 10, [1.95, 1.9, 1.6], true, false);
+      b.box(-0.55, 1.95, hl + 0.95, 0.55, 2.05, hl + 1.2, C.gold);
+      b.push(); b.tr(0.55, fl + 0.6, hl - 2.4); person(b, { style: 'staff', rng }); b.pop();
+    } else {
+      const fc = hex('#1c1d20');
+      b.box(-hw, fl, hl - 0.18, hw, 2.05, hl, fc);
+      b.box(-hw, 3.2, hl - 0.18, hw, roof, hl, fc);
+      b.box(-hw, 2.05, hl - 0.18, -hw + 0.18, 3.2, hl, fc); b.box(hw - 0.18, 2.05, hl - 0.18, hw, 3.2, hl, fc);
+      b.box(-0.35, 2.05, hl - 0.18, 0.35, 3.2, hl, fc);
+      b.box(-hw - 0.01, 1.62, hl - 0.6, hw + 0.01, 1.78, hl + 0.01, lv.band); b.box(-hw - 0.01, 1.78, hl - 0.6, hw + 0.01, 1.92, hl + 0.01, lv.band2);
+      for (const x of [-0.95, 0.95]) b.box(x - 0.18, 1.3, hl, x + 0.18, 1.45, hl + 0.02, [1.95, 1.95, 1.8]);
+      b.box(-0.6, 3.25, hl, 0.6, 3.5, hl + 0.02, [1.9, 1.3, 0.5]);
+      b.box(-hw, fl, z1, hw, 2.0, z1 + 0.05, hex('#c8ccd0'));
+      b.box(-hw, 2.95, z1, hw, roof, z1 + 0.05, hex('#c8ccd0'));
+      b.box(-0.6, fl, hl - 1.2, 0.6, 2.0, hl - 0.2, hex('#3a3d42'));
+      b.push(); b.tr(0.5, fl, hl - 1.5); person(b, { style: 'biz', rng }); b.pop();
+    }
+  }
+  return { mb: b, people };
 }

@@ -10,7 +10,8 @@ const Route = (() => {
   const CP = [
     [150, 250], [62, 110], [0, 0], [-40, -170], [-95, -400], [-125, -575], [-20, -790], [230, -1060], [600, -1330],
     [1022, -1583], [1300, -1880], [1497, -2220], [1650, -2600], [1820, -3100], [2000, -3650], [2200, -4250],
-    [2380, -4700], [2450, -4913], [2540, -5130], [2660, -5420], [2800, -5700], [2950, -5900], [3020, -6000], [3100, -6100],
+    [2380, -4700], [2450, -4913], [2540, -5130], [2660, -5420], [2800, -5700], [2950, -5900], [3015, -6050], [3060, -6230],
+    [3090, -6390], [3110, -6520],
   ];
   // centripetal Catmull-Rom で こまかく
   const raw = [];
@@ -80,8 +81,8 @@ const Route = (() => {
 })();
 
 // ---- えき ------------------------------------------------------------
-// km = よこはまからの ほんものの きょり（だいたい）
-const STATIONS = [
+// GEO = 1872年の えき（ちけいの ものさし）。km = よこはまからの ほんものの きょり（だいたい）
+const GEO = [
   { id: 'yokohama', kanji: '横浜', kana: 'よこはま', roma: 'YOKOHAMA', km: 0, cp: [0, 0], big: true },
   { id: 'kanagawa', kanji: '神奈川', kana: 'かながわ', roma: 'KANAGAWA', km: 2.6, cp: [-125, -575] },
   { id: 'tsurumi', kanji: '鶴見', kana: 'つるみ', roma: 'TSURUMI', km: 7.6, cp: [1022, -1583] },
@@ -89,12 +90,13 @@ const STATIONS = [
   { id: 'shinagawa', kanji: '品川', kana: 'しながわ', roma: 'SHINAGAWA', km: 24.2, cp: [2450, -4913] },
   { id: 'shimbashi', kanji: '新橋', kana: 'しんばし', roma: 'SHIMBASHI', km: 29.0, cp: [2950, -5900], big: true },
 ];
-const PLAT_LEN = 84;  // ホームの ながさ
-for (const st of STATIONS) st.s = Route.project(st.cp[0], st.cp[1]).s;
+for (const st of GEO) st.s = Route.project(st.cp[0], st.cp[1]).s;
+let PLAT_LEN = 84;  // ホームの ながさ（じだいで かわる）
+const STATIONS = [];   // いまの じだいの えき
 
-// ほんものの km ⇔ ゲームの s
+// 1872年の km ⇔ ゲームの s（ちけいの ものさし）
 function kmToS(km) {
-  const A = STATIONS;
+  const A = GEO;
   if (km <= A[0].km) return A[0].s + (km - A[0].km) * 250;
   for (let i = 0; i < A.length - 1; i++) {
     if (km <= A[i + 1].km) return lerp(A[i].s, A[i + 1].s, (km - A[i].km) / (A[i + 1].km - A[i].km));
@@ -102,7 +104,7 @@ function kmToS(km) {
   return A[A.length - 1].s + (km - A[A.length - 1].km) * 250;
 }
 function sToKm(s) {
-  const A = STATIONS;
+  const A = GEO;
   if (s <= A[0].s) return A[0].km;
   for (let i = 0; i < A.length - 1; i++) {
     if (s <= A[i + 1].s) return lerp(A[i].km, A[i + 1].km, (s - A[i].s) / (A[i + 1].s - A[i].s));
@@ -122,10 +124,39 @@ function keyed(tbl) {
   };
 }
 
+// じだいを えらぶ（えきを いれかえる）
+function setEraStations(era) {
+  ERA = era;
+  PLAT_LEN = era.plat;
+  STATIONS.length = 0;
+  for (const e of era.stations) {
+    const g = GEO.find((q) => q.id === e.id && Math.abs(q.km - e.at) < 0.01);
+    STATIONS.push(Object.assign({}, e, { s: g ? g.s : kmToS(e.at), stop: e.stop !== false }));
+  }
+}
+// その じだいの ほんとうの km（えきの あいだを わりふる）
+function eraKm(s) {
+  const A = STATIONS;
+  if (s <= A[0].s) return A[0].km;
+  for (let i = 0; i < A.length - 1; i++) if (s <= A[i + 1].s) return lerp(A[i].km, A[i + 1].km, (s - A[i].s) / (A[i + 1].s - A[i].s));
+  return A[A.length - 1].km;
+}
+function eraTotal() { return STATIONS[STATIONS.length - 1].km; }
+setEraStations(ERA);
+
 // うみぎわ（せんろから うみがわへ なんm で うみ）。マイナス = せんろが うみの うえ
-const coastAt = keyed([[-2, 160], [-0.2, 130], [0.25, 120], [0.45, -150], [2.0, -150], [2.35, 90], [4, 170], [6.5, 230],
+const coastBase = keyed([[-2, 160], [-0.2, 130], [0.25, 120], [0.45, -150], [2.0, -150], [2.35, 90], [4, 170], [6.5, 230],
   [7.6, 330], [9, 420], [11, 520], [14, 380], [18, 260], [21, 190], [23.4, 110], [24.2, 70], [24.55, 40], [24.9, -70],
-  [27.3, -70], [27.8, 60], [28.5, 160], [29, 230], [31, 260]]);
+  [27.3, -70], [27.8, 60], [28.5, 160], [29, 230], [31, 260], [33, 300]]);
+// うめたて（あとの じだい）
+const reclaim1958 = keyed([[-2, 300], [0, 320], [2.4, 300], [5, 700], [7.6, 900], [11, 1000], [14, 600], [18, 350], [22, 260], [24.2, 200], [25, 180], [27.5, 200], [29, 320], [33, 400]]);
+const reclaim2026 = keyed([[-2, 500], [0, 520], [2.4, 450], [5, 900], [7.6, 1200], [11, 1300], [14, 1100], [18, 900], [22, 700], [24.2, 500], [27, 450], [29, 600], [33, 700]]);
+function coastAt(s) {
+  const c = coastBase(s);
+  if (ERA.id === '1958') return Math.max(c, reclaim1958(s));
+  if (ERA.id === '2026') return Math.max(c, reclaim2026(s));
+  return c;
+}
 // 西がわの おかの はじまり（m）と たかさ
 const hillStartAt = keyed([[-2, 200], [0, 230], [1.2, 300], [2.6, 110], [4, 200], [6, 500], [8, 1100], [11, 1500],
   [16, 1300], [20, 500], [23, 170], [25, 200], [27.5, 300], [29, 700], [31, 800]]);
@@ -133,7 +164,7 @@ const hillAmpAt = keyed([[-2, 40], [0, 45], [1.5, 32], [2.6, 34], [5, 28], [8, 1
   [23.5, 26], [26, 30], [28, 18], [31, 10]]);
 // 東海道（とうかいどう）の みち。せんろから 西へ なんm
 const roadAt = keyed([[-2, -260], [1.2, -230], [2.3, -55], [4, -80], [7.6, -70], [10.8, -110], [14, -150], [20, -120],
-  [23.6, -60], [24.4, -95], [25.2, -95], [27, -95], [28.5, -140], [31, -160]]);
+  [23.6, -60], [24.4, -95], [25.2, -95], [27, -95], [28.5, -140], [31, -160], [33, -170]]);
 // まちの こさ
 const townAt = keyed([[-2, 1], [0.3, 0.9], [1.1, 0.15], [2.3, 0.95], [3.4, 0.3], [5.5, 0.15], [7.6, 0.6], [9, 0.15],
   [10.8, 0.95], [12, 0.25], [14, 0.1], [19, 0.15], [21, 0.45], [22.5, 0.3], [23.8, 0.95], [25, 0.7], [27, 0.8],
@@ -197,7 +228,7 @@ function terrainH(s, d, x, z) {
       h = lerp(h, 2.35, ts * td);
     }
   }
-  if (typeof TOWN !== 'undefined') h = TOWN.terrain(x, z, h);
+  if (ERA.town && typeof TOWN !== 'undefined') h = TOWN.terrain(x, z, h);
   return h;
 }
 
