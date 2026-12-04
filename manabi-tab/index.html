@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>まなびタブ</title>
+<style>
+  :root {
+    --bg: #fff8ec; --ink: #3a3346; --main: #ff8a3d; --main2: #ffb36b;
+    --koku: #e8508a; --san: #2f80ed; --kaki: #27a567; --chie: #8e5bd8;
+    --card: #ffffff; --shadow: 0 4px 0 rgba(0,0,0,.12);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "BIZ UDPGothic", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--ink); user-select: none; -webkit-user-select: none;
+    overflow-x: hidden;
+  }
+  ruby rt { font-size: .5em; }
+  button { font: inherit; color: inherit; border: none; cursor: pointer; }
+
+  /* たぶれっとの ふち */
+  .tab {
+    max-width: 980px; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column;
+    background: linear-gradient(#fff8ec, #fff1dc);
+  }
+  header.bar {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    background: var(--main); color: #fff; box-shadow: var(--shadow);
+  }
+  header.bar .logo { font-size: 22px; font-weight: 800; letter-spacing: .05em; flex: 1; white-space: nowrap; }
+  .pill {
+    background: rgba(255,255,255,.25); border-radius: 999px; padding: 6px 12px; font-weight: 700;
+    font-size: 18px; white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; gap: 4px;
+  }
+  button.pill:active { transform: translateY(2px); }
+  main { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+  .hide { display: none !important; }
+
+  /* コーチ */
+  .coach { display: flex; align-items: flex-end; gap: 10px; }
+  .coach svg { width: 92px; height: 92px; flex: none; }
+  .bubble {
+    position: relative; background: #fff; border-radius: 18px; padding: 12px 16px; font-size: 20px;
+    line-height: 1.5; box-shadow: var(--shadow); flex: 1; min-height: 60px;
+  }
+  .bubble::before {
+    content: ""; position: absolute; left: -12px; bottom: 18px;
+    border: 8px solid transparent; border-right: 12px solid #fff;
+  }
+  .bob { animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  .jump { animation: jump .6s ease; }
+  @keyframes jump { 40% { transform: translateY(-22px) rotate(-8deg); } }
+
+  /* ホーム */
+  h2 { margin: 4px 0; font-size: 22px; }
+  .missions { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .mission {
+    position: relative; background: var(--card); border-radius: 20px; padding: 14px; text-align: left;
+    box-shadow: var(--shadow); border: 4px solid var(--c); min-height: 120px;
+    display: flex; gap: 12px; align-items: center;
+  }
+  .mission:active { transform: translateY(3px); box-shadow: none; }
+  .mission .ic {
+    width: 64px; height: 64px; border-radius: 16px; background: var(--c); color: #fff;
+    display: grid; place-items: center; font-size: 36px; flex: none;
+  }
+  .mission .t { font-size: 22px; font-weight: 800; color: var(--c); }
+  .mission .d { font-size: 16px; margin-top: 4px; }
+  .mission .done {
+    position: absolute; right: 8px; top: 6px; font-size: 15px; font-weight: 800; color: #fff;
+    background: #f2b705; border-radius: 999px; padding: 3px 10px; transform: rotate(8deg);
+  }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 260px; }
+  .panel { background: #fff; border-radius: 20px; padding: 14px; box-shadow: var(--shadow); }
+
+  /* カレンダー */
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  .cal .h { font-size: 13px; font-weight: 700; color: #999; }
+  .cal .d {
+    aspect-ratio: 1; border-radius: 10px; background: #f6f1ea; font-size: 14px;
+    display: grid; place-items: center; position: relative;
+  }
+  .cal .d.today { outline: 3px solid var(--main); }
+  .cal .d.stamp::after {
+    content: "💮"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px;
+  }
+  .cal .d.part::after {
+    content: "⭐"; position: absolute; right: -2px; bottom: -4px; font-size: 13px;
+  }
+
+  /* シールちょう */
+  .stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+  .stk {
+    aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: 36px;
+    background: #fff; box-shadow: inset 0 0 0 3px #ffd9a8;
+  }
+  .stk.no { background: #eee; box-shadow: inset 0 0 0 3px #ddd; color: #bbb; font-size: 22px; }
+  .meter { height: 18px; background: #f1e6d6; border-radius: 999px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: linear-gradient(90deg, #ffc23d, #ff8a3d); }
+
+  /* がくしゅう */
+  .lesson-top { display: flex; align-items: center; gap: 10px; }
+  .back {
+    background: #fff; border-radius: 14px; padding: 8px 14px; font-size: 18px; font-weight: 700;
+    box-shadow: var(--shadow); min-height: 48px;
+  }
+  .dots { display: flex; gap: 6px; flex: 1; justify-content: center; }
+  .dots i { width: 18px; height: 18px; border-radius: 50%; background: #e7ddd0; }
+  .dots i.ok { background: #f2b705; }
+  .dots i.ng { background: #c9bfb2; }
+  .dots i.now { outline: 3px solid var(--main); }
+  .q {
+    background: #fff; border-radius: 24px; box-shadow: var(--shadow); padding: 18px;
+    text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center;
+  }
+  .q .ask { font-size: 24px; font-weight: 700; line-height: 1.6; }
+  .q .pic { font-size: 84px; line-height: 1.1; letter-spacing: .08em; word-break: break-all; }
+  .q .pic.small { font-size: 52px; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; width: 100%; }
+  .choice {
+    background: #fffaf2; border: 4px solid #f0d9bd; border-radius: 20px; min-height: 84px;
+    font-size: 34px; font-weight: 800; box-shadow: var(--shadow);
+  }
+  .choice:active { transform: translateY(3px); box-shadow: none; }
+  .choice.right { background: #fff4c2; border-color: #f2b705; }
+  .choice.wrong { background: #eee; border-color: #ccc; color: #aaa; }
+
+  /* なぞりがき */
+  .trace-wrap { position: relative; width: min(78vw, 56vh, 380px); aspect-ratio: 1; }
+  .trace-wrap canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 20px; touch-action: none;
+  }
+  #guide { background:
+    linear-gradient(#f3d9d9, #f3d9d9) center/2px 100% no-repeat,
+    linear-gradient(#f3d9d9, #f3d9d9) center/100% 2px no-repeat, #fffdf8;
+    border: 4px solid #f0d9bd; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .big {
+    background: var(--c, var(--main)); color: #fff; font-size: 22px; font-weight: 800;
+    border-radius: 18px; padding: 12px 26px; min-height: 60px; box-shadow: var(--shadow);
+  }
+  .big.sub { background: #fff; color: var(--ink); }
+  .big:active { transform: translateY(3px); box-shadow: none; }
+
+  /* けっか */
+  .result { text-align: center; }
+  .result .stars { font-size: 56px; letter-spacing: .05em; }
+  .result .big-msg { font-size: 30px; font-weight: 800; margin: 8px 0; }
+
+  /* おいわい */
+  .pop {
+    position: fixed; inset: 0; background: rgba(40,30,20,.55); display: grid; place-items: center;
+    z-index: 50; padding: 20px;
+  }
+  .pop .box {
+    background: #fff; border-radius: 26px; padding: 22px; text-align: center; max-width: 420px; width: 100%;
+    animation: zoomin .35s ease;
+  }
+  @keyframes zoomin { from { transform: scale(.6); opacity: 0; } }
+  .pop .big-emoji { font-size: 110px; line-height: 1.1; animation: spin 1s ease; }
+  @keyframes spin { from { transform: rotate(-200deg) scale(.2); } }
+  .confetti { position: fixed; top: -20px; font-size: 26px; pointer-events: none; z-index: 60;
+    animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
+
+  .note { font-size: 13px; color: #8a7f74; text-align: center; padding: 6px 10px 14px; }
+
+  @media (max-width: 520px) {
+    header.bar .logo { font-size: 18px; }
+    .pill { font-size: 15px; padding: 4px 9px; }
+    .coach svg { width: 72px; height: 72px; }
+    .bubble { font-size: 17px; }
+    .q .pic { font-size: 64px; }
+    .choice { font-size: 28px; min-height: 72px; }
+  }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div class="tab">
+  <header class="bar">
+    <div class="logo">📒 まなびタブ</div>
+    <span class="pill" id="starPill">⭐ 0</span>
+    <button class="pill" id="soundBtn" aria-label="おと">🔊</button>
+  </header>
+
+  <main>
+    <!-- コーチ -->
+    <div class="coach">
+      <svg id="coachSvg" class="bob" viewBox="0 0 100 100" aria-hidden="true">
+        <!-- オリジナルキャラ「ほしまる」: ほしがたの ちいさな ロボット -->
+        <line x1="50" y1="8" x2="50" y2="0" stroke="#7a6a55" stroke-width="3"/>
+        <circle cx="50" cy="0" r="4" fill="#ff5c5c"/>
+        <path d="M50 8 L61 34 L90 36 L67 54 L75 84 L50 68 L25 84 L33 54 L10 36 L39 34 Z"
+              fill="#ffd23f" stroke="#e8a400" stroke-width="3" stroke-linejoin="round"/>
+        <ellipse cx="41" cy="46" rx="4.5" ry="6" fill="#3a3346" id="eyeL"/>
+        <ellipse cx="59" cy="46" rx="4.5" ry="6" fill="#3a3346" id="eyeR"/>
+        <circle cx="42.5" cy="44" r="1.6" fill="#fff"/><circle cx="60.5" cy="44" r="1.6" fill="#fff"/>
+        <circle cx="33" cy="55" r="4" fill="#ff9f9f" opacity=".7"/><circle cx="67" cy="55" r="4" fill="#ff9f9f" opacity=".7"/>
+        <path id="mouth" d="M43 56 Q50 63 57 56" fill="none" stroke="#3a3346" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <div class="bubble" id="bubble">こんにちは！</div>
+    </div>
+
+    <!-- ホーム -->
+    <section id="home">
+      <h2 id="todayTitle">きょうの ミッション</h2>
+      <div class="missions" id="missions"></div>
+
+      <div class="row" style="margin-top:14px">
+        <div class="panel">
+          <h2 id="calTitle">がんばり カレンダー</h2>
+          <div class="cal" id="cal"></div>
+          <div style="font-size:14px;margin-top:6px">💮＝ミッション ぜんぶ　⭐＝ちょっと やった</div>
+        </div>
+        <div class="panel">
+          <h2>シールちょう</h2>
+          <div style="font-size:16px;margin-bottom:6px" id="nextTxt"></div>
+          <div class="meter"><i id="meter" style="width:0"></i></div>
+          <div class="btns" style="margin:10px 0">
+            <button class="big" id="gachaBtn" style="--c:#f2a900">🎁 シールを もらう</button>
+          </div>
+          <div class="stickers" id="stickers"></div>
+        </div>
+      </div>
+      <div class="btns" style="margin-top:14px">
+        <button class="big sub" id="freeBtn">📚 すきな べんきょうを えらぶ</button>
+      </div>
+    </section>
+
+    <!-- がくしゅう -->
+    <section id="lesson" class="hide">
+      <div class="lesson-top">
+        <button class="back" id="backBtn">← もどる</button>
+        <div class="dots" id="dots"></div>
+      </div>
+      <div class="q" id="qbox" style="margin-top:12px"></div>
+    </section>
+  </main>
+  <div class="note">このアプリは オリジナルの がくしゅう ごっこ アプリです。ほんものの つうしん きょういくとは かんけい ありません。</div>
+</div>
+
+<div class="pop hide" id="pop"><div class="box" id="popBox"></div></div>
+
+<script>
+(() => {
+  // ---------- ほぞん ----------
+  const KEY = 'manabi-tab-v1';
+  const todayKey = (d = new Date()) =>
+    d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  let S = { stars: 0, spent: 0, stickers: [], days: {}, sound: true, level: { koku: 0, san: 0, kaki: 0, chie: 0 } };
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) S = Object.assign(S, JSON.parse(raw));
+  } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  const day = () => (S.days[todayKey()] ||= {});
+
+  // ---------- おと（WebAudio） ----------
+  let ac = null;
+  const tone = (f, t0, dur, type = 'sine', vol = .18) => {
+    if (!S.sound) return;
+    try {
+      ac ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + t0;
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02);
+      g.gain.exponentialRampToValueAtTime(.001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .05);
+    } catch (e) {}
+  };
+  const SND = {
+    tap: () => tone(660, 0, .08, 'triangle', .1),
+    ok: () => { tone(880, 0, .12, 'triangle'); tone(1320, .1, .25, 'triangle'); },
+    ng: () => { tone(300, 0, .15, 'square', .08); tone(240, .14, .2, 'square', .08); },
+    fan: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * .12, .3, 'triangle', .16)),
+    gacha: () => { for (let i = 0; i < 10; i++) tone(500 + i * 70, i * .07, .1, 'square', .06); tone(1568, .8, .5, 'triangle'); },
+  };
+
+  // ---------- コーチ ----------
+  const bubble = document.getElementById('bubble');
+  const coachSvg = document.getElementById('coachSvg');
+  const say = (html, happy) => {
+    bubble.innerHTML = html;
+    if (happy) { coachSvg.classList.remove('jump'); void coachSvg.offsetWidth; coachSvg.classList.add('jump'); }
+    document.getElementById('mouth').setAttribute('d', happy === false ? 'M43 60 Q50 54 57 60' : 'M43 56 Q50 63 57 56');
+  };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // ---------- もんだい データ ----------
+  const WORDS = [
+    ['🐱', 'ねこ'], ['🐶', 'いぬ'], ['🍎', 'りんご'], ['🐟', 'さかな'], ['🚗', 'くるま'], ['🌸', 'はな'],
+    ['🍙', 'おにぎり'], ['🐘', 'ぞう'], ['🦒', 'きりん'], ['🍌', 'ばなな'], ['🌙', 'つき'], ['⭐', 'ほし'],
+    ['🐰', 'うさぎ'], ['🍓', 'いちご'], ['🐢', 'かめ'], ['☂️', 'かさ'], ['👟', 'くつ'], ['🦊', 'きつね'],
+    ['🍉', 'すいか'], ['🐿️', 'りす'], ['🚃', 'でんしゃ'], ['🎈', 'ふうせん'], ['🐸', 'かえる'], ['🌈', 'にじ'],
+  ];
+  const KANA = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん';
+  const NEAR = { 'ね': 'れわぬ', 'ぬ': 'めねの', 'め': 'ぬあの', 'わ': 'ねれる', 'さ': 'ちきそ', 'ち': 'さらろ',
+    'き': 'さちま', 'は': 'ほけま', 'ほ': 'はまけ', 'る': 'ろるう', 'ろ': 'るちら', 'い': 'りこへ', 'り': 'いけつ' };
+
+  const SUBJ = {
+    koku: { name: 'こくご', icon: 'あ', c: 'var(--koku)', desc: 'えを みて ことばを えらぼう' },
+    san: { name: 'さんすう', icon: '➕', c: 'var(--san)', desc: 'かぞえたり たしたり しよう' },
+    kaki: { name: 'かきかた', icon: '✏️', c: 'var(--kaki)', desc: 'ゆびで もじを なぞろう' },
+    chie: { name: 'ちえ', icon: '🧩', c: 'var(--chie)', desc: 'つぎに くるのは どれかな？' },
+  };
+  const ORDER = ['koku', 'san', 'kaki', 'chie'];
+
+  // きょうの ミッションは 3つ（ひによって かわる）
+  const todaysMissions = () => {
+    const n = new Date().getDate();
+    const skip = ORDER[n % 4];
+    return ORDER.filter(k => k !== skip);
+  };
+
+  function makeKoku(lv) {
+    const qs = [];
+    shuffle(WORDS).slice(0, 5).forEach(([emo, w], i) => {
+      if (lv < 2 || i % 2 === 0) {
+        // あたまの もじ を えらぶ
+        const head = w[0];
+        let wrong = (NEAR[head] || '').split('').filter(c => c !== head);
+        while (wrong.length < 3) { const c = pick(KANA); if (c !== head && !wrong.includes(c)) wrong.push(c); }
+        qs.push({ ask: 'この えの なまえは<br>どの もじから はじまる？', pic: emo, ans: head, opts: shuffle([head, ...wrong.slice(0, lv < 1 ? 2 : 3)]) });
+      } else {
+        // ことばを えらぶ
+        const others = shuffle(WORDS.filter(x => x[1] !== w)).slice(0, 2).map(x => x[1]);
+        const twist = w.length > 1 ? w.slice(0, -1) + pick(KANA.replace(w.slice(-1), '').split('')) : null;
+        qs.push({ ask: 'この えの なまえは どれ？', pic: emo, ans: w, opts: [w, ...others, ...(twist && twist !== w ? [twist] : [])] });
+      }
+    });
+    qs.forEach(q => { if (!q.opts.includes(q.ans)) q.opts[0] = q.ans; q.opts = shuffle(q.opts); });
+    return qs;
+  }
+
+  function makeSan(lv) {
+    const EM = ['🍎', '🐤', '🍩', '🚗', '🌻', '🐟', '🎈', '🍓'];
+    const qs = [];
+    for (let i = 0; i < 5; i++) {
+      const e = pick(EM);
+      let ask, pic, ans, small = false;
+      if (lv === 0 || (lv === 1 && i < 2)) {
+        ans = 2 + Math.floor(Math.random() * (lv ? 8 : 5));
+        ask = `${e} は いくつ あるかな？`; pic = e.repeat(ans); small = ans > 5;
+      } else {
+        const max = lv >= 3 ? 18 : 10;
+        const a = 1 + Math.floor(Math.random() * (max / 2)), b = 1 + Math.floor(Math.random() * (max - a) / 2);
+        if (lv >= 2 && i % 2 === 1 && a + b > 2) {
+          const big = a + b; ans = big - b;
+          ask = `${big} から ${b} とると いくつ？`; pic = `${big} − ${b}`;
+        } else {
+          ans = a + b; ask = `${e} ${a}こ と ${e} ${b}こ で いくつ？`;
+          pic = a + b <= 10 ? e.repeat(a) + '＋' + e.repeat(b) : `${a} ＋ ${b}`;
+          small = true;
+        }
+      }
+      const opts = new Set([ans]);
+      while (opts.size < 4) { const d = ans + pick([-2, -1, 1, 2, 3]); if (d >= 0) opts.add(d); }
+      qs.push({ ask, pic, small, ans: String(ans), opts: shuffle([...opts].map(String)) });
+    }
+    return qs;
+  }
+
+  function makeChie() {
+    const SETS = [['🍎', '🍌'], ['🔴', '🔵', '🟡'], ['🐶', '🐱', '🐱'], ['⭐', '🌙'], ['🚗', '🚃', '✈️'], ['🌸', '🌸', '🍀']];
+    const qs = [];
+    shuffle(SETS).slice(0, 4).forEach(p => {
+      const len = p.length * 2 + 1;
+      const seq = Array.from({ length: len }, (_, i) => p[i % p.length]);
+      const ans = p[len % p.length];
+      const pool = [...new Set([...p, '🍇', '🐸', '🟢', '🚲', '🌻'])];
+      const opts = shuffle([ans, ...shuffle(pool.filter(x => x !== ans)).slice(0, 2)]);
+      qs.push({ ask: 'じゅんばんの きまりを みつけよう。<br>❓に はいるのは どれ？', pic: seq.join('') + '❓', small: true, ans, opts });
+    });
+    // おおきい・ちいさい
+    const n = shuffle([3, 5, 7, 8, 2, 9]).slice(0, 3);
+    qs.push({ ask: 'いちばん おおきい かずは どれ？', pic: '🔢', ans: String(Math.max(...n)), opts: n.map(String) });
+    return qs;
+  }
+
+  const TRACE_SETS = ['あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの', 'はひふへほ', 'まみむめも', 'やゆよわん', 'らりるれろ'];
+
+  // ---------- がめん ----------
+  const $ = id => document.getElementById(id);
+  const home = $('home'), lesson = $('lesson');
+
+  function renderTop() {
+    $('starPill').textContent = '⭐ ' + S.stars;
+    $('soundBtn').textContent = S.sound ? '🔊' : '🔇';
+  }
+
+  function renderHome() {
+    renderTop();
+    home.classList.remove('hide'); lesson.classList.add('hide');
+    const d = new Date();
+    $('todayTitle').innerHTML = `${d.getMonth() + 1}がつ ${d.getDate()}にち の ミッション`;
+    const ms = todaysMissions(), done = day().done || {};
+    $('missions').innerHTML = ms.map(k => {
+      const s = SUBJ[k];
+      return `<button class="mission" data-k="${k}" style="--c:${s.c}">
+        <span class="ic">${s.icon}</span>
+        <span><div class="t">${s.name}</div><div class="d">${s.desc}</div>
+        <div class="d">レベル ${(S.level[k] || 0) + 1}</div></span>
+        ${done[k] ? '<span class="done">できた！</span>' : ''}</button>`;
+    }).join('');
+    $('missions').querySelectorAll('.mission').forEach(b => b.onclick = () => { SND.tap(); startLesson(b.dataset.k); });
+
+    // カレンダー
+    const y = d.getFullYear(), m = d.getMonth();
+    $('calTitle').textContent = `${m + 1}がつの がんばり カレンダー`;
+    let h = ['にち', 'げつ', 'か', 'すい', 'もく', 'きん', 'ど'].map(w => `<div class="h">${w}</div>`).join('');
+    const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate();
+    for (let i = 0; i < first; i++) h += '<div></div>';
+    for (let i = 1; i <= last; i++) {
+      const k = todayKey(new Date(y, m, i)), r = S.days[k];
+      const n = r && r.done ? Object.keys(r.done).length : 0;
+      const cls = (n >= 3 ? ' stamp' : n > 0 ? ' part' : '') + (i === d.getDate() ? ' today' : '');
+      h += `<div class="d${cls}">${n >= 3 ? '' : i}</div>`;
+    }
+    $('cal').innerHTML = h;
+
+    // シール
+    const have = S.stars - S.spent;
+    $('nextTxt').innerHTML = have >= 10 ? '⭐が 10こ たまったよ！ シールが もらえる！' : `あと ⭐ ${10 - have}こ で シールが 1まい もらえるよ`;
+    $('meter').style.width = Math.min(100, have * 10) + '%';
+    $('gachaBtn').disabled = have < 10;
+    $('gachaBtn').style.opacity = have < 10 ? .45 : 1;
+    $('stickers').innerHTML = STK.map(s => S.stickers.includes(s) ? `<div class="stk">${s}</div>` : '<div class="stk no">？</div>').join('');
+
+    const nDone = Object.keys(done).length;
+    const streak = calcStreak();
+    if (nDone >= 3) say(`きょうの ミッション ぜんぶ できたね！ すごい！<br>${streak >= 2 ? streak + 'にち つづけて がんばってるよ 🔥' : 'また あした あおうね'}`, true);
+    else if (nDone > 0) say(`いいちょうし！ のこり ${3 - nDone}つ だよ。`);
+    else say(pick(['きょうも いっしょに がんばろう！', 'ぼく、ほしまる！ どれから やる？', 'まずは ひとつ やってみよう！']) + (streak >= 2 ? `<br>🔥 ${streak}にち れんぞく ちゅう！` : ''));
+  }
+
+  function calcStreak() {
+    let n = 0; const d = new Date();
+    if (!(S.days[todayKey(d)] && S.days[todayKey(d)].done)) d.setDate(d.getDate() - 1);
+    while (S.days[todayKey(d)] && S.days[todayKey(d)].done && Object.keys(S.days[todayKey(d)].done).length) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+
+  const STK = ['🦄', '🐼', '🦁', '🐧', '🦕', '🐙', '🦋', '🐳', '🌟', '🌈', '🍰', '🍦', '🚀', '🚄', '🎸', '🏆', '👑', '💎', '🌻', '🍀', '🐬', '🦖', '🎠', '🪐'];
+
+  function gacha() {
+    if (S.stars - S.spent < 10) return;
+    S.spent += 10;
+    const left = STK.filter(s => !S.stickers.includes(s));
+    const s = left.length ? pick(left) : pick(STK);
+    const isNew = left.length > 0;
+    if (isNew) S.stickers.push(s);
+    save(); SND.gacha();
+    popup(`<div class="big-emoji">${s}</div><div style="font-size:26px;font-weight:800;margin:8px 0">${isNew ? 'あたらしい シール！' : 'もってる シールだった！'}</div>
+      <div style="font-size:18px">あつめた シール ${S.stickers.length} / ${STK.length}</div>`, renderHome);
+    confetti();
+  }
+
+  function popup(html, after) {
+    $('popBox').innerHTML = html + '<div class="btns" style="margin-top:14px"><button class="big" id="popOk">やったー！</button></div>';
+    $('pop').classList.remove('hide');
+    $('popOk').onclick = () => { SND.tap(); $('pop').classList.add('hide'); after && after(); };
+  }
+  function confetti() {
+    const E = ['🎉', '⭐', '✨', '🎊', '💫'];
+    for (let i = 0; i < 26; i++) {
+      const c = document.createElement('div');
+      c.className = 'confetti'; c.textContent = pick(E);
+      c.style.left = Math.random() * 100 + 'vw';
+      c.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
+      c.style.animationDelay = Math.random() * .5 + 's';
+      document.body.appendChild(c); setTimeout(() => c.remove(), 4000);
+    }
+  }
+
+  // ---------- レッスン ----------
+  let L = null;
+  function startLesson(k) {
+    const lv = S.level[k] || 0;
+    let qs;
+    if (k === 'koku') qs = makeKoku(lv);
+    else if (k === 'san') qs = makeSan(lv);
+    else if (k === 'chie') qs = makeChie(lv);
+    else {
+      const set = TRACE_SETS[lv % TRACE_SETS.length];
+      qs = shuffle(set.split('')).slice(0, 3).map(ch => ({ trace: ch }));
+    }
+    L = { k, qs, i: 0, res: [], miss: 0 };
+    home.classList.add('hide'); lesson.classList.remove('hide');
+    window.scrollTo(0, 0);
+    say(`${SUBJ[k].name}を はじめるよ！`);
+    showQ();
+  }
+
+  function renderDots() {
+    $('dots').innerHTML = L.qs.map((_, i) => `<i class="${L.res[i] === true ? 'ok' : L.res[i] === false ? 'ng' : ''}${i === L.i ? ' now' : ''}"></i>`).join('');
+  }
+
+  function showQ() {
+    renderDots();
+    const q = L.qs[L.i];
+    L.miss = 0;
+    if (q.trace) return showTrace(q.trace);
+    const qb = $('qbox');
+    qb.innerHTML = `<div class="ask">${q.ask}</div><div class="pic${q.small ? ' small' : ''}">${q.pic}</div>
+      <div class="choices">${q.opts.map(o => `<button class="choice">${o}</button>`).join('')}</div>`;
+    qb.querySelectorAll('.choice').forEach(b => b.onclick = () => answer(b, b.textContent === q.ans));
+  }
+
+  function answer(btn, ok) {
+    if (btn.classList.contains('wrong')) return;
+    if (ok) {
+      SND.ok(); btn.classList.add('right');
+      say(pick(['せいかい！', 'すごい！', 'ばっちり！', 'よく できたね！']), true);
+      if (L.res[L.i] === undefined) L.res[L.i] = L.miss === 0;
+      $('qbox').querySelectorAll('.choice').forEach(b => b.onclick = null);
+      setTimeout(next, 900);
+    } else {
+      SND.ng(); btn.classList.add('wrong'); L.miss++;
+      say(pick(['おしい！ もういちど かんがえてみよう', 'だいじょうぶ、もう いっかい！', 'よーく みてみよう']), false);
+    }
+  }
+
+  function next() {
+    L.i++;
+    if (L.i < L.qs.length) showQ(); else finish();
+  }
+
+  function finish() {
+    renderDots();
+    const k = L.k, ok = L.res.filter(Boolean).length, total = L.qs.length;
+    const got = ok + 1; // さいごまで やったら ボーナス 1
+    S.stars += got;
+    const d = day(); d.done ||= {}; const first = !d.done[k]; d.done[k] = true;
+    let up = false;
+    if (ok === total && (S.level[k] || 0) < 5) { S.level[k] = (S.level[k] || 0) + 1; up = true; }
+    save(); renderTop(); SND.fan(); confetti();
+    const all = todaysMissions().every(m => d.done[m]);
+    say(ok === total ? 'ぜんもん せいかい！ てんさいだね！' : 'さいごまで がんばったね！', true);
+    $('qbox').innerHTML = `<div class="result">
+      <div class="stars">${'⭐'.repeat(got)}</div>
+      <div class="big-msg">${ok} / ${total} もん せいかい！</div>
+      <div style="font-size:20px">⭐を ${got}こ ゲット！${up ? `<br>🎉 ${SUBJ[k].name}が レベル ${S.level[k] + 1}に なったよ！` : ''}
+      ${all && first ? '<br>💮 きょうの ミッション コンプリート！ カレンダーに はなまる！' : ''}</div>
+      <div class="btns" style="margin-top:16px">
+        <button class="big sub" id="againBtn">🔁 もういちど</button>
+        <button class="big" id="homeBtn">🏠 ホームへ</button>
+      </div></div>`;
+    $('againBtn').onclick = () => { SND.tap(); startLesson(k); };
+    $('homeBtn').onclick = () => { SND.tap(); renderHome(); };
+  }
+
+  // ---------- なぞりがき ----------
+  function showTrace(ch) {
+    const qb = $('qbox');
+    qb.innerHTML = `<div class="ask">「${ch}」を ゆびで なぞろう</div>
+      <div class="trace-wrap"><canvas id="guide"></canvas><canvas id="ink"></canvas></div>
+      <div class="btns"><button class="big sub" id="clearBtn">🧽 けす</button>
+      <button class="big" id="checkBtn" style="--c:var(--kaki)">✅ できた！</button></div>`;
+    const g = $('guide'), ink = $('ink');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = ink.clientWidth * dpr;
+    [g, ink].forEach(c => { c.width = c.height = W; });
+    const gx = g.getContext('2d'), ix = ink.getContext('2d');
+    const font = `bold ${W * .78}px "Hiragino Maru Gothic ProN","Rounded Mplus 1c","BIZ UDPGothic","Yu Gothic",sans-serif`;
+    gx.font = font; gx.textAlign = 'center'; gx.textBaseline = 'middle';
+    gx.fillStyle = 'rgba(39,165,103,.22)'; gx.fillText(ch, W / 2, W / 2 + W * .03);
+
+    // あたりはんてい よう の マスク
+    const mk = document.createElement('canvas'); mk.width = mk.height = 100;
+    const mx = mk.getContext('2d');
+    mx.font = font.replace(/[\d.]+px/, '78px'); mx.textAlign = 'center'; mx.textBaseline = 'middle';
+    mx.fillText(ch, 50, 53);
+    const mask = mx.getImageData(0, 0, 100, 100).data;
+
+    ix.lineCap = ix.lineJoin = 'round'; ix.lineWidth = W * .07; ix.strokeStyle = '#2b7a4b';
+    let drawing = false, last = null;
+    const pos = e => { const r = ink.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * W / r.height]; };
+    ink.onpointerdown = e => { drawing = true; ink.setPointerCapture(e.pointerId); last = pos(e); ix.beginPath(); ix.arc(last[0], last[1], ix.lineWidth / 2, 0, 7); ix.fillStyle = ix.strokeStyle; ix.fill(); };
+    ink.onpointermove = e => { if (!drawing) return; const p = pos(e); ix.beginPath(); ix.moveTo(...last); ix.lineTo(...p); ix.stroke(); last = p; };
+    ink.onpointerup = ink.onpointercancel = () => { drawing = false; };
+    $('clearBtn').onclick = () => { SND.tap(); ix.clearRect(0, 0, W, W); };
+    $('checkBtn').onclick = () => {
+      // ちいさく して くらべる
+      const sm = document.createElement('canvas'); sm.width = sm.height = 100;
+      const sx = sm.getContext('2d'); sx.drawImage(ink, 0, 0, 100, 100);
+      const d = sx.getImageData(0, 0, 100, 100).data;
+      let need = 0, hit = 0, out = 0, inked = 0;
+      for (let i = 3; i < d.length; i += 4) {
+        const m = mask[i] > 100, k = d[i] > 60;
+        if (m) { need++; if (k) hit++; }
+        if (k) { inked++; if (!m) out++; }
+      }
+      const cover = need ? hit / need : 0, stray = inked ? out / inked : 1;
+      if (cover > .45 && stray < .6) {
+        SND.ok(); say(pick(['じょうずに かけたね！', 'きれいな もじ！', 'はなまる！']), true);
+        if (L.res[L.i] === undefined) L.res[L.i] = L.miss === 0;
+        $('checkBtn').onclick = null;
+        setTimeout(next, 900);
+      } else {
+        SND.ng(); L.miss++;
+        say(cover <= .45 ? 'うすい みどりの ところを もっと なぞってみよう' : 'はみだしちゃった。けして もういちど！', false);
+      }
+    };
+  }
+
+  // ---------- ボタン ----------
+  $('soundBtn').onclick = () => { S.sound = !S.sound; save(); renderTop(); SND.tap(); };
+  $('gachaBtn').onclick = gacha;
+  $('backBtn').onclick = () => { SND.tap(); renderHome(); };
+  $('freeBtn').onclick = () => {
+    SND.tap();
+    popup(`<div style="font-size:24px;font-weight:800;margin-bottom:10px">どれを やる？</div>
+      <div class="missions">${ORDER.map(k => `<button class="mission free" data-k="${k}" style="--c:${SUBJ[k].c};min-height:80px"><span class="ic">${SUBJ[k].icon}</span><span class="t">${SUBJ[k].name}</span></button>`).join('')}</div>`);
+    $('popOk').textContent = 'やめる';
+    document.querySelectorAll('.mission.free').forEach(b => b.onclick = () => { $('pop').classList.add('hide'); SND.tap(); startLesson(b.dataset.k); });
+  };
+
+  renderHome();
+})();
+</script>
+</body>
+</html>
