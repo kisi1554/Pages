@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#fff4e6">
+<title>たまぴょん — そろばんで あんざん</title>
+<link rel="stylesheet" href="style.css?v=52cdf33">
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<!-- ホーム -->
+<section id="home" class="screen active" aria-label="ホーム">
+  <header class="home-head">
+    <div class="logo"><span id="logo-bunny" class="logo-bunny"></span><h1>たまぴょん</h1></div>
+    <div class="toggles">
+      <button class="toggle" data-set="sound" aria-pressed="true"><span class="ic">🔊</span><span>おと</span></button>
+      <button class="toggle" data-set="voice" aria-pressed="true"><span class="ic">🗣️</span><span>よみあげ</span></button>
+      <button class="toggle" data-set="hint" aria-pressed="true"><span class="ic">💡</span><span>ヒント</span></button>
+    </div>
+  </header>
+
+  <button id="daily-btn" class="daily-btn">
+    <span class="daily-emoji">🥕</span>
+    <span class="daily-text"><b>きょうの れんしゅう</b><small id="daily-sub">10もん ・ カードが もらえるよ</small></span>
+  </button>
+  <p id="streak" class="streak"></p>
+
+  <h2 class="sec">ステージ</h2>
+  <div id="stages" class="stages"></div>
+
+  <div class="home-foot">
+    <button id="zukan-btn" class="foot-btn">📖 ずかん <small id="zukan-count"></small></button>
+    <button id="adult-btn" class="foot-btn adult"><span class="fill"></span>🔒 おとな <small>ながおし</small></button>
+  </div>
+</section>
+
+<!-- ステージの レベル えらび -->
+<div id="level-sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <h2 id="level-title"></h2>
+    <div id="level-list" class="level-list"></div>
+    <button class="sheet-close" data-close>もどる</button>
+  </div>
+</div>
+
+<!-- あそぶ -->
+<section id="play" class="screen" aria-label="れんしゅう">
+  <div class="play-top">
+    <button id="quit" class="icon-btn" aria-label="やめる">✕</button>
+    <div id="dots" class="dots"></div>
+    <span id="mode-tag" class="mode-tag"></span>
+  </div>
+  <div class="question">
+    <div id="q-text" class="q-text"></div>
+    <div id="q-sub" class="q-sub"></div>
+    <button id="say" class="say-btn" aria-label="もういちど きく">🔈</button>
+  </div>
+  <div class="stage-area">
+    <div id="value" class="value"></div>
+    <div id="board-wrap" class="board-wrap"></div>
+    <div id="flash" class="flash" hidden></div>
+    <div id="pad" class="pad" hidden>
+      <div id="pad-show" class="pad-show"></div>
+      <div class="pad-keys">
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="del" class="del" aria-label="けす">⌫</button><button data-k="0">0</button><button data-k="ok" class="ok">OK</button>
+      </div>
+    </div>
+    <div id="cheer" class="cheer" aria-hidden="true"></div>
+  </div>
+  <div class="play-foot">
+    <button id="hint-btn" class="foot-tool">💡 ヒント</button>
+    <button id="demo-btn" class="foot-tool">▶ みほん</button>
+    <button id="reset-btn" class="foot-tool">↺ もどす</button>
+  </div>
+</section>
+
+<!-- こつの みほん（はじめての ステージ） -->
+<div id="intro" class="sheet" hidden>
+  <div class="sheet-card intro-card">
+    <h2 id="intro-title"></h2>
+    <p id="intro-text" class="intro-text"></p>
+    <div id="intro-board" class="intro-board"></div>
+    <div class="intro-btns">
+      <button id="intro-again" class="sub-btn">もういちど みる</button>
+      <button id="intro-go" class="main-btn">やってみる！</button>
+    </div>
+  </div>
+</div>
+
+<!-- けっか -->
+<section id="result" class="screen" aria-label="けっか">
+  <div class="result-box">
+    <h2 id="res-title"></h2>
+    <div id="res-stars" class="res-stars"></div>
+    <p id="res-score" class="res-score"></p>
+    <div id="res-cards" class="res-cards"></div>
+    <p id="res-note" class="res-note"></p>
+    <div class="res-btns">
+      <button id="res-again" class="sub-btn">もういちど</button>
+      <button id="res-next" class="main-btn">つぎへ</button>
+      <button id="res-home" class="sub-btn">ホーム</button>
+    </div>
+  </div>
+</section>
+
+<!-- ずかん -->
+<section id="zukan" class="screen" aria-label="ずかん">
+  <div class="page-top"><button class="icon-btn" data-home aria-label="もどる">←</button><h2>📖 たまぴょん ずかん</h2><span id="zukan-num" class="zukan-num"></span></div>
+  <div id="zukan-grid" class="zukan-grid"></div>
+  <div id="card-big" class="sheet" hidden><div id="card-big-in" class="card-big"></div></div>
+</section>
+
+<!-- おとなの きろく -->
+<section id="kiroku" class="screen" aria-label="きろく">
+  <div class="page-top"><button class="icon-btn" data-home aria-label="もどる">←</button><h2>📊 きろく（保護者むけ）</h2></div>
+  <div id="kiroku-body" class="kiroku"></div>
+</section>
+
+<script src="soroban.js?v=52cdf33"></script>
+<script src="coach.js?v=52cdf33"></script>
+<script src="view.js?v=52cdf33"></script>
+<script src="app.js?v=52cdf33"></script>
+</body>
+</html>
