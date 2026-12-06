@@ -52,6 +52,7 @@ Object.assign(World.prototype, {
       } else if (!river) {
         strip([[-hw - 4.2, 0.6], [-hw, 2.25], [hw, 2.25], [hw + 4.2, 0.6]], isNow() ? conc : grass);
         strip([[-hw + 0.7, 2.27], [-hw + 1.3, 2.45], [hw - 1.3, 2.45], [hw - 0.7, 2.27]], ballast);
+        if (ERA.shinkansen) { strip([[-hw - 0.2, 2.25], [-hw - 0.2, 4.4], [-hw, 4.4]], hex('#b8b6b0')); strip([[hw, 4.4], [hw + 0.2, 4.4], [hw + 0.2, 2.25]], hex('#b8b6b0')); }
       } else this.steelBridgeSeg(b, s, s1, P);
       for (let q = Math.ceil(s / 1.0) * 1.0; q < s1; q += 1.0) for (const off of OFFS) this.sleeper(b, q, off, sleeperCol);
       for (const off of OFFS) for (const side of [-1, 1]) this.railSeg(b, s, s1, off + side * GAUGE / 2);

@@ -546,7 +546,7 @@ function buildEMU(kind, role, seed, pass = true, camRow = false) {
   const b = new MeshBuilder(16384), lv = LIVERY[kind], rng = makeRng(seed);
   const { L, W, fl, roof } = EMU, hl = L / 2, hw = W / 2, K = hex('#2a2a2c');
   const commuter = !!lv.flat;
-  const z1 = role === 'head' ? (commuter ? hl - 2.2 : lv.flatFront ? hl - 1.5 : hl - 3.6) : hl;  // きゃくしつの おわり
+  const z1 = role === 'head' ? (lv.nose ? hl - 1.2 : commuter ? hl - 2.2 : lv.flatFront ? hl - 1.5 : hl - 3.6) : hl;  // きゃくしつの おわり
   const [w0, w1] = lv.win;
   // した
   b.box(-1.2, 0.75, -hl, 1.2, fl, hl, K);
@@ -650,7 +650,31 @@ function buildEMU(kind, role, seed, pass = true, camRow = false) {
     b.box(-0.8, roof + 1.73, -0.36, 0.8, roof + 1.8, -0.24, g);
   }
   // うんてんせき
-  if (role === 'head') {
+  if (role === 'head' && lv.nose) {
+    // しんかんせんの ながい はな
+    const N = 10, SEG = 14, L = 5.2, zs = z1;
+    const ring = (t) => {
+      const top = lerp(roof + 0.3, fl + 0.55, Math.pow(t, 1.6)), bot = lerp(fl - 0.25, fl + 0.1, t);
+      const rx = hw * Math.sqrt(Math.max(0.02, 1 - Math.pow(t, 2.4)));
+      const pts = [];
+      for (let k = 0; k <= SEG; k++) { const a = (k / SEG) * Math.PI * 2; pts.push([Math.cos(a) * rx, (top + bot) / 2 + Math.sin(a) * (top - bot) / 2, zs + t * L]); }
+      return pts;
+    };
+    let prev = ring(0);
+    for (let i = 1; i <= N; i++) {
+      const t0 = (i - 1) / N, t1 = i / N, cur = ring(t1);
+      for (let k = 0; k < SEG; k++) {
+        const y = (prev[k][1] + cur[k][1]) / 2, a = (k + 0.5) / SEG * Math.PI * 2;
+        let col = lv.base;
+        if (Math.abs(y - 1.75) < 0.12) col = lv.band;
+        if (t0 >= 0.05 && t1 <= 0.4 && Math.sin(a) > 0.55) col = hex('#1d2630');
+        b.quad(prev[k], prev[k + 1], cur[k + 1], cur[k], col);
+      }
+      prev = cur;
+    }
+    b.box(-0.25, 1.05, zs + L - 0.2, 0.25, 1.2, zs + L + 0.05, [1.95, 1.95, 1.8]);
+    b.push(); b.tr(0.3, fl + 0.3, zs + 0.6); person(b, { style: 'staff', rng }); b.pop();
+  } else if (role === 'head') {
     if (!commuter && lv.flatFront) {
       // ひらたい かお（湘南でんしゃ・1914ねんの でんしゃ）
       const ce = lv.base, bd = lv.band;

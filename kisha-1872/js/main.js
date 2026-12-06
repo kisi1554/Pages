@@ -153,6 +153,7 @@ function setupTitleScene() {
 function renderTitleOptions() {
   document.querySelectorAll('[data-dir]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.dir === game.dir)));
   document.querySelectorAll('[data-tod]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tod === game.tod)));
+  document.querySelectorAll('[data-wx]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wx === (save.weather || 'hare'))));
   $('btnSoundT').textContent = snd.on ? '🔊 おと あり' : '🔇 おと なし';
   $('btnSound').textContent = snd.on ? '🔊' : '🔇';
   $('wSound').textContent = snd.on ? '🔊' : '🔇';
@@ -638,7 +639,7 @@ function effects(dt) {
     speed: clamp(train.v / (ERA.steam ? 16 : 30), 0, 1) * (tunnelAt(train.s) ? 2.2 : 1), near: near.vol,
     motor: train.emu ? { kind: ERA.motor === 'vvvf' ? 'vvvf' : '1958', v: train.v, load: Math.max(train.reg, train.brake * 0.4) } : null, sea: clamp(1 - seaDist / 220, 0, 1),
     fire: game.cam === 'cab' ? clamp(train.fire, 0.2, 1) : 0,
-    hiss: (train.valve ? 1 : 0) + (train.drain > 0 && train.v < 6 ? 0.8 : 0),
+    hiss: (train.valve ? 1 : 0) + (train.drain > 0 && train.v < 6 ? 0.8 : 0) + (save.weather === 'ame' ? 0.6 : 0),
     crowd: st && train.v < 6 && game.state !== 'title' ? 1 : 0,
   });
   birdT -= dt;
@@ -661,7 +662,7 @@ function camTarget() {
       const c = cams.cab;
       const bob = Math.sin(train.dist * 1.3) * 0.012 * Math.min(1, train.v / 8);
       const lv = LIVERY[train.kind];
-      eye = M4.pt(m, train.kind === 'kodama' ? [-0.5, 3.1 + bob, EMU.L / 2 - 2.3] : lv && lv.flat ? [-0.78, 2.75 + bob, EMU.L / 2 - 0.9] : lv && lv.flatFront ? [-0.55, 2.8 + bob, EMU.L / 2 - 0.85] : [-1.42, 3.0 + bob, -1.45]);
+      eye = M4.pt(m, train.kind === 'kodama' ? [-0.5, 3.1 + bob, EMU.L / 2 - 2.3] : lv && lv.nose ? [-0.35, 3.75 + bob, EMU.L / 2 + 0.2] : lv && lv.flat ? [-0.78, 2.75 + bob, EMU.L / 2 - 0.9] : lv && lv.flatFront ? [-0.55, 2.8 + bob, EMU.L / 2 - 0.85] : [-1.42, 3.0 + bob, -1.45]);
       const yaw = c.yaw, p = c.pitch;
       const dl = [Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p)];
       tgt = V3.add(eye, M4.dir(m, dl));
@@ -827,6 +828,7 @@ function frame(now) {
   }
   const aspect = R.resize(dpr);
   const env = Object.assign({}, ENVS[game.tod], { time: game.time });
+  applyWeather(env);
   env.fogCol = env.horizon;
   env.fogD *= LAND.fogK || 1; env.waterY = LAND.waterY || 0;
   // カメラ
@@ -874,7 +876,7 @@ function frame(now) {
   R.lines(wireMesh, cam, env, env.wire);
   R.signs(signMesh, signTex, cam, env, env.sign);
   R.water(cam, env);
-  R.particles(smoke.list(cam), cam, env);
+  R.particles(smoke.list(cam).concat(weatherList(cam, dt)), cam, env);
   window.__drawn = drawn;
   updateChatter(dt, cam);
   drawMaps();
@@ -1019,6 +1021,8 @@ function setupInput() {
   $('btnTrip').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'kawaguchiko'); });
   $('btnTrip2').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'enoshima'); });
   $('btnTrip3').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'hakone'); });
+  $('btnTrip4').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'atami'); });
+  document.querySelectorAll('[data-wx]').forEach((b) => b.addEventListener('click', () => { save.weather = b.dataset.wx; store(); renderTitleOptions(); }));
   $('btnAuto').addEventListener('click', () => startGame('auto'));
   $('btnManual').addEventListener('click', () => startGame('manual'));
   $('btnStamps').addEventListener('click', openStamps);
@@ -1484,4 +1488,37 @@ function showTripResult() {
     <ul class="rlist">${cfg.lines.map(([a, b]) => `<li><span>${a}</span><span>${b}</span></li>`).join('')}</ul>
     <ul class="rlist">${all.map((r) => `<li><span>${r.st.kana}</span><span>${r.stars ? '★'.repeat(r.stars) : '🏁'}</span></li>`).join('')}</ul>`;
   $('result').classList.remove('hide');
+}
+
+// ---- てんき（はれ・ゆき・あめ） ----
+const mixA = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+function applyWeather(env) {
+  const w = save.weather || 'hare';
+  if (w === 'hare') return;
+  const n = !!env.night, grey = w === 'yuki' ? (n ? [0.2, 0.22, 0.28] : [0.78, 0.8, 0.84]) : (n ? [0.1, 0.11, 0.14] : [0.5, 0.53, 0.58]);
+  env.zenith = mixA(env.zenith, grey, 0.75); env.horizon = mixA(env.horizon, grey, 0.8);
+  env.cloudLit = mixA(env.cloudLit, grey, 0.6); env.cloudShade = mixA(env.cloudShade, grey, 0.5);
+  env.sunCol = env.sunCol.map((v) => v * 0.45); env.sunGlow = [0, 0, 0];
+  env.skyAmb = env.skyAmb.map((v) => v * (w === 'yuki' ? 1.35 : 1.15));
+  env.fogD *= w === 'yuki' ? 1.7 : 1.45; env.stars = 0;
+  env.waterCol = mixA(env.waterCol, grey, 0.35);
+  if (w === 'yuki') env.snow = 1;
+}
+const wxP = [];
+function weatherList(cam, dt) {
+  const w = save.weather || 'hare';
+  if (w === 'hare' || game.state === 'loading') { wxP.length = 0; return []; }
+  const snow = w === 'yuki', N = snow ? 700 : 900, R = snow ? 45 : 35;
+  const e = cam.pos;
+  while (wxP.length < N) wxP.push({ p: [e[0] + (Math.random() - 0.5) * 2 * R, e[1] + Math.random() * 30 - 8, e[2] + (Math.random() - 0.5) * 2 * R], ph: Math.random() * 6.28 });
+  const out = [], vy = snow ? 1.4 : 16;
+  for (const q of wxP) {
+    q.p[1] -= vy * dt;
+    if (snow) { q.p[0] += Math.sin(game.time * 0.8 + q.ph) * 0.4 * dt; q.p[2] += 0.5 * dt; }
+    for (const k of [0, 2]) { if (q.p[k] < e[k] - R) q.p[k] += 2 * R; else if (q.p[k] > e[k] + R) q.p[k] -= 2 * R; }
+    if (q.p[1] < e[1] - 10) q.p[1] += 32; else if (q.p[1] > e[1] + 24) q.p[1] -= 32;
+    const dx = q.p[0] - e[0], dy = q.p[1] - e[1], dz = q.p[2] - e[2];
+    out.push({ p: q.p, s: snow ? 0.09 : 0.035, c: snow ? [1.4, 1.4, 1.45] : [0.75, 0.8, 0.9], a: snow ? 0.95 : 0.6, dd: dx * dx + dy * dy + dz * dz });
+  }
+  return out;
 }

@@ -40,7 +40,7 @@ void main() {
 }`,
   litF: GLSL_HEAD + FOG_FN + `
 uniform vec3 uSunCol; uniform vec3 uSkyAmb; uniform vec3 uGndAmb; uniform vec3 uCam; uniform vec3 uTint;
-uniform float uGlow; uniform vec3 uWaterCol; uniform float uFlat; uniform float uWY;
+uniform float uGlow; uniform vec3 uWaterCol; uniform float uFlat; uniform float uWY; uniform float uSnow;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW;
 void main() {
   vec3 n = normalize(vN);
@@ -49,6 +49,7 @@ void main() {
   vec3 base = min(vCol, vec3(1.0)) * uTint;
   vec3 emis = max(vCol - 1.0, vec3(0.0));
   if (vW.y < uWY - 0.05) base = mix(base, uWaterCol, clamp((uWY - vW.y) / 3.5, 0.0, 0.9));
+  else if (uSnow > 0.0) { vec3 nn = normalize(vN); if (dot(nn, V) < 0.0) nn = -nn; base = mix(base, vec3(0.92, 0.94, 0.98), uSnow * smoothstep(0.55, 0.85, nn.y) * 0.85); }
   float dif = max(dot(n, uSunDir), 0.0);
   vec3 amb = mix(uGndAmb, uSkyAmb, n.y * 0.5 + 0.5);
   vec3 c = base * (amb + uSunCol * dif);
@@ -253,6 +254,7 @@ class Renderer {
     gl.uniform1f(P.u.uGlow, env.glow);
     gl.uniform3fv(P.u.uWaterCol, env.waterCol);
     gl.uniform1f(P.u.uWY, env.waterY || 0);
+    gl.uniform1f(P.u.uSnow, env.snow || 0);
     gl.uniform1f(P.u.uFlat, 0);
     gl.uniform3f(P.u.uTint, 1, 1, 1);
     gl.uniformMatrix4fv(P.u.uM, false, this.ident);
