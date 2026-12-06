@@ -419,7 +419,7 @@
     if (P.x + P.w > maxX) { P.x = maxX - P.w; P.vx = 0; }
     var wasG = P.grounded;
     moveY(P, P.vy);
-    if (P.grounded && !wasG && P.vy === 0) puff(P.x + P.w / 2, P.y + P.h, 2);
+    if (P.grounded && !wasG && P.vy === 0) { puff(P.x + P.w / 2, P.y + P.h, 2); P.landT = 8; }
     if (P.climbing && P.grounded && !jumpHeld) P.climbing = false;
 
     // あんぜんな ばしょ を おぼえる
@@ -1064,15 +1064,84 @@
       }
     });
   }
+  // ── うさぎ（からだ ぜんぶを ベクターで えがく。うごきは みための だけで、あたりはんていは かえない） ──
   function drawPlayer() {
     var P = G.player;
     if (P.inv > 0 && (P.inv >> 2) % 2 && !G.done) return;
     var cx = P.x + P.w / 2, by = P.y + P.h;
-    var bob = P.grounded && Math.abs(P.vx) > 0.3 ? Math.abs(Math.sin(P.anim)) * 2 : 0;
-    var sx = 1, sy = 1;
-    if (!P.grounded) { sy = P.vy < 0 ? 1.1 : 0.95; sx = 2 - sy; }
-    if (P.climbing) { sx = 1; sy = 1; }
-    emo('🐰', cx, by - 10 - bob, 20, { flip: P.face < 0, sx: sx, sy: sy, rot: P.climbing ? Math.sin(G.t * 0.3) * 0.15 : P.vx * 0.04 });
+    var spd = Math.min(1, Math.abs(P.vx) / 1.6);
+    var pose = { lift: 0, sx: 1, sy: 1, tilt: 0, leg: 0, ear: 0, paw: 0 };
+    if (P.landT > 0) P.landT--;
+    if (P.climbing) {
+      pose.tilt = -0.9; pose.leg = Math.sin(G.t * 0.35) * 0.8; pose.paw = -Math.sin(G.t * 0.35) * 0.8; pose.ear = 0.2;
+    } else if (!P.grounded) {
+      if (P.vy < 0) { pose.sx = 0.9; pose.sy = 1.12; pose.tilt = -0.3; pose.leg = 1; pose.ear = 0.7; pose.paw = -0.6; }
+      else { var f = Math.min(1, P.vy / 4); pose.tilt = 0.1 + f * 0.15; pose.leg = 0.2 - f * 0.6; pose.ear = -0.4 * f; pose.paw = 0.5; }
+      P.hop = 0;
+    } else {
+      // はしっている あいだも ぴょん ぴょん はねる
+      if (spd > 0.05) { P.hop = (P.hop || 0) + 0.11 + spd * 0.09; P.idleT = 0; }
+      else {
+        P.idleT = (P.idleT || 0) + 1;
+        // とまっていても ときどき その場で ぴょこん
+        if (P.idleT % 110 > 80) P.hop = (P.idleT % 110 - 80) / 30 * Math.PI; else P.hop = 0;
+      }
+      var ph = Math.sin(P.hop % Math.PI), amp = spd > 0.05 ? 3 + spd * 4 : 3;
+      pose.lift = ph * amp;
+      var rising = (P.hop % Math.PI) < Math.PI / 2;
+      if (ph > 0.15) {
+        pose.leg = rising ? 0.9 * ph : -0.3 * ph; pose.paw = rising ? -0.5 : 0.6;
+        pose.tilt = rising ? -0.22 * ph : 0.14 * ph; pose.ear = rising ? 0.5 * ph : -0.3 * ph;
+        pose.sy = 1 + 0.08 * ph; pose.sx = 1 - 0.06 * ph;
+      } else {
+        pose.sx = 1.1; pose.sy = 0.9; // ちゃくち で むぎゅっ
+      }
+      if (spd <= 0.05 && P.hop === 0) { pose.sy = 1 + Math.sin(G.t * 0.08) * 0.025; pose.ear = Math.sin(G.t * 0.05) > 0.97 ? 0.4 : 0; }
+    }
+    if (P.landT > 0) { var k = P.landT / 8; pose.sx = 1 + 0.25 * k; pose.sy = 1 - 0.25 * k; pose.lift = 0; }
+    // かげ
+    if (P.grounded) {
+      ctx.fillStyle = 'rgba(0,0,0,' + (0.18 - pose.lift * 0.012) + ')';
+      ctx.beginPath(); ctx.ellipse(cx, by - 0.5, 6.5 - pose.lift * 0.3, 1.6, 0, 0, 7); ctx.fill();
+    }
+    drawRabbit(cx, by - pose.lift, P.face, pose);
+  }
+  function drawRabbit(x, y, face, o) {
+    var LINE = '#8a7a7a', FUR = '#ffffff', SHADE = '#e9e1e4', PINK = '#ffb3c4';
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(face < 0 ? -o.sx : o.sx, o.sy);
+    ctx.rotate(o.tilt);
+    ctx.lineWidth = 0.7; ctx.strokeStyle = LINE; ctx.lineJoin = 'round';
+    function oval(cx, cy, rx, ry, rot, fill) { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, rot || 0, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); }
+    // うしろの みみ
+    ear(2.6, -14.2, -1.95 - o.ear * 0.9 + 0.12, SHADE);
+    // あとあし（ジャンプで うしろへ のびる）
+    ctx.save(); ctx.translate(-3, -2.5); ctx.rotate(o.leg * 0.9);
+    oval(-1.5 - o.leg * 2, 1.2, 4.2, 1.8, 0, SHADE); ctx.restore();
+    // しっぽ
+    oval(-7.4, -7.2, 2.4, 2.4, 0, FUR);
+    // からだ
+    oval(-1, -6, 6.6, 5, -0.15, FUR);
+    // まえあし
+    ctx.save(); ctx.translate(3.2, -3); ctx.rotate(o.paw);
+    oval(0.6, 1.6, 1.4, 2.4, 0, FUR); ctx.restore();
+    // あたま
+    oval(4.6, -11, 4.4, 4, 0, FUR);
+    // てまえの みみ
+    ear(4.8, -14.4, -1.62 - o.ear * 0.9, FUR);
+    // め・はな・ほっぺ
+    ctx.fillStyle = '#3a2a2a'; ctx.beginPath(); ctx.arc(6.3, -11.6, 0.95, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(6.6, -11.95, 0.35, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ff7f9a'; ctx.beginPath(); ctx.arc(8.8, -10.2, 0.75, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,150,170,.55)'; ctx.beginPath(); ctx.ellipse(6, -9.4, 1.4, 0.8, 0, 0, 7); ctx.fill();
+    ctx.restore();
+    function ear(ex, ey, ang, fill) {
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang + Math.PI / 2);
+      ctx.beginPath(); ctx.ellipse(0, -4.6, 1.9, 5, 0, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -4.4, 0.8, 3.6, 0, 0, 7); ctx.fillStyle = PINK; ctx.fill();
+      ctx.restore();
+    }
   }
   function drawParts() {
     G.parts.forEach(function (p) {
