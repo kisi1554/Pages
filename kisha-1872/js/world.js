@@ -35,6 +35,14 @@ class World {
   count(k) { this.stats[k] = (this.stats[k] || 0) + 1; }
 
   build(progress) {
+    if (ERA.leg) return [
+      ['grid', () => this.terrainGrid()],
+      ['terrain', () => this.terrainMesh()],
+      ['track', () => this.trackModern()],
+      ['stations', () => STATIONS.forEach((st) => this.stationModern(st))],
+      ['scenery', () => this.legScenery()],
+      ['far', () => this.farLand()],
+    ];
     if (!ERA.steam) return [
       ['grid', () => this.terrainGrid()],
       ['terrain', () => this.terrainMesh()],
@@ -372,7 +380,8 @@ class World {
   }
   // かんばん（よこから よむ）
   signQuad(p, r, t, y0, y1, w, idx) {
-    const u0 = 0, u1 = 1, v0 = (idx * 128 + 2) / 2048, v1 = (idx * 128 + 126) / 2048;
+    const col = idx >= 20 ? 1 : 0, row = idx % 20;
+    const u0 = col * 0.5, u1 = u0 + 0.5, v0 = (row * 128 + 2) / 2560, v1 = (row * 128 + 126) / 2560;
     const A = [p[0] - t[0] * w / 2, y0, p[1] - t[1] * w / 2], B = [p[0] + t[0] * w / 2, y0, p[1] + t[1] * w / 2];
     const Cc = [B[0], y1, B[2]], D = [A[0], y1, A[2]];
     const off = [r[0] * 0.03, 0, r[1] * 0.03];
@@ -463,8 +472,8 @@ class World {
       b.ellip(0, 11.85, z + 0.95, 0.06, 0.36, 0.36, hex('#c8102e'), 8, 4);
     }
     const t = Route.tan(mid), r = [-t[1], t[0]];
-    this.signQuad(Route.world(mid, back - 34 - 0.9), [-r[0], -r[1]], [-t[0], -t[1]], 11.6, 13.0, 4.0, 6);
-    this.signQuad(Route.world(mid, back - 34 + 0.9), r, t, 11.6, 13.0, 4.0, 6);
+    this.signQuad(Route.world(mid, back - 34 - 0.9), [-r[0], -r[1]], [-t[0], -t[1]], 11.6, 13.0, 4.0, 26);
+    this.signQuad(Route.world(mid, back - 34 + 0.9), r, t, 11.6, 13.0, 4.0, 26);
     // ばんざいの ひとたち（えきまえ）
     for (let i = 0; i < 40; i++) {
       const pb = this.atS(mid - 24 + rng() * 48, back - 38 - rng() * 22, 2.35);
@@ -754,6 +763,7 @@ class World {
 
   // ---- とおくの やま（ふじさん など） -------------------------------------------
   farLand() {
+    if (LAND.far) { LAND.far(this.far); return; }
     const b = this.far, rng = makeRng(3776);
     // ふじさん
     const F = [-18800, 0, 6800], Hf = 950, R = 5200, seg = 48, rings = 14;
@@ -799,22 +809,25 @@ function lerp3(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp
 // えきめいの かんばん（canvas に かく）
 function makeSignAtlas() {
   const cv = document.createElement('canvas');
-  cv.width = 512; cv.height = 2048;
+  cv.width = 1024; cv.height = 2560;
   const g = cv.getContext('2d');
-  g.clearRect(0, 0, 512, 2048);
+  g.clearRect(0, 0, 1024, 2560);
   const font = '"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif';
+  // ます: 0〜19 = えき（ひだりの れつ）、20〜39 = おいわい・まちの かんばん（みぎの れつ）
   const draw = (i, big, small, roma, bg, fg) => {
-    const y = i * 128;
-    g.fillStyle = '#3a2a1e'; g.fillRect(0, y + 2, 512, 124);
-    g.fillStyle = bg; g.fillRect(8, y + 10, 496, 108);
+    const x = i >= 20 ? 512 : 0, y = (i % 20) * 128;
+    const modern = !ERA.steam && i < 20;
+    g.fillStyle = modern ? '#1f4f8f' : '#3a2a1e'; g.fillRect(x, y + 2, 512, 124);
+    g.fillStyle = modern ? '#ffffff' : bg; g.fillRect(x + 8, y + 10, 496, 108);
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `bold 54px ${font}`; g.fillText(big, 256, y + 50);
-    g.font = `bold 22px ${font}`; g.fillText(small, 256, y + 95);
-    if (roma) { g.font = 'bold 15px Georgia,serif'; g.textAlign = 'left'; g.fillText(roma, 20, y + 104); }
+    const fs = Math.min(54, Math.floor(460 / Math.max(1, big.length)));
+    g.font = `bold ${fs}px ${font}`; g.fillText(big, x + 256, y + 50);
+    g.font = `bold 22px ${font}`; g.fillText(small, x + 256, y + 95);
+    if (roma) { g.font = 'bold 15px Georgia,serif'; g.textAlign = 'left'; g.fillText(roma, x + 20, y + 104); }
   };
   STATIONS.forEach((st, i) => draw(i, st.kanji, st.kana, st.roma, '#f6f1e4', '#1c1c1c'));
-  draw(6, '祝 開業', 'てつどう かいぎょう おめでとう', '', '#f6f1e4', '#b0161e');
-  // よこはまの まちの かんばん（7〜）
-  for (const [i, big, small, bg, fg] of TOWN_SIGNS) draw(i, big, small, '', bg, fg);
+  draw(26, '祝 開業', 'てつどう かいぎょう おめでとう', '', '#f6f1e4', '#b0161e');
+  // よこはまの まちの かんばん（27〜）
+  for (const [i, big, small, bg, fg] of TOWN_SIGNS) draw(i + 20, big, small, '', bg, fg);
   return cv;
 }

@@ -2,10 +2,14 @@
 // 1958年・2026年の せかい（ふくせん・でんせん・まち・こうじょう・タワー）
 
 const TRACK_OFF = 2.0; // ふくせんの はば（まんなかから）
+function trackOff() { return ERA.double ? TRACK_OFF : 0; }
+function trackOffs() { return ERA.double ? [-TRACK_OFF, TRACK_OFF] : [0]; }
+function isNow() { return ERA.look === 'now'; }
 
 Object.assign(World.prototype, {
   cellColorModern(x, z, s, d, h, r, c) {
-    const now = ERA.id === '2026';
+    if (ERA.leg) return this.cellColorLeg(x, z, s, d, h, r);
+    const now = isNow();
     if (h < -0.3) return lerp3(hex('#8c8a7a'), hex('#6f7068'), clamp(-h / 6, 0, 1));
     if (h < 0.75 && d > c - 60) return now ? vary(hex('#9a9a94'), () => r, 0.04) : vary(hex('#b8ad8c'), () => r, 0.05);
     if (stationAt(s, 20) && d > -95 && d < 20 && h > 2.0) return vary(hex('#8f8c86'), () => r, 0.03);
@@ -15,21 +19,22 @@ Object.assign(World.prototype, {
     if (h > 3.2) return now ? lerp3(hex('#6f8a52'), hex('#8c8f86'), Noise.n2(x * 0.02, z * 0.02)) : lerp3(hex('#5d7a3a'), hex('#8c8270'), Noise.n2(x * 0.02, z * 0.02) * 0.6);
     if (now) return street ? hex('#6e6d6a') : vary(Noise.n2(x * 0.01, z * 0.01) > 0.78 ? hex('#6f9448') : hex('#a39f96'), () => r, 0.06);
     // 1958: まちの そとは はたけ
-    if (d < -420 && Noise.n2(x * 0.006, z * 0.006) > 0.45) return vary(hex('#8fa04f'), () => r, 0.08);
+    if (d < (ERA.look === 'taisho' ? -200 : -420) && Noise.n2(x * 0.006, z * 0.006) > (ERA.look === 'taisho' ? 0.3 : 0.45)) return vary(hex('#8fa04f'), () => r, 0.08);
     return street ? hex('#7d776c') : vary(hex('#9b917e'), () => r, 0.06);
   },
 
   // ---- ふくせん・でんせん・てっきょう ----
   trackModern() {
     const st0 = STATIONS[0], stN = STATIONS[STATIONS.length - 1];
-    this.sA = kmToS(-0.4); this.sB = stN.s + 40;
+    this.sA = ERA.leg ? st0.s - PLAT_LEN - 40 : kmToS(-0.4); this.sB = stN.s + 40;
+    const TO = trackOff(), OFFS = trackOffs(), hw = ERA.double ? 4.8 : 2.8;
     this.chimneys = [];
     const SEG = 4, grass = hex('#6e8a3c'), conc = hex('#a5a39c'), ballast = hex('#8d8b86');
     const sleeperCol = hex('#b5b1a8');
     const P = (ss, d, y) => { const p = Route.world(ss, d); return [p[0], y, p[1]]; };
     for (let s = this.sA; s < this.sB; s += SEG) {
       const s1 = Math.min(s + SEG, this.sB), sm = (s + s1) / 2;
-      const river = riverAt(sm, 10);
+      const river = riverAt(sm, 10), tun = tunnelAt(sm);
       const pa = Route.world(s, 0), b = this.b(pa[0], pa[1]);
       const strip = (prof, col) => {
         for (let i = 0; i < prof.length - 1; i++) {
@@ -38,20 +43,26 @@ Object.assign(World.prototype, {
           b.triW(P(s, d0, y0), P(s1, d1, y1), P(s1, d0, y0), col);
         }
       };
-      if (!river) {
-        strip([[-9, 0.6], [-4.8, 2.25], [4.8, 2.25], [9, 0.6]], ERA.id === '2026' ? conc : grass);
-        strip([[-4.1, 2.27], [-3.5, 2.45], [3.5, 2.45], [4.1, 2.27]], ballast);
+      if (tun) {
+        strip([[-hw - 0.6, 2.27], [hw + 0.6, 2.27]], hex('#4a4744'));
+        this.tunnelSeg(b, s, s1, P, hw + 0.6);
+        if (s <= tun.s0 && s1 > tun.s0) this.portal(tun.s0, hw + 0.6, 1);
+        if (s < tun.s1 && s1 >= tun.s1) this.portal(tun.s1, hw + 0.6, -1);
+      } else if (!river) {
+        strip([[-hw - 4.2, 0.6], [-hw, 2.25], [hw, 2.25], [hw + 4.2, 0.6]], isNow() ? conc : grass);
+        strip([[-hw + 0.7, 2.27], [-hw + 1.3, 2.45], [hw - 1.3, 2.45], [hw - 0.7, 2.27]], ballast);
       } else this.steelBridgeSeg(b, s, s1, P);
-      for (let q = Math.ceil(s / 1.0) * 1.0; q < s1; q += 1.0) for (const off of [-TRACK_OFF, TRACK_OFF]) this.sleeper(b, q, off, sleeperCol);
-      for (const off of [-TRACK_OFF, TRACK_OFF]) for (const side of [-1, 1]) this.railSeg(b, s, s1, off + side * GAUGE / 2);
-      if (Math.floor(s / 48) !== Math.floor(s1 / 48)) this.catenary(Math.floor(s1 / 48) * 48, river);
+      for (let q = Math.ceil(s / 1.0) * 1.0; q < s1; q += 1.0) for (const off of OFFS) this.sleeper(b, q, off, sleeperCol);
+      for (const off of OFFS) for (const side of [-1, 1]) this.railSeg(b, s, s1, off + side * GAUGE / 2);
+      if (Math.floor(s / 48) !== Math.floor(s1 / 48)) this.catenary(Math.floor(s1 / 48) * 48, river, tunnelAt(Math.floor(s1 / 48) * 48, 6));
     }
+    void TO;
     for (const s of [this.sB - 2]) {
-      for (const off of [-TRACK_OFF, TRACK_OFF]) { const b = this.atS(s, off, 2.45); b.box(-1.2, 0, -0.4, 1.2, 0.9, 0.4, C.woodD); b.box(-1.0, 0.9, -0.3, 1.0, 1.15, 0.3, C.red); }
+      for (const off of OFFS) { const b = this.atS(s, off, 2.45); b.box(-1.2, 0, -0.4, 1.2, 0.9, 0.4, C.woodD); b.box(-1.0, 0.9, -0.3, 1.0, 1.15, 0.3, C.red); }
     }
   },
   steelBridgeSeg(b, s0, s1, P) {
-    const iron = ERA.id === '2026' ? hex('#5d7f9a') : hex('#4a4f55'), deck = hex('#7a756c');
+    const iron = isNow() ? hex('#5d7f9a') : hex('#4a4f55'), deck = hex('#7a756c');
     b.triW(P(s0, -4.4, 2.3), P(s0, 4.4, 2.3), P(s1, 4.4, 2.3), deck, [0, 1, 0]);
     b.triW(P(s0, -4.4, 2.3), P(s1, 4.4, 2.3), P(s1, -4.4, 2.3), deck, [0, 1, 0]);
     for (const d of [-4.5, 4.5]) for (const y of [2.0, 8.4]) {
@@ -61,17 +72,19 @@ Object.assign(World.prototype, {
       const q = Math.floor(s1 / 8) * 8, pb = this.atS(q, 0, 0);
       for (const x of [-4.5, 4.5]) { pb.box(x - 0.15, 2.3, -0.15, x + 0.15, 8.6, 0.15, iron); pb.tube([x, 2.4, -4], [x, 8.5, 4], 0.1, 0.1, 4, iron, false, false); pb.tube([x, 8.5, -4], [x, 2.4, 4], 0.1, 0.1, 4, iron, false, false); }
       pb.box(-4.6, 8.4, -0.15, 4.6, 8.7, 0.15, iron);
-      if (Math.floor(q / 32) * 32 === q) pb.box(-3.5, -3, -1.2, 3.5, 2.0, 1.2, hex('#9d9a92'));
+      if (Math.floor(q / 32) * 32 === q) pb.box(-3.5, LAND.waterY - 4, -1.2, 3.5, 2.0, 1.2, hex('#9d9a92'));
     }
   },
-  catenary(s, river) {
-    const steel = hex('#7c8087');
-    const b = this.atS(s, 0, 2.27);
-    for (const x of [-4.7, 4.7]) b.box(x - 0.14, 0, -0.14, x + 0.14, 7.3, 0.14, steel);
-    b.box(-4.9, 7.0, -0.12, 4.9, 7.3, 0.12, steel);
-    for (const x of [-TRACK_OFF, TRACK_OFF]) b.box(x - 0.04, 6.0, -0.04, x + 0.04, 7.0, 0.04, steel);
+  catenary(s, river, inTunnel) {
+    const steel = hex('#7c8087'), OFFS = trackOffs();
+    if (!inTunnel) {
+      const b = this.atS(s, 0, 2.27);
+      if (ERA.double) { for (const x of [-4.7, 4.7]) b.box(x - 0.14, 0, -0.14, x + 0.14, 7.3, 0.14, steel); b.box(-4.9, 7.0, -0.12, 4.9, 7.3, 0.12, steel); }
+      else { b.box(-3.0, 0, -0.14, -2.72, 7.3, 0.14, steel); b.box(-3.0, 7.0, -0.12, 0.4, 7.3, 0.12, steel); }
+      for (const x of OFFS) b.box(x - 0.04, 6.0, -0.04, x + 0.04, 7.0, 0.04, steel);
+    }
     const q = s + 48, ya = RAIL_Y + 5.3, ym = RAIL_Y + 6.3;
-    for (const off of [-TRACK_OFF, TRACK_OFF]) {
+    for (const off of OFFS) {
       const a = Route.world(s, off), c = Route.world(q, off);
       this.lines.push(a[0], ya, a[1], c[0], ya, c[1]);
       for (let k = 0; k < 4; k++) {
@@ -82,15 +95,32 @@ Object.assign(World.prototype, {
     }
     void river;
   },
+  // トンネル
+  tunnelSeg(b, s0, s1, P, w) {
+    const wall = hex('#3d3b39'), roof = hex('#2e2c2b');
+    for (const d of [-w, w]) { b.triW(P(s0, d, 2.27), P(s0, d, 8.2), P(s1, d, 8.2), wall); b.triW(P(s0, d, 2.27), P(s1, d, 8.2), P(s1, d, 2.27), wall); }
+    const arc = [[-w, 8.2], [-w * 0.6, 9.6], [w * 0.6, 9.6], [w, 8.2]];
+    for (let i = 0; i < 3; i++) { const [d0, y0] = arc[i], [d1, y1] = arc[i + 1]; b.triW(P(s0, d0, y0), P(s0, d1, y1), P(s1, d1, y1), roof); b.triW(P(s0, d0, y0), P(s1, d1, y1), P(s1, d0, y0), roof); }
+    if (Math.floor(s0 / 16) !== Math.floor(s1 / 16)) { const q = Math.floor(s1 / 16) * 16; const lb = this.atS(q, -w + 0.05, 5.2); lb.box(0, 0, -0.4, 0.12, 0.25, 0.4, [1.9, 1.75, 1.3]); }
+  },
+  portal(s, w, dir) {
+    const c = hex('#8d8a84'), cD = hex('#6e6b66');
+    const b = this.atS(s, 0, 0);
+    const z0 = dir > 0 ? -1.2 : 0, z1 = dir > 0 ? 0 : 1.2;
+    b.box(-w - 9, 0, z0, -w, 16, z1, c); b.box(w, 0, z0, w + 9, 16, z1, c);
+    b.box(-w, 9.6, z0, w, 16, z1, c);
+    b.box(-w - 9.4, 15.6, z0 - 0.3, w + 9.4, 16.6, z1 + 0.3, cD);
+  },
 
   // ---- えき ----
   stationModern(st) {
-    const rng = makeRng(st.at * 1000 + 3), now = ERA.id === '2026';
+    const rng = makeRng(st.at * 1000 + 3), now = isNow();
     const a = st.s - PLAT_LEN, e = st.s + 4, top = 3.45;
     const P = (ss, d, y) => { const p = Route.world(ss, d); return [p[0], y, p[1]]; };
     const conc = hex('#a3a29d'), edgeC = hex('#d8d6cf'), yellow = hex('#e8c21a');
     for (const side of [-1, 1]) {
-      const edge = side * (TRACK_OFF + 1.45), back = side * 10.5;
+      const edge = side * (trackOff() + 1.45), back = side * (ERA.double ? 10.5 : 7.5);
+      if (!ERA.double && side > 0) continue;
       for (let s = a; s < e; s += 4) {
         const s1 = Math.min(e, s + 4), pa = Route.world(s, edge), b = this.b(pa[0], pa[1]);
         b.triW(P(s, edge, top), P(s, back, top), P(s1, back, top), conc, [0, 1, 0]);
@@ -101,19 +131,20 @@ Object.assign(World.prototype, {
       }
       // やね
       const roofC = now ? hex('#d9dcde') : hex('#6d6a64');
-      for (let s = a + 4; s < e - 2; s += 8) { const b = this.atS(s, side * 7.2, top); b.box(-0.15, 0, -0.15, 0.15, 3.6, 0.15, hex('#55585c')); }
-      const rb = this.atS((a + e) / 2, side * 7.2, top + 3.6);
+      const cx = ERA.double ? 7.2 : 4.8;
+      for (let s = a + 4; s < e - 2; s += 8) { const b = this.atS(s, side * cx, top); b.box(-0.15, 0, -0.15, 0.15, 3.6, 0.15, hex('#55585c')); }
+      const rb = this.atS((a + e) / 2, side * cx, top + 3.6);
       rb.box(-2.9, 0, -(e - a) / 2, 3.6, 0.25, (e - a) / 2, roofC);
       // ひと
       for (let i = 0; i < (st.big ? 26 : 14); i++) {
-        const pb = this.atS(a + 5 + rng() * (PLAT_LEN - 10), side * (TRACK_OFF + 2.6 + rng() * 5), top);
+        const pb = this.atS(a + 5 + rng() * (PLAT_LEN - 10), side * (trackOff() + 2.6 + rng() * (ERA.double ? 5 : 3)), top);
         pb.ry(side < 0 ? Math.PI / 2 : -Math.PI / 2);
         const q = rng();
         person(pb, { rng, style: now ? (q < 0.4 ? 'biz' : q < 0.75 ? 'modern' : q < 0.88 ? 'kid' : 'woman') : (q < 0.4 ? 'suit' : q < 0.6 ? 'woman' : q < 0.75 ? 'kid' : 'kimono'), wave: rng() < 0.25 });
       }
       // えきめい
       for (const s of [a + 12, (a + e) / 2, e - 14]) {
-        const t = Route.tan(s), r = [-t[1], t[0]], d = side * 10.2;
+        const t = Route.tan(s), r = [-t[1], t[0]], d = side * (ERA.double ? 10.2 : 7.2);
         const p = Route.world(s, d), sb = this.atS(s, d, top);
         sb.box(-0.08, 0, -1.7, 0.08, 2.5, -1.55, hex('#55585c')); sb.box(-0.08, 0, 1.55, 0.08, 2.5, 1.7, hex('#55585c'));
         const n = side < 0 ? r : [-r[0], -r[1]];
@@ -123,32 +154,34 @@ Object.assign(World.prototype, {
     const mid = (a + e) / 2;
     if (st.id === 'tokyo') this.tokyoStation(mid);
     else {
-      const b = this.atS(mid, -24, 2.35), L = st.big ? 70 : 40, floors = now ? (st.big ? 6 : 4) : (st.big ? 3 : 2);
-      const wall = now ? hex('#c9ccce') : hex('#b9b2a2');
+      const town = ERA.leg && !['shinjuku', 'tokyo', 'hachioji', 'tachikawa'].includes(st.id);
+      const L = st.big && !town ? 70 : st.minor ? 22 : 40, floors = st.minor ? 1 : town ? 2 : now ? (st.big ? 6 : 4) : (st.big ? 3 : 2);
+      const b = this.atS(mid, ERA.double ? -24 : -20, 2.35);
+      const wall = ERA.look === 'taisho' ? hex('#9a5a40') : now ? hex('#c9ccce') : hex('#b9b2a2');
       b.box(-10, 0, -L / 2, 10, floors * 3.6, L / 2, wall);
       for (let f = 0; f < floors; f++) b.box(-10.05, f * 3.6 + 1.1, -L / 2 + 1, 10.05, f * 3.6 + 2.6, L / 2 - 1, now ? hex('#4d6a80') : hex('#3c4650'));
       b.box(-10.1, 0, -4, -9.9, 3.2, 4, hex('#2a2f35'));
-      const p = Route.world(mid, -34.15), t = Route.tan(mid), r = [-t[1], t[0]];
+      const p = Route.world(mid, (ERA.double ? -24 : -20) - 10.15), t = Route.tan(mid), r = [-t[1], t[0]];
       this.signQuad(p, [-r[0], -r[1]], [-t[0], -t[1]], floors * 3.6 - 2.2 + 2.35, floors * 3.6 - 0.6 + 2.35, 8, STATIONS.indexOf(st));
       this.mapHouses.push([...Route.world(mid, -24), L, 20, Math.atan2(t[1], t[0])]);
     }
     const t = Route.tan(mid);
-    this.mapHouses.push([...Route.world(mid, -(TRACK_OFF + 6)), PLAT_LEN, 7, Math.atan2(t[1], t[0])]);
-    this.mapHouses.push([...Route.world(mid, TRACK_OFF + 6), PLAT_LEN, 7, Math.atan2(t[1], t[0])]);
+    this.mapHouses.push([...Route.world(mid, -(trackOff() + 5)), PLAT_LEN, 7, Math.atan2(t[1], t[0])]);
+    if (ERA.double) this.mapHouses.push([...Route.world(mid, TRACK_OFF + 6), PLAT_LEN, 7, Math.atan2(t[1], t[0])]);
   },
   // あかレンガの とうきょうえき（にし がわ）
   tokyoStation(mid) {
-    const now = ERA.id === '2026', brick = hex('#a8492f'), white = hex('#ece6d6'), roof = hex('#3f4650');
-    const b = this.atS(mid, -55, 2.35), L = 150, H = now ? 13 : 9;
+    const now = isNow(), dome = !!ERA.dome, brick = hex('#a8492f'), white = hex('#ece6d6'), roof = hex('#3f4650');
+    const b = this.atS(mid, -55, 2.35), L = 150, H = dome ? 13 : 9;
     b.box(-11, 0, -L / 2, 11, H, L / 2, brick);
-    for (let y = 2.5; y < H; y += now ? 3.6 : 3.4) b.box(-11.05, y, -L / 2, 11.05, y + 0.45, L / 2, white);
-    for (let z = -L / 2 + 2; z < L / 2 - 1; z += 3) for (let y = 1; y < H - 1.5; y += now ? 3.6 : 3.4) for (const x of [-11.07, 11.0]) b.box(x, y + 0.8, z, x + 0.07, y + 2.4, z + 1.2, hex('#2e3a44'));
+    for (let y = 2.5; y < H; y += dome ? 3.6 : 3.4) b.box(-11.05, y, -L / 2, 11.05, y + 0.45, L / 2, white);
+    for (let z = -L / 2 + 2; z < L / 2 - 1; z += 3) for (let y = 1; y < H - 1.5; y += dome ? 3.6 : 3.4) for (const x of [-11.07, 11.0]) b.box(x, y + 0.8, z, x + 0.07, y + 2.4, z + 1.2, hex('#2e3a44'));
     b.push(); b.ry(Math.PI / 2); b.hip(0, H, 0, 22.5, L + 0.5, 3, roof); b.pop();
     for (const z of [-L / 2 + 10, 0, L / 2 - 10]) {
       b.box(-13, 0, z - 10, 13, H + 2, z + 10, brick);
       for (let y = 2.5; y < H + 2; y += 3.6) b.box(-13.05, y, z - 10, 13.05, y + 0.45, z + 10, white);
       if (z === 0) { b.push(); b.ry(Math.PI / 2); b.hip(0, H + 2, z, 21, 27, 3.5, roof); b.pop(); continue; }
-      if (now) { b.cylY(0, H + 2, z, 9.5, 9, 3, 8, brick); b.ellip(0, H + 5, z, 9.3, 7, 9.3, roof, 8, 4); b.cylY(0, H + 11.5, z, 0.8, 0.1, 2.5, 6, roof); }
+      if (dome) { b.cylY(0, H + 2, z, 9.5, 9, 3, 8, brick); b.ellip(0, H + 5, z, 9.3, 7, 9.3, roof, 8, 4); b.cylY(0, H + 11.5, z, 0.8, 0.1, 2.5, 6, roof); }
       else { b.cylY(0, H + 2, z, 10, 3, 5, 8, roof); }
     }
     const p = Route.world(mid, -67), t = Route.tan(mid), r = [-t[1], t[0]];
@@ -156,12 +189,12 @@ Object.assign(World.prototype, {
     this.mapHouses.push([...Route.world(mid, -55), L, 24, Math.atan2(t[1], t[0])]);
     // ひろば の ひとたち
     const rng = makeRng(14);
-    for (let i = 0; i < 30; i++) { const pb = this.atS(mid - 50 + rng() * 100, -72 - rng() * 30, 2.35); pb.ry(rng() * 6.28); person(pb, { rng, style: now ? (rng() < 0.5 ? 'biz' : 'modern') : (rng() < 0.5 ? 'suit' : 'woman') }); }
+    for (let i = 0; i < 30; i++) { const pb = this.atS(mid - 50 + rng() * 100, -72 - rng() * 30, 2.35); pb.ry(rng() * 6.28); person(pb, { rng, style: now ? (rng() < 0.5 ? 'biz' : 'modern') : ERA.look === 'taisho' ? (rng() < 0.5 ? 'kimono' : rng() < 0.5 ? 'suit' : 'woman') : (rng() < 0.5 ? 'suit' : 'woman') }); }
   },
 
   // ---- まち ----
   city() {
-    const rng = makeRng(ERA.year), now = ERA.id === '2026';
+    const rng = makeRng(ERA.year), now = isNow(), taisho = ERA.look === 'taisho';
     const { nx, nz } = this;
     const bigSt = STATIONS.filter((s) => s.big || s.id === 'shinagawa');
     const roadS = [];
@@ -172,7 +205,7 @@ Object.assign(World.prototype, {
       const L = [p[0] - r[0] * 7, h + 0.14, p[1] - r[1] * 7], R = [p[0] + r[0] * 7, h + 0.14, p[1] + r[1] * 7];
       if (prev) { const b = this.b(p[0], p[1]), col = hex(now ? '#55575a' : '#6f6a62'); b.triW(prev.L, prev.R, R, col, [0, 1, 0]); b.triW(prev.L, R, L, col, [0, 1, 0]); }
       prev = { L, R }; roadS.push([p[0], p[1], true]);
-      if (rng() < 0.12 && h > 0.6) { const cb = this.at(p[0] + r[0] * (rng() < 0.5 ? -3 : 3), h + 0.14, p[1] + r[1] * (rng() < 0.5 ? -3 : 3), Math.atan2(t[0], t[1])); car(cb, rng, now); }
+      if (!taisho && rng() < 0.12 && h > 0.6) { const cb = this.at(p[0] + r[0] * (rng() < 0.5 ? -3 : 3), h + 0.14, p[1] + r[1] * (rng() < 0.5 ? -3 : 3), Math.atan2(t[0], t[1])); car(cb, rng, now); }
     }
     this.roadPts = roadS;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -184,7 +217,7 @@ Object.assign(World.prototype, {
       if (Math.abs(d - roadAt(s)) < 10) continue;
       if (now && ERA.highway && d > 46 && d < 70) continue;
       const near = bigSt.some((q) => Math.abs(q.s - s) < 450 && Math.abs(d) < 600);
-      let p = (now ? 0.24 : 0.2) * (Math.abs(d) < 300 ? 1 : 0.35);
+      let p = (now ? 0.24 : taisho ? 0.13 : 0.2) * (Math.abs(d) < 300 ? 1 : 0.35);
       if (!now && d < -420) p *= 0.4;
       const factory = ERA.factory && d > 90 && s > kmToS(4.5) && s < kmToS(13) && h < 4;
       if (rng() > (factory ? 0.5 : p)) continue;
@@ -196,6 +229,7 @@ Object.assign(World.prototype, {
       if (factory) { factoryBuilding(b, rng, w + 10, dp + 10); this.chimneys.push([x + 4, gh + 26, z]); this.mh([x, z], w + 10, dp + 10, ang); continue; }
       let floors;
       if (now) floors = near && rng() < 0.4 ? 15 + Math.floor(rng() * 30) : 2 + Math.floor(rng() * rng() * 10);
+      else if (taisho) floors = near && rng() < 0.15 ? 2 + Math.floor(rng() * 2) : 0;
       else floors = near && rng() < 0.3 ? 3 + Math.floor(rng() * 4) : (rng() < 0.8 ? 0 : 2 + Math.floor(rng() * 2));
       if (floors === 0) { house58(b, rng, w * 0.7, dp * 0.7); this.mh([x, z], w * 0.7, dp * 0.7, ang); }
       else { building(b, rng, w, dp, floors, now); this.mh([x, z], w, dp, ang); }
@@ -228,8 +262,9 @@ Object.assign(World.prototype, {
       const p = Route.world(s, c + 120 + rng() * 900), h = this.ground(p[0], p[1]);
       if (h > -2.5) continue;
       const b = this.at(p[0], 0, p[1], rng() * 6.28);
-      if (ERA.id === '2026') { if (rng() < 0.6) containerShip(b, rng); else wasen(b, rng, false); }
-      else { if (rng() < 0.4) steamShip(b, rng); else wasen(b, rng, rng() < 0.4); }
+      if (ERA.look === 'taisho') { if (rng() < 0.3) steamShip(b, rng); else wasen(b, rng, rng() < 0.6); }
+      else if (isNow()) { if (rng() < 0.6) containerShip(b, rng); else wasen(b, rng, false); }
+      else if (ERA.look !== 'taisho') { if (rng() < 0.4) steamShip(b, rng); else wasen(b, rng, rng() < 0.4); }
     }
     if (ERA.nori) {
       for (let km = 15; km < 20; km += 0.5) {

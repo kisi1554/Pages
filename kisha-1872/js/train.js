@@ -281,9 +281,9 @@ class Train {
     this.r = r; this.kind = kind; this.emu = kind !== 'sl'; this.off = 0;
     this.coachWheel = r.mesh(buildWheel(0.46, 10, hex('#2a2a2a'), hex('#202022')));
     if (this.emu) {
-      const roles = ['head', 'mid', 'panto', 'mid', 'panto', 'head'];
+      const roles = ERA.cars === 3 ? ['head', 'panto', 'head'] : ['head', 'mid', 'panto', 'mid', 'panto', 'head'];
       this.cars = roles.map((role, i) => {
-        const e = buildEMU(kind, role === 'panto' ? 'panto' : role, 300 + i, !light, i === 2);
+        const e = buildEMU(kind, role === 'panto' ? 'panto' : role, 300 + i, !light, i === (roles.length > 3 ? 2 : 1));
         return { type: i === 0 ? 'loco' : 'emu', len: EMU.len, half: EMU.len / 2, axles: [EMU.bogie + 1.05, EMU.bogie - 1.05, -EMU.bogie + 1.05, -EMU.bogie - 1.05], flip: i === roles.length - 1, mesh: r.mesh(e.mb), roomPeople: e.people };
       });
       this.length = this.cars.reduce((a, c) => a + c.len, 0);
@@ -492,7 +492,12 @@ class Smoke {
 const EMU = { L: 13.2, len: 13.6, W: 2.8, fl: 1.2, roof: 3.6, bogie: 4.3 };
 const LIVERY = {
   kodama: { base: hex('#efe3c2'), band: hex('#a8233a'), skirt: hex('#a8233a'), roof: hex('#9a9a98'), seat: hex('#4a6a9a'), inner: hex('#e8e2d2'), win: [1.82, 2.72] },
-  shonan: { base: hex('#e8782a'), band: hex('#e8782a'), skirt: hex('#2f6e3a'), roof: hex('#5f6b5a'), seat: hex('#4a6a7a'), inner: hex('#dcd6c4'), win: [1.82, 2.7] },
+  shonan: { base: hex('#2f6e3a'), band: hex('#ea7a2c'), skirt: hex('#2f6e3a'), roof: hex('#5f6b5a'), seat: hex('#4a6a7a'), inner: hex('#dcd6c4'), win: [1.82, 2.7], flatFront: true },
+  wood: { base: hex('#5a3a24'), band: hex('#5a3a24'), skirt: hex('#3e2818'), roof: hex('#3a3a38'), seat: hex('#5a6a3a'), inner: hex('#a07a4f'), win: [1.85, 2.65], flatFront: true },
+  e211: { base: hex('#cfd4d8'), band: hex('#f19a38'), band2: hex('#3a9a4f'), roof: hex('#a9aeb2'), seat: hex('#4a5a9a'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
+  b103: { base: hex('#5bb6e8'), band: hex('#5bb6e8'), band2: hex('#5bb6e8'), roof: hex('#7a8088'), seat: hex('#4a5a9a'), inner: hex('#e6e2d4'), win: [1.95, 2.85], flat: true },
+  chuo: { base: hex('#cfd4d8'), band: hex('#f15a22'), band2: hex('#f15a22'), roof: hex('#a9aeb2'), seat: hex('#3d63a8'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
+  fuji: { base: hex('#f2f2f0'), band: hex('#1d4fa3'), band2: hex('#3fa9e0'), roof: hex('#a9aeb2'), seat: hex('#c8463a'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
   e233: { base: hex('#cfd4d8'), band: hex('#f19a38'), band2: hex('#3a9a4f'), roof: hex('#a9aeb2'), seat: hex('#3d63a8'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
   keihin: { base: hex('#cfd4d8'), band: hex('#2fb4e5'), band2: hex('#2fb4e5'), roof: hex('#a9aeb2'), seat: hex('#3d63a8'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
 };
@@ -501,7 +506,7 @@ function buildEMU(kind, role, seed, pass = true, camRow = false) {
   const b = new MeshBuilder(16384), lv = LIVERY[kind], rng = makeRng(seed);
   const { L, W, fl, roof } = EMU, hl = L / 2, hw = W / 2, K = hex('#2a2a2c');
   const commuter = !!lv.flat;
-  const z1 = role === 'head' ? (commuter ? hl - 2.2 : hl - 3.6) : hl;  // きゃくしつの おわり
+  const z1 = role === 'head' ? (commuter ? hl - 2.2 : lv.flatFront ? hl - 1.5 : hl - 3.6) : hl;  // きゃくしつの おわり
   const [w0, w1] = lv.win;
   // した
   b.box(-1.2, 0.75, -hl, 1.2, fl, hl, K);
@@ -595,7 +600,20 @@ function buildEMU(kind, role, seed, pass = true, camRow = false) {
   }
   // うんてんせき
   if (role === 'head') {
-    if (!commuter) {
+    if (!commuter && lv.flatFront) {
+      // ひらたい かお（湘南でんしゃ・1914ねんの でんしゃ）
+      const ce = lv.base, bd = lv.band;
+      for (const sx of [-1, 1]) b.box(sx > 0 ? hw - 0.06 : -hw, fl, z1, sx > 0 ? hw : -hw + 0.06, roof, hl - 0.15, ce);
+      b.box(-hw, fl, hl - 0.15, hw, 2.05, hl, ce);
+      b.box(-hw, 2.95, hl - 0.15, hw, roof, hl, ce);
+      for (const x of [-hw, -0.12, hw - 0.3]) b.box(x, 2.05, hl - 0.15, x + 0.3, 2.95, hl, ce);
+      b.box(-hw - 0.01, 1.9, hl - 0.02, hw + 0.01, 2.05, hl + 0.01, bd); b.box(-hw - 0.01, 2.95, hl - 0.02, hw + 0.01, 3.1, hl + 0.01, bd);
+      b.box(-0.18, 3.05, hl, 0.18, 3.35, hl + 0.05, [1.95, 1.9, 1.6]);
+      for (const x of [-0.9, 0.9]) b.box(x - 0.12, 1.4, hl, x + 0.12, 1.55, hl + 0.03, [1.95, 0.5, 0.4]);
+      b.box(-hw, fl - 0.1, hl - 0.4, hw, 1.05, hl + 0.15, hex('#2a2a2c'));
+      b.box(-0.6, fl, hl - 1.3, 0.6, 2.0, hl - 0.3, hex('#3a3d42'));
+      b.push(); b.tr(0.5, fl, hl - 1.1); person(b, { style: 'staff', rng }); b.pop();
+    } else if (!commuter) {
       // ボンネット
       const ce = lv.base;
       b.box(-hw, fl, z1, -hw + 0.06, roof, hl - 1.3, ce); b.box(hw - 0.06, fl, z1, hw, roof, hl - 1.3, ce);

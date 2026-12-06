@@ -40,7 +40,7 @@ void main() {
 }`,
   litF: GLSL_HEAD + FOG_FN + `
 uniform vec3 uSunCol; uniform vec3 uSkyAmb; uniform vec3 uGndAmb; uniform vec3 uCam; uniform vec3 uTint;
-uniform float uGlow; uniform vec3 uWaterCol; uniform float uFlat;
+uniform float uGlow; uniform vec3 uWaterCol; uniform float uFlat; uniform float uWY;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW;
 void main() {
   vec3 n = normalize(vN);
@@ -48,7 +48,7 @@ void main() {
   if (dot(n, V) < 0.0) n = -n;
   vec3 base = min(vCol, vec3(1.0)) * uTint;
   vec3 emis = max(vCol - 1.0, vec3(0.0));
-  if (vW.y < -0.05) base = mix(base, uWaterCol, clamp(-vW.y / 3.5, 0.0, 0.9));
+  if (vW.y < uWY - 0.05) base = mix(base, uWaterCol, clamp((uWY - vW.y) / 3.5, 0.0, 0.9));
   float dif = max(dot(n, uSunDir), 0.0);
   vec3 amb = mix(uGndAmb, uSkyAmb, n.y * 0.5 + 0.5);
   vec3 c = base * (amb + uSunCol * dif);
@@ -252,6 +252,7 @@ class Renderer {
     gl.uniform3fv(P.u.uGndAmb, env.gndAmb);
     gl.uniform1f(P.u.uGlow, env.glow);
     gl.uniform3fv(P.u.uWaterCol, env.waterCol);
+    gl.uniform1f(P.u.uWY, env.waterY || 0);
     gl.uniform1f(P.u.uFlat, 0);
     gl.uniform3f(P.u.uTint, 1, 1, 1);
     gl.uniformMatrix4fv(P.u.uM, false, this.ident);
@@ -294,7 +295,7 @@ class Renderer {
     gl.uniform3fv(u.uZenith, env.zenith); gl.uniform3fv(u.uHorizon, env.horizon); gl.uniform3fv(u.uWaterCol, env.waterCol);
     const S = this.waterStep;
     gl.uniform2f(u.uOff, Math.round(cam.pos[0] / S) * S, Math.round(cam.pos[2] / S) * S);
-    gl.uniform1f(u.uY, 0);
+    gl.uniform1f(u.uY, env.waterY || 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.waterBuf);
     gl.vertexAttribPointer(P.a.aXZ, 2, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(P.a.aXZ);

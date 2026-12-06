@@ -26,7 +26,7 @@ class MapView {
       const h = Hs(x, z);
       const sd = W.sd(x, z), s = sd.s, dd = sd.d;
       let c;
-      if (h < -0.15) c = mixc(MAP_COL.water, MAP_COL.deep, clamp(-h / 9, 0, 1));
+      if (h < LAND.waterY - 0.15) c = mixc(MAP_COL.water, MAP_COL.deep, clamp(-h / 9, 0, 1));
       else if (h < 0.75 && dd > coastAt(s) - 60) c = MAP_COL.sand;
       else if (stationAt(s, 20) && dd > -95 && dd < 14 && h > 2.0) c = MAP_COL.yard;
       else if (h > 3.2) c = mixc(MAP_COL.hill0, MAP_COL.hill1, clamp((h - 3) / 35, 0, 1));
@@ -48,6 +48,10 @@ class MapView {
   _labels() {
     const L = [];
     const at = (s, d) => Route.world(s, d);
+    if (LAND !== TOKAIDO_LAND) {
+      for (const [km, d, text, kana, type] of LAND.labels) { const p = at(kmToS(km), d); L.push({ x: p[0], z: p[1], text, kana, min: 0.04, type: type || 'place' }); }
+      return L;
+    }
     const old = ERA.steam;
     const add = (p, text, kana, min, type = 'place', only) => { if (only === 'old' && !old) return; L.push({ x: p[0], z: p[1], text, kana, min, type }); };
     const y = GEO[0], sb = GEO[GEO.length - 1];
@@ -56,7 +60,7 @@ class MapView {
     add(at(kmToS(1.2), 70), '野毛浦の 築堤', 'のげうらの ちくてい', 0.3, 'old');
     add(at(kmToS(5), roadAt(kmToS(5)) - 18), '東海道', 'とうかいどう', 0.25, 'road');
     add(at(kmToS(15), roadAt(kmToS(15)) - 18), '東海道', 'とうかいどう', 0.25, 'road');
-    for (const r of RIVERS) add(at(r.s, -320), r.name === 'tsurumigawa' ? '鶴見川' : '六郷川', r.name === 'tsurumigawa' ? 'つるみがわ' : 'ろくごうがわ（たまがわ）', 0.12, 'water');
+    for (const r of TK_RIVERS) add(at(r.s, -320), r.name === 'tsurumigawa' ? '鶴見川' : '六郷川', r.name === 'tsurumigawa' ? 'つるみがわ' : 'ろくごうがわ（たまがわ）', 0.12, 'water');
     add(at(kmToS(17.5), -40), '大森', 'おおもり', 0.18);
     add(at(kmToS(17.5), coastAt(kmToS(17.5)) + 150), '海苔ひび', 'のりひび', 0.4, 'water', 'old');
     add(at(kmToS(26.0), 700), '品川台場', 'しながわ だいば', 0.12, 'water', 'old');

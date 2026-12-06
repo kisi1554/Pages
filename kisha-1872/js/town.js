@@ -122,7 +122,7 @@ function buildTown(W) {
   };
   const sign = (u, v, face, y0, y1, w, idx) => {
     const n = TOWN.dirW(...FV[face]), p = TOWN.toW(u, v);
-    W.signQuad(p, n, [n[1], -n[0]], y0, y1, w, idx);
+    W.signQuad(p, n, [n[1], -n[0]], y0, y1, w, idx + 20);
   };
   const street = (u0, v0, u1, v1, col, name) => { rectQ(u0, v0, u1, v1, Y + 0.04, col); TOWN.streets.push({ r: [u0, v0, u1, v1], name }); };
 
