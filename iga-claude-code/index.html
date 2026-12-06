@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>認証認可・IGAプロジェクト管理における Claude Code 活用 20案</title>
+<style>
+body{font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;margin:2rem auto;max-width:1150px;padding:0 1rem;color:#222;line-height:1.6}
+h1{font-size:1.5rem;border-bottom:3px solid #2f5d8a;padding-bottom:.3rem}
+h2{font-size:1.15rem;margin-top:2rem;color:#2f5d8a}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.9rem}
+th,td{border:1px solid #ddd;padding:.5rem;vertical-align:top}
+th{background:#e8eff6}
+tr:nth-child(even) td{background:#fafafa}
+code{background:#eee;padding:0 .25rem;border-radius:3px;font-size:.85em}
+.p{font-family:ui-monospace,Consolas,monospace;font-size:.82rem;background:#f6f8fa;border-left:3px solid #2f5d8a;padding:.3rem .5rem;display:block}
+.note{background:#fff7e6;border:1px solid #f0c36d;padding:.8rem 1rem;border-radius:6px}
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<p style="margin:0 0 1rem"><a href="../shigoto/" style="color:inherit">← しごとメニューへ</a></p>
+<h1>認証認可・IGAプロジェクト管理における Claude Code 活用 20案</h1>
+<p>想定：SSO／MFA導入、IdP移行（AD → Entra ID／Okta など）、IGA製品導入（SailPoint／Saviynt など）、JML自動化、アクセス棚卸し、監査対応。</p>
+
+<h2>A. 計画・要件定義</h2>
+<div class="wrapx"><table>
+<tr><th>#</th><th>活用方法</th><th>やり方／プロンプト例</th><th>期待効果</th></tr>
+<tr><td>1</td><td><b>連携アプリ台帳からWBSを作る</b></td><td>アプリ一覧CSV（認証方式・プロビジョニング方式・オーナー・利用者数）を読ませ、アプリごとの作業パッケージ（設計→設定→結合→切替）に分解<span class="p">apps.csv を読み、SAML/OIDC/SCIM/CSV連携の別に作業テンプレートを当てはめてWBSをCSVで出して。依存関係とウェーブ分けの案も。</span></td><td>数十〜数百アプリのオンボーディング計画を短時間で作れる</td></tr>
+<tr><td>2</td><td><b>連携難易度の判定と工数見積り</b></td><td>各アプリが標準プロトコル対応か、APIのみか、手作業かで難易度をランク付けし、三点見積りを出す<span class="p">各アプリを「標準SCIM／REST API要開発／CSV連携／手動運用」に分類し、ランク別の工数係数で見積もって。根拠も列に残して。</span></td><td>見積り根拠の説明がしやすくなり、ベンダー見積りとの比較もできる</td></tr>
+<tr><td>3</td><td><b>JMLプロセスの可視化と要件抽出</b></td><td>人事規程・申請フォーム・現行手順書から入社・異動・退職のフローをMermaidで図にし、自動化要件と例外（休職・出向・兼務）を洗い出す<span class="p">docs/人事手順/ を読み、Joiner/Mover/Leaverの現行フローをMermaidで描いて。自動化できない例外ケースを一覧に。</span></td><td>業務部門との要件合意が早まり、例外処理の漏れを防げる</td></tr>
+<tr><td>4</td><td><b>ロールマイニング支援</b></td><td>権限エクスポート（ユーザー×権限）を分析するPythonを書かせ、部署・職位ごとの共通権限をロール候補にし、例外権限を抽出<span class="p">entitlements.csv を部署×職位でクラスタリングし、80%以上が持つ権限をロール候補に。どのロールにも入らない例外権限は別シートに。</span></td><td>RBAC設計の叩き台ができ、過剰権限も見つかる</td></tr>
+<tr><td>5</td><td><b>SoD（職務分掌）ルールマトリクス</b></td><td>職務権限規程・内部統制文書から相反する権限の組み合わせを抽出し、ルール定義とテスト用データを作る<span class="p">職務権限規程.md から「同一人物が持ってはいけない権限の組」を抜き出し、SoDルール表（ID、権限A、権限B、根拠条文）を作って。</span></td><td>統制要件を実装可能なルールに落とせ、根拠も追える</td></tr>
+</table></div>
+
+<h2>B. 設計・構築</h2>
+<div class="wrapx"><table>
+<tr><th>#</th><th>活用方法</th><th>やり方／プロンプト例</th><th>期待効果</th></tr>
+<tr><td>6</td><td><b>IdP設定のコード化と差分レビュー</b></td><td>Terraform（okta／azuread プロバイダ）やKeycloakのrealm JSONなどで管理している設定の変更をレビューさせ、条件付きアクセス・MFAポリシーの緩和を検出<span class="p">このPRの差分で、MFA要求・セッション時間・許可IP範囲が緩くなる変更がないか確認し、リスク順に指摘して。</span></td><td>設定ミスによる認証バイパスを防ぎ、変更管理の証跡も残る</td></tr>
+<tr><td>7</td><td><b>属性マッピング定義書と実装の突き合わせ</b></td><td>人事システム → IdP → 各アプリ（SCIM）への属性変換ルールを設計書と実装（変換スクリプト・マッピング設定）で比べ、食い違いを一覧にする<span class="p">設計書の属性マッピング表と mappings/ 以下の設定を比べて、欠落・型の違い・変換ロジックの差を表にして。</span></td><td>表示名やメールアドレスの不整合といった本番トラブルを減らせる</td></tr>
+<tr><td>8</td><td><b>SCIM／OIDC連携の適合性テスト生成</b></td><td>RFC 7643/7644（SCIM）、OIDCの仕様にもとづいてテストケースを作り、自作コネクタや受け側APIを検証（ページング、PATCH、フィルタ、エラーコード）<span class="p">このSCIMエンドポイント実装に対して、RFC 7644準拠を確認するテスト（PATCH操作、filter、startIndex/count、409/404応答）を書いて。</span></td><td>相互運用性の不具合を結合テストの前に見つけられる</td></tr>
+<tr><td>9</td><td><b>認可ポリシー（OPA/Rego・Cedar等）のテスト</b></td><td>ポリシーコードに対し、許可・拒否の境界値テストを作る。「誰が・何に・何をできるか」の表を自動で作り、意図とのずれを確認<span class="p">policies/ のRegoを読み、ロール×リソース×操作の許可表をMarkdownで作って。境界値のテストケースも opa test 形式で追加して。</span></td><td>認可の抜け（過剰許可）を設計段階で見つけられる</td></tr>
+<tr><td>10</td><td><b>IGAのカスタムルール・コネクタのレビュー</b></td><td>IGA製品のカスタムルール、プロビジョニングスクリプト、ワークフロー定義の品質・例外処理・ログ出力をレビュー<span class="p">rules/ のプロビジョニングスクリプトで、失敗時にリトライもエラー通知もされない箇所、ハードコードされた資格情報を探して。</span></td><td>属人化しがちなカスタム部分の品質を上げられる</td></tr>
+</table></div>
+
+<h2>C. テスト・移行</h2>
+<div class="wrapx"><table>
+<tr><th>#</th><th>活用方法</th><th>やり方／プロンプト例</th><th>期待効果</th></tr>
+<tr><td>11</td><td><b>アカウントの突合（孤立・幽霊アカウントの検出）</b></td><td>人事マスタ・AD・新IdP・各アプリのアカウント一覧を突き合わせるスクリプトを作り、退職者の残存アカウント・所有者不明・重複を検出<span class="p">hr.csv、ad_users.csv、app_x_users.csv を社員番号とメールで突き合わせ、退職者アカウント・所有者不明・重複をそれぞれ別のCSVに出して。</span></td><td>移行品質の確認と、セキュリティリスクの即時是正</td></tr>
+<tr><td>12</td><td><b>切替計画とロールバック手順書</b></td><td>ウェーブごとの切替手順、判定基準（Go/No-Go）、ロールバック手順、連絡体制を作り、リハーサル結果を反映して直す<span class="p">ウェーブ3（対象アプリ12件）の切替手順書を作って。各アプリにSSO無効化によるロールバック手順と、判定に使う確認項目を付けて。</span></td><td>切替当日の混乱とログイン不能のリスクを減らせる</td></tr>
+<tr><td>13</td><td><b>SSOログインのE2E回帰テスト</b></td><td>Playwrightでテスト用IdPからの各アプリへのSSOログイン・ログアウト・権限ごとの画面表示を自動確認（テスト環境・テストアカウント限定）<span class="p">テスト環境のIdPで、apps.yaml の各アプリへのSSOログインが成功しロールどおりのメニューが出ることを確認するPlaywrightテストを書いて。</span></td><td>IdPの設定変更や証明書更新のたびに回帰確認できる</td></tr>
+</table></div>
+
+<h2>D. リスク・セキュリティ・監査</h2>
+<div class="wrapx"><table>
+<tr><th>#</th><th>活用方法</th><th>やり方／プロンプト例</th><th>期待効果</th></tr>
+<tr><td>14</td><td><b>OAuth/OIDC実装のセキュリティレビュー</b></td><td><code>/security-review</code> などで、redirect_uri検証、state／PKCE、nonce、JWT署名検証（alg・aud・iss・exp）、トークンの保存場所、リフレッシュトークンのローテーションを確認<span class="p">このアプリのOIDCクライアント実装を、PKCE・state・nonce・JWT検証（alg、aud、iss、exp）・トークン保存の観点でレビューして。</span></td><td>認証まわりの典型的な脆弱性をリリース前に潰せる</td></tr>
+<tr><td>15</td><td><b>監査対応の証跡パッケージ</b></td><td>アクセスレビュー結果・設定変更履歴・承認記録を統制項目（J-SOX IT全般統制、ISMS、SOC 2 など）に対応付け、監査人向けの索引付き資料を作る<span class="p">evidence/ の資料を統制項目一覧.xlsx の各項目に対応付けて、証跡が不足している統制を指摘して。</span></td><td>監査準備の工数削減と、指摘事項の事前把握</td></tr>
+<tr><td>16</td><td><b>アクセス棚卸しキャンペーンの進捗管理</b></td><td>IGAから出したレビュー状況を集計し、未完了のレビュアー・部署・期限超過を可視化。督促メールの文案や、「全部承認」になっているレビュアーの検出も<span class="p">certification_status.csv から部署別の完了率を出して。全件を短時間で承認しているレビュアー（いわゆる全部承認）を疑わしい順に並べて。</span></td><td>棚卸しの形骸化を防ぎ、期限内に完了させられる</td></tr>
+</table></div>
+
+<h2>E. 運用・コミュニケーション・意思決定</h2>
+<div class="wrapx"><table>
+<tr><th>#</th><th>活用方法</th><th>やり方／プロンプト例</th><th>期待効果</th></tr>
+<tr><td>17</td><td><b>認証障害の一次切り分けとポストモーテム</b></td><td>（マスキング済みの）SAMLレスポンス・JWT・IdPのサインインログを解析し、時刻ずれ、Audience不一致、証明書期限切れ、属性の欠落などの原因を推定。そのまま事後レビューの草案に<span class="p">このSAMLレスポンス（マスキング済み）とSPのエラーログから、ログイン失敗の原因候補を可能性の高い順に挙げて。</span></td><td>MTTRの短縮と、再発防止策の定着</td></tr>
+<tr><td>18</td><td><b>証明書・シークレットの期限管理</b></td><td>SAML署名証明書・クライアントシークレット・APIトークンの期限一覧を、スケジュール実行で週1回集計して通知。更新手順はSkill化<span class="p">（毎週月曜に定期実行）idp-export/ から各アプリの証明書・シークレットの有効期限を抜き出し、60日以内に切れるものを一覧にして担当者を付けて。</span></td><td>「証明書の期限切れで全社ログイン不能」を防げる</td></tr>
+<tr><td>19</td><td><b>利用部門向けの周知とヘルプデスク準備</b></td><td>MFA展開・SSO切替のお知らせ、手順書、FAQ、ヘルプデスクの想定問答集とエスカレーション基準を作る。技術資料から平易な文章に書き直す<span class="p">MFA必須化（3/1開始）の全社向けお知らせ、スマホ機種変更時の手順、ヘルプデスク向け想定問答20問を作って。専門用語は使わずに。</span></td><td>問い合わせの急増を抑え、展開がスムーズになる</td></tr>
+<tr><td>20</td><td><b>製品選定・アーキテクチャ判断の並列調査</b></td><td>サブエージェントでIGA／IdP製品、IDaaSとオンプレ、ABACとRBACなどの論点を並行して調べ、RFPの評価表と判断の記録（ADR）にまとめる<span class="p">IGA製品3候補について、コネクタの充実度・SoD機能・棚卸し機能・ライセンス体系を並行して調べ、RFP評価表とADRの草案にして。</span></td><td>選定の根拠を記録でき、ステークホルダーへの説明が楽になる</td></tr>
+</table></div>
+
+<h2>横断：仕組み化と注意点</h2>
+<div class="note">
+<ul>
+<li><b>Skill化</b>：「新規アプリのSSO連携オンボーディング」「月次の棚卸し集計」などをSkillにして、手順を標準化する。</li>
+<li><b>Hooks</b>：コミット前に <code>client_secret</code>、秘密鍵、SAML証明書の秘密鍵などが混入していないかを自動でチェックする。</li>
+<li><b>CLAUDE.md</b>：用語（JML、SoD、エンタイトルメント等）、命名規則、アプリ台帳の場所、禁止事項を書いておき、毎回の説明を省く。</li>
+<li><b>データの取り扱い</b>：本番の個人情報・トークン・アサーションは扱わない。必ずマスキングするか、テストデータを使う。Claude Code自体の権限設定も最小にする（本番IdPの管理APIには触れさせない）。</li>
+<li><b>人の判断を残す</b>：権限付与・SoD例外の承認・ポリシー緩和は、必ず人が承認する前提で使う。</li>
+</ul>
+</div>
+</body>
+</html>

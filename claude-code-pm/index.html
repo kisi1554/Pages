@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ITプロジェクト管理における Claude Code 活用 20案</title>
+<style>
+body{font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;margin:2rem auto;max-width:1100px;padding:0 1rem;color:#222;line-height:1.6}
+h1{font-size:1.5rem;border-bottom:3px solid #c96442;padding-bottom:.3rem}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.92rem}
+th,td{border:1px solid #ddd;padding:.5rem;vertical-align:top}
+th{background:#f4ede8}
+tr:nth-child(even) td{background:#fafafa}
+code{background:#eee;padding:0 .25rem;border-radius:3px}
+.wrapx{overflow-x:auto}
+.cat{white-space:nowrap;font-weight:bold;color:#c96442}
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<p style="margin:0 0 1rem"><a href="../shigoto/" style="color:inherit">← しごとメニューへ</a></p>
+<h1>ITプロジェクト管理における Claude Code 活用 20案</h1>
+<p>領域：計画／進捗／品質／リスク／コミュニケーション／ナレッジ／運用・自動化</p>
+<div class="wrapx"><table>
+<tr><th>#</th><th>領域</th><th>活用方法</th><th>具体的なやり方</th><th>期待効果</th></tr>
+<tr><td>1</td><td class="cat">計画</td><td>要件からWBS・タスク分解</td><td>要件定義書やRFPを読ませ、成果物ベースのWBS・依存関係・マイルストーンをMarkdown/CSVで出力</td><td>計画立案の初速向上、抜け漏れ防止</td></tr>
+<tr><td>2</td><td class="cat">計画</td><td>工数見積りの叩き台</td><td>既存コード規模・類似機能・過去チケット実績を分析させ、三点見積り（楽観/最頻/悲観）を算出</td><td>見積り根拠の明文化、属人性低減</td></tr>
+<tr><td>3</td><td class="cat">計画</td><td>変更要求の影響範囲分析</td><td>仕様変更時に関連コード・API・DB・テストを横断検索させ、影響一覧と追加工数を提示</td><td>CR判断の迅速化、手戻り防止</td></tr>
+<tr><td>4</td><td class="cat">進捗</td><td>週次進捗レポート自動作成</td><td>Git履歴・マージ済みPR・クローズIssueを集計し、完了/仕掛り/遅延を報告書化</td><td>報告作成時間の削減、事実ベースの報告</td></tr>
+<tr><td>5</td><td class="cat">進捗</td><td>チケット棚卸し</td><td><code>gh api</code>等でIssueを取得し、重複・放置・粒度過大を検出、ラベル付け・分割案を提示</td><td>バックログの健全化</td></tr>
+<tr><td>6</td><td class="cat">進捗</td><td>定期ダイジェスト配信</td><td>スケジュール実行で毎朝「レビュー待ちPR・CI失敗・期限切れIssue」を要約</td><td>ボトルネックの早期発見</td></tr>
+<tr><td>7</td><td class="cat">品質</td><td>コードレビュー支援</td><td><code>/code-review</code>で一次レビューを自動化し、人は設計・業務観点に集中</td><td>レビュー滞留の解消、品質の底上げ</td></tr>
+<tr><td>8</td><td class="cat">品質</td><td>テスト計画・ケース生成</td><td>仕様書からテスト観点表・境界値ケースを生成、未テスト箇所をカバレッジから抽出</td><td>テスト網羅性向上</td></tr>
+<tr><td>9</td><td class="cat">品質</td><td>仕様と実装のトレーサビリティ</td><td>設計書の要件IDとコード・テストを突合し、トレーサビリティマトリクスと乖離リストを作成</td><td>監査・受入対応の効率化</td></tr>
+<tr><td>10</td><td class="cat">品質</td><td>技術的負債の棚卸し</td><td>TODO/FIXME、複雑度の高い関数、古い依存ライブラリを一覧化し優先度付け</td><td>負債返済計画の策定</td></tr>
+<tr><td>11</td><td class="cat">リスク</td><td>リスク・課題表の更新支援</td><td>議事録・チャット・Issueからリスク兆候を抽出し、影響度×発生確率で評価案を作成</td><td>リスクの見える化、エスカレーション判断支援</td></tr>
+<tr><td>12</td><td class="cat">リスク</td><td>セキュリティ・ライセンス監査</td><td><code>/security-review</code>や依存関係のライセンス・脆弱性チェックをリリース前に実施</td><td>リリース後事故・法務リスクの低減</td></tr>
+<tr><td>13</td><td class="cat">リスク</td><td>障害対応・ポストモーテム</td><td>ログ・スタックトレースから原因仮説を提示、時系列と再発防止策のポストモーテム草案を作成</td><td>MTTR短縮、振り返りの定着</td></tr>
+<tr><td>14</td><td class="cat">コミュニケーション</td><td>議事録→アクションアイテム起票</td><td>会議メモから決定事項・担当・期限を抽出し、Issueとして一括起票</td><td>「決めたのに誰もやらない」を防止</td></tr>
+<tr><td>15</td><td class="cat">コミュニケーション</td><td>ステークホルダー向け資料作成</td><td>技術的な進捗を経営・顧客向けの平易な言葉に変換し、HTMLダッシュボードやスライドを生成</td><td>説明コスト削減、合意形成の迅速化</td></tr>
+<tr><td>16</td><td class="cat">コミュニケーション</td><td>リリースノート自動生成</td><td>タグ間のコミット・PRから利用者向け／社内向けの2種類のリリースノートを作成</td><td>リリース作業の省力化</td></tr>
+<tr><td>17</td><td class="cat">ナレッジ</td><td>オンボーディング資料整備</td><td><code>/init</code>でCLAUDE.mdを作成、アーキテクチャ概要・用語集・開発手順を自動生成</td><td>新メンバーの立ち上がり期間短縮</td></tr>
+<tr><td>18</td><td class="cat">ナレッジ</td><td>技術選定・調査の並列実行</td><td>サブエージェントで複数ライブラリ／ベンダーを同時調査し比較表を作成</td><td>意思決定の迅速化と根拠の記録</td></tr>
+<tr><td>19</td><td class="cat">自動化</td><td>定型業務のスキル化</td><td>リリース手順・週報作成などをSkill（例 <code>/release</code>, <code>/weekly-report</code>）として登録</td><td>属人化の解消、手順の標準化</td></tr>
+<tr><td>20</td><td class="cat">自動化</td><td>Hooksによるルール強制</td><td>コミット規約、秘密情報混入チェック、テスト必須などをHooksで自動実行</td><td>プロセス遵守の仕組み化、レビュー負荷軽減</td></tr>
+</table></div>
+<p>※ 専門技術分野（例：インフラ、組込み、Web、データ基盤など）をいただければ、各案を分野特化の具体例・プロンプト例に落とし込みます。</p>
+</body>
+</html>
