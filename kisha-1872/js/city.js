@@ -54,7 +54,7 @@ Object.assign(World.prototype, {
       } else this.steelBridgeSeg(b, s, s1, P);
       for (let q = Math.ceil(s / 1.0) * 1.0; q < s1; q += 1.0) for (const off of OFFS) this.sleeper(b, q, off, sleeperCol);
       for (const off of OFFS) for (const side of [-1, 1]) this.railSeg(b, s, s1, off + side * GAUGE / 2);
-      if (Math.floor(s / 48) !== Math.floor(s1 / 48)) this.catenary(Math.floor(s1 / 48) * 48, river, tunnelAt(Math.floor(s1 / 48) * 48, 6));
+      if (ERA.catenary !== false && Math.floor(s / 48) !== Math.floor(s1 / 48)) this.catenary(Math.floor(s1 / 48) * 48, river, tunnelAt(Math.floor(s1 / 48) * 48, 6));
     }
     void TO;
     for (const s of [this.sB - 2]) {
@@ -228,7 +228,8 @@ Object.assign(World.prototype, {
       const w = 9 + rng() * 8, dp = 9 + rng() * 8;
       if (factory) { factoryBuilding(b, rng, w + 10, dp + 10); this.chimneys.push([x + 4, gh + 26, z]); this.mh([x, z], w + 10, dp + 10, ang); continue; }
       let floors;
-      if (now) floors = near && rng() < 0.4 ? 15 + Math.floor(rng() * 30) : 2 + Math.floor(rng() * rng() * 10);
+      if (ERA.future) floors = rng() < (near ? 0.6 : 0.3) ? 20 + Math.floor(rng() * 45) : 4 + Math.floor(rng() * 10);
+      else if (now) floors = near && rng() < 0.4 ? 15 + Math.floor(rng() * 30) : 2 + Math.floor(rng() * rng() * 10);
       else if (taisho) floors = near && rng() < 0.15 ? 2 + Math.floor(rng() * 2) : 0;
       else floors = near && rng() < 0.3 ? 3 + Math.floor(rng() * 4) : (rng() < 0.8 ? 0 : 2 + Math.floor(rng() * 2));
       if (floors === 0) { house58(b, rng, w * 0.7, dp * 0.7); this.mh([x, z], w * 0.7, dp * 0.7, ang); }
@@ -252,6 +253,15 @@ Object.assign(World.prototype, {
     if (ERA.landmark) {
       const p = Route.world(kmToS(0.15), 330); tallTower(this.at(p[0], this.ground(p[0], p[1]), p[1], 0.4), 296, 48, hex('#b8c2c8'));
       for (let i = 0; i < 5; i++) { const q = Route.world(kmToS(0.3 + i * 0.25), 230 + (i % 2) * 120); tallTower(this.at(q[0], this.ground(q[0], q[1]), q[1], 0.4), 90 + i * 25, 30, hex(['#cfd6da', '#9fb4c2', '#d8d2c8'][i % 3])); }
+    }
+    // そうぞうの そらとぶ くるま
+    if (ERA.future) for (let i = 0; i < 70; i++) {
+      const s = this.sA + rng() * (this.sB - this.sA), p = Route.world(s, (rng() - 0.5) * 900);
+      const b = this.at(p[0], 35 + rng() * 60, p[1], rng() * 6.28);
+      b.setSway(1, 0, -20, 0.06, rng(), 3);
+      b.ellip(0, 0, 0, 1.4, 0.8, 2.6, hex(['#f2f2f2', '#3a8ed8', '#e94e4e', '#f2c230'][i % 4]), 8, 4);
+      b.box(-1.0, -0.3, -1.6, 1.0, -0.2, 1.6, [0.3, 1.5, 1.9]);
+      b.noSway();
     }
     if (ERA.skytree) { const p = Route.world(kmToS(31.6), 1350); skytree(this.at(p[0], Math.max(0, this.ground(p[0], p[1])), p[1], 0)); }
   },
@@ -284,7 +294,7 @@ function building(b, rng, w, d, floors, now) {
   const wall = tall ? hex(['#9fb4c2', '#b8c2c8', '#8fa0ad', '#cfd6da'][Math.floor(rng() * 4)]) : now ? hex(['#d8d4cc', '#bfbab0', '#e6e2da', '#a9a7a2', '#c9b9a0'][Math.floor(rng() * 5)]) : hex(['#b4ab98', '#a59d8c', '#c4bba6', '#988f80'][Math.floor(rng() * 4)]);
   const win = tall ? hex('#4c6578') : hex('#3c4852');
   b.box(-w / 2, 0, -d / 2, w / 2, H, d / 2, wall);
-  if (tall) { for (let y = fh * 3; y < H; y += fh * 3) b.box(-w / 2 - 0.05, y, -d / 2 - 0.05, w / 2 + 0.05, y + 0.5, d / 2 + 0.05, hex('#dfe3e6')); }
+  if (tall) { for (let y = fh * 3; y < H; y += fh * 3) b.box(-w / 2 - 0.05, y, -d / 2 - 0.05, w / 2 + 0.05, y + 0.5, d / 2 + 0.05, ERA.future ? [0.35, 1.5, 1.9] : hex('#dfe3e6')); }
   else { const st = Math.max(1, Math.ceil(floors / 5)); for (let f = 0; f < floors; f += st) b.box(-w / 2 - 0.04, f * fh + 1.1, -d / 2 - 0.04, w / 2 + 0.04, f * fh + 1.1 + (st > 1 ? fh * st - 2.2 : 1.3), d / 2 + 0.04, win); }
   b.box(-w / 4, H, -d / 4, w / 4, H + 2, d / 4, wall);
   if (!now && rng() < 0.3) b.box(-w / 2 + 1, H, -d / 2 + 1, -w / 2 + 2, H + 3, -d / 2 + 2, hex('#7a5a40'));

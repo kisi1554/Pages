@@ -1,11 +1,11 @@
 'use strict';
 // きしゃ（1ごう きかんしゃの なかま ＋ イギリスふうの きゃくしゃ）と うごき
 
-const LOCO_GREEN = hex('#2f5e3c'), LOCO_LINE = hex('#c9a23a'), LOCO_RED = hex('#a3322a');
+const LOCO_GREEN = hex('#2f5e3c'), LOCO_LINE0 = hex('#c9a23a'), LOCO_LINE = LOCO_LINE0, LOCO_RED = hex('#a3322a');
 
-function buildLoco() {
+function buildLoco(pal) {
   const b = new MeshBuilder(8192);
-  const G = LOCO_GREEN, K = hex('#1b1b1d'), R = LOCO_RED, B = C.brass;
+  const G = pal ? pal.G : LOCO_GREEN, K = hex('#1b1b1d'), R = pal ? pal.R : LOCO_RED, B = C.brass, LOCO_LINE = pal ? pal.L : LOCO_LINE0;
   // わく・デッキ
   b.box(-0.44, 0.45, -3.6, -0.36, 1.15, 4.0, R); b.box(0.36, 0.45, -3.6, 0.44, 1.15, 4.0, R);
   b.box(-1.12, 1.1, -3.65, 1.12, 1.2, 4.0, K);
@@ -278,13 +278,36 @@ function buildRoomPeople(cls, seed, skip) {
 // ---- きしゃ ぜんたい ---------------------------------------------------------
 class Train {
   constructor(r, kind = 'sl', light = false) {
-    this.r = r; this.kind = kind; this.emu = kind !== 'sl'; this.off = 0;
+    this.r = r; this.kind = kind; this.emu = kind !== 'sl' && kind !== 'c51'; this.off = 0;
+    this.coachEmu = kind === 'c51';
     this.coachWheel = r.mesh(buildWheel(0.46, 10, hex('#2a2a2a'), hex('#202022')));
     if (this.emu) {
-      const roles = ERA.cars === 3 ? ['head', 'panto', 'head'] : ['head', 'mid', 'panto', 'mid', 'panto', 'head'];
+      const roles = ERA.cars === 2 ? ['head', 'head'] : ERA.cars === 3 ? ['head', 'panto', 'head'] : ['head', 'mid', 'panto', 'mid', 'panto', 'head'];
       this.cars = roles.map((role, i) => {
-        const e = buildEMU(kind, role === 'panto' ? 'panto' : role, 300 + i, !light, i === (roles.length > 3 ? 2 : 1));
+        this.seatCar = roles.length > 3 ? 2 : roles.length === 3 ? 1 : 0;
+        const e = buildEMU(kind, role === 'panto' ? 'panto' : role, 300 + i, !light, i === this.seatCar);
         return { type: i === 0 ? 'loco' : 'emu', len: EMU.len, half: EMU.len / 2, axles: [EMU.bogie + 1.05, EMU.bogie - 1.05, -EMU.bogie + 1.05, -EMU.bogie - 1.05], flip: i === roles.length - 1, mesh: r.mesh(e.mb), roomPeople: e.people };
+      });
+      this.length = this.cars.reduce((a, c) => a + c.len, 0);
+      this.reset(0, 1);
+      return;
+    }
+    if (kind === 'c51') {
+      // しょうわの おおきな じょうき きかんしゃ（C51 ふう）と ぶどういろの きゃくしゃ
+      const pal = { G: hex('#1e1e20'), R: hex('#8a2a22'), L: hex('#9a9a96') };
+      this.locoMesh = r.mesh(buildLoco(pal));
+      this.fireMesh = r.mesh(buildFire());
+      this.drvWheel = r.mesh(buildWheel(0.68, 16, hex('#1e1e20'), hex('#2a2a2c')));
+      this.leadWheel = r.mesh(buildWheel(0.52, 10, hex('#1e1e20'), hex('#2a2a2c')));
+      this.rodB = new MeshBuilder(512); this.rodMesh = null;
+      const SC = 1.3;
+      this.cars = [{ type: 'loco', len: 8.3 * SC, half: 8.3 * SC / 2, sc: SC, mesh: this.locoMesh },
+        { type: 'tender', len: 7.6, half: 3.8, axles: [2.6, 1.4, -1.4, -2.6], bogie: 2.0, mesh: r.mesh(buildTender()) }];
+      this.seatCar = 3;
+      ['mid', 'mid', 'mid', 'mid', 'obs'].forEach((role, i) => {
+        const e = buildEMU('budo', role, 400 + i, !light, i + 2 === this.seatCar);
+        this.cars.push({ type: 'emu', len: EMU.len + (role === 'obs' ? 1.6 : 0), half: (EMU.len + (role === 'obs' ? 1.6 : 0)) / 2, bogie: EMU.bogie,
+          axles: [EMU.bogie + 1.05, EMU.bogie - 1.05, -EMU.bogie + 1.05, -EMU.bogie - 1.05], mesh: r.mesh(e.mb), roomPeople: e.people });
       });
       this.length = this.cars.reduce((a, c) => a + c.len, 0);
       this.reset(0, 1);
@@ -320,7 +343,7 @@ class Train {
     let off = 0;
     for (const car of this.cars) {
       const c = this.s - this.dir * (off + car.half);
-      const a = this.emu ? EMU.bogie : 1.9;
+      const a = car.bogie || (this.emu ? EMU.bogie : 1.9);
       const pf = Route.world(c + this.dir * a, this.off), pr = Route.world(c - this.dir * a, this.off);
       const fx = pf[0] - pr[0], fz = pf[1] - pr[1], l = Math.hypot(fx, fz) || 1;
       const f = [fx / l, 0, fz / l], rgt = [-f[2], 0, f[0]];
@@ -329,6 +352,7 @@ class Train {
       const up = V3.norm([rgt[0] * sway, 1, rgt[2] * sway]);
       car.m = M4.basis([(pf[0] + pr[0]) / 2, RAIL_Y + Math.abs(Math.sin(this.dist * 2.4 + off)) * 0.006 * Math.min(1, this.v / 8), (pf[1] + pr[1]) / 2], V3.cross(f, up), up, f);
       if (car.flip) car.m = M4.mul(car.m, M4.rotY(Math.PI));
+      if (car.sc) car.m = M4.mul(car.m, M4.scale(car.sc, car.sc, car.sc));
       car.center = c; car.pos = [(pf[0] + pr[0]) / 2, RAIL_Y, (pf[1] + pr[1]) / 2]; car.fwd = f;
       off += car.len;
     }
@@ -366,7 +390,7 @@ class Train {
     this.pressure = clamp(this.pressure, 0, 1.15);
     const pf = clamp((this.pressure - 0.12) / 0.55, 0, 1);
     this.pf = pf;
-    const vmax = 6 + 12 * this.reg;
+    const vmax = (ERA.vmax || 18) * (0.333 + 0.667 * this.reg);
     const trac = 0.78 * this.reg * pf * Math.max(0, 1 - this.v / vmax);
     const res = (this.v > 0.01 ? 0.012 + 0.00022 * this.v * this.v : 0);
     const brk = this.brake * (ctrl.emergency ? 2.2 : 1.1);
@@ -382,7 +406,7 @@ class Train {
   }
   // カメラの せきを あける
   setRoomSeat(carIdx, seatId) {
-    if (this.emu) return;
+    if (this.emu || this.coachEmu) return;
     this.cars.forEach((car, i) => {
       if (car.type !== 'coach') return;
       const skip = i === carIdx ? seatId : null;
@@ -490,7 +514,23 @@ class Smoke {
 
 // ---- でんしゃ（1958・2026） ---------------------------------------------------------
 const EMU = { L: 13.2, len: 13.6, W: 2.8, fl: 1.2, roof: 3.6, bogie: 4.3 };
+// たんすいしゃ
+function buildTender() {
+  const b = new MeshBuilder(2048), K = hex('#1e1e20');
+  b.box(-1.25, 0.95, -3.6, 1.25, 1.15, 3.6, K);
+  b.box(-1.2, 1.15, -3.5, 1.2, 3.1, 3.4, K);
+  b.box(-1.21, 2.9, -3.5, 1.21, 2.95, 3.4, hex('#6a6a66'));
+  const rng = makeRng(51);
+  for (let i = 0; i < 16; i++) b.ellip(-0.9 + rng() * 1.8, 3.15 + rng() * 0.15, 0.6 + rng() * 2.6, 0.28, 0.18, 0.26, hex('#151515'), 5, 3);
+  b.cylY(0, 3.1, -2.6, 0.35, 0.35, 0.2, 8, K);
+  for (const z of [2.0, -2.0]) b.box(-1.3, 0.35, z - 1.2, 1.3, 0.95, z + 1.2, hex('#2a2a2c'));
+  return b;
+}
 const LIVERY = {
+  budo: { base: hex('#4a2a26'), band: hex('#4a2a26'), skirt: hex('#2a1a16'), roof: hex('#2b2b2b'), seat: hex('#4a5a8a'), inner: hex('#a07a4f'), win: [1.85, 2.65] },
+  mirai: { base: hex('#f4f6f8'), band: [0.25, 1.55, 1.9], skirt: hex('#2a3440'), roof: hex('#c8ced4'), seat: hex('#3a4a8a'), inner: hex('#eef2f6'), win: [1.9, 2.8] },
+  yokosuka: { base: hex('#cfd4d8'), band: hex('#1f3f8f'), band2: hex('#efe2c0'), roof: hex('#a9aeb2'), seat: hex('#3d63a8'), inner: hex('#eef0f0'), win: [1.95, 2.85], flat: true },
+  enoden: { base: hex('#efe6c8'), band: hex('#2f6b3a'), skirt: hex('#2f6b3a'), roof: hex('#6a6a66'), seat: hex('#8a4a3a'), inner: hex('#d8ccb0'), win: [1.85, 2.7], flatFront: true },
   kodama: { base: hex('#efe3c2'), band: hex('#a8233a'), skirt: hex('#a8233a'), roof: hex('#9a9a98'), seat: hex('#4a6a9a'), inner: hex('#e8e2d2'), win: [1.82, 2.72] },
   shonan: { base: hex('#2f6e3a'), band: hex('#ea7a2c'), skirt: hex('#2f6e3a'), roof: hex('#5f6b5a'), seat: hex('#4a6a7a'), inner: hex('#dcd6c4'), win: [1.82, 2.7], flatFront: true },
   wood: { base: hex('#5a3a24'), band: hex('#5a3a24'), skirt: hex('#3e2818'), roof: hex('#3a3a38'), seat: hex('#5a6a3a'), inner: hex('#a07a4f'), win: [1.85, 2.65], flatFront: true },
@@ -540,6 +580,17 @@ function buildEMU(kind, role, seed, pass = true, camRow = false) {
     }
   }
   if (role !== 'head') b.box(-hw, fl, hl - 0.04, hw, roof, hl, lv.base);
+  if (role === 'obs') {
+    // うしろの デッキ（てんぼうしゃ）
+    const z0 = -hl - 1.6, brass = C.brass;
+    b.box(-hw, fl - 0.1, z0, hw, fl, -hl, hex('#3a2a20'));
+    for (let x = -hw; x <= hw + 0.01; x += 0.3) b.box(x - 0.025, fl, z0, x + 0.025, fl + 1.05, z0 + 0.05, brass);
+    for (const sx of [-1, 1]) b.box(sx * hw - 0.03, fl, z0, sx * hw + 0.03, fl + 1.05, -hl, brass);
+    b.box(-hw, fl + 1.0, z0, hw, fl + 1.06, -hl, brass);
+    b.arcRoof(0, roof, -hl - 0.8, W + 0.06, 1.6, 0.32, lv.roof, 8);
+    b.box(-0.55, 2.0, z0 - 0.05, 0.55, 2.8, z0, hex('#e8dcc0'));
+    b.ellip(0, 2.4, z0 - 0.06, 0.32, 0.32, 0.02, hex('#3a5a8a'), 10, 3);
+  }
   b.box(-hw, fl, -hl, hw, roof, -hl + 0.04, lv.base);
   // やね
   b.arcRoof(0, roof, 0, W + 0.06, L, 0.32, lv.roof, 8);

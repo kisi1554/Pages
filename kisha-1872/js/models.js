@@ -68,7 +68,7 @@ function person(b, opt = {}) {
   else if (style === 'lady') { b.cylY(0, hy + 0.1, 0, 0.26, 0.24, 0.04, 10, hex('#e8dcc0')); b.ellip(0.1, hy + 0.16, 0, 0.06, 0.05, 0.06, hex('#c0392b'), 5, 3); }
   else if (style === 'staff') { b.cylY(0, hy + 0.08, 0, 0.14, 0.14, 0.12, 8, C.navy); b.box(-0.1, hy + 0.06, 0.08, 0.1, hy + 0.09, 0.2, C.black); }
   else if (style === 'farmer') b.cylY(0, hy + 0.06, 0, 0.34, 0.0, 0.2, 8, C.straw);
-  else if (style !== 'woman' && style !== 'biz' && style !== 'modern' && ERA.steam && rng() < 0.35) b.box(-0.03, hy + 0.12, -0.12, 0.03, hy + 0.17, 0.08, C.hair); // まげ
+  else if (style !== 'woman' && style !== 'biz' && style !== 'modern' && ERA.meiji && rng() < 0.35) b.box(-0.03, hy + 0.12, -0.12, 0.03, hy + 0.17, 0.08, C.hair); // まげ
   b.pop();
 }
 

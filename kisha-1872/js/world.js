@@ -43,7 +43,7 @@ class World {
       ['scenery', () => this.legScenery()],
       ['far', () => this.farLand()],
     ];
-    if (!ERA.steam) return [
+    if (!ERA.meiji) return [
       ['grid', () => this.terrainGrid()],
       ['terrain', () => this.terrainMesh()],
       ['track', () => this.trackModern()],
@@ -109,7 +109,7 @@ class World {
       const f = Noise.fbm(x * 0.01, z * 0.01, 2);
       return lerp3(hex('#4d6a2b'), hex('#3a5626'), f);
     }
-    if (!ERA.steam) return this.cellColorModern(x, z, s, d, h, r, c);
+    if (!ERA.meiji) return this.cellColorModern(x, z, s, d, h, r, c);
     const town = townAt(s), road = roadAt(s);
     if (town > 0.45 && Math.abs(d - road) < 25 + town * 55 && d < c - 40) return vary(hex('#a8977a'), () => r, 0.05);
     if (Math.abs(d) < 14) return vary(hex('#7c8f45'), () => r, 0.08);
@@ -816,7 +816,7 @@ function makeSignAtlas() {
   // ます: 0〜19 = えき（ひだりの れつ）、20〜39 = おいわい・まちの かんばん（みぎの れつ）
   const draw = (i, big, small, roma, bg, fg) => {
     const x = i >= 20 ? 512 : 0, y = (i % 20) * 128;
-    const modern = !ERA.steam && i < 20;
+    const modern = !ERA.meiji && i < 20;
     g.fillStyle = modern ? '#1f4f8f' : '#3a2a1e'; g.fillRect(x, y + 2, 512, 124);
     g.fillStyle = modern ? '#ffffff' : bg; g.fillRect(x + 8, y + 10, 496, 108);
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';

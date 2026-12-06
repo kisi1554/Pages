@@ -52,7 +52,7 @@ class MapView {
       for (const [km, d, text, kana, type] of LAND.labels) { const p = at(kmToS(km), d); L.push({ x: p[0], z: p[1], text, kana, min: 0.04, type: type || 'place' }); }
       return L;
     }
-    const old = ERA.steam;
+    const old = ERA.meiji;
     const add = (p, text, kana, min, type = 'place', only) => { if (only === 'old' && !old) return; L.push({ x: p[0], z: p[1], text, kana, min, type }); };
     const y = GEO[0], sb = GEO[GEO.length - 1];
     add(at(y.s - PLAT_LEN - 330, 40), '外国人居留地', 'がいこくじん きょりゅうち', 0.18, 'old');

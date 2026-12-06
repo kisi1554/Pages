@@ -56,6 +56,11 @@ function legTerrain(L, s, d, x, z) {
     const q = Math.hypot((x - k.x) / k.rx, (z - k.z) / k.rz) + (Noise.n2(x * 0.008, z * 0.008) - 0.5) * 0.25;
     if (q < 1.15) h = lerp(h, low - 1, smooth((1.15 - q) / 0.2));
   }
+  // しま
+  if (L.islands) for (const k of L.islands) {
+    const q = Math.hypot(x - k.x, z - k.z) / k.r + (Noise.n2(x * 0.02, z * 0.02) - 0.5) * 0.25;
+    if (q < 1.3) h = Math.max(h, lerp(low - 1, k.h * Math.max(0, 1 - q * q) + 1.5, smooth((1.3 - q) / 0.35)));
+  }
   // よこぎる かわ（はしを かける）
   for (const r of L.rivers) {
     const wob = Math.sin(d * 0.006 + r.km) * 30 * smooth((Math.abs(d) - 60) / 300);
@@ -277,7 +282,7 @@ Object.assign(World.prototype, {
         this.count('tree');
         continue;
       }
-      if (h < LAND.waterY + 1.5 || Math.abs(d) < 30 || riverAt(s, 20) || tunnelAt(s, 30)) continue;
+      if (h < LAND.waterY + 1.5 || Math.abs(d) < (LAND.tight ? 9 : 30) || riverAt(s, 20) || tunnelAt(s, 30)) continue;
       if (stationAt(s, 40) && d > -40 && d < 26) continue;
       if (Math.abs(d - roadAt(s)) < 9) continue;
       const tw = towers.find((q) => s > q.s0 && s < q.s1 && d > q.d0 && d < q.d1);
@@ -286,8 +291,8 @@ Object.assign(World.prototype, {
       if (rng() > p * (Math.abs(d) < 400 ? 1 : 0.4)) continue;
       const t = Route.tan(s), ang = Math.atan2(t[0], t[1]), gh = this.ground(x, z), b = this.at(x, gh - 0.1, z, ang);
       if (tw) { const H = tw.h0 + rng() * (tw.h1 - tw.h0); const w = 22 + rng() * 14; building(b, rng, w, w, Math.round(H / 3.4), true); this.mh([x, z], w, w, ang); continue; }
-      const w = 8 + rng() * 7, dp = 8 + rng() * 7;
-      if (u > 0.6 && rng() < 0.7) { building(b, rng, w, dp, 2 + Math.floor(rng() * rng() * 9), true); this.mh([x, z], w, dp, ang); }
+      const w = (LAND.tight ? 6 : 8) + rng() * 7, dp = (LAND.tight ? 6 : 8) + rng() * 7;
+      if (u > 0.6 && rng() < 0.7) { building(b, rng, w, dp, (LAND.tight ? 2 + Math.floor(rng() * 2) : 2 + Math.floor(rng() * rng() * 9)), true); this.mh([x, z], w, dp, ang); }
       else { house58(b, rng, w * 0.75, dp * 0.75); this.mh([x, z], w * 0.75, dp * 0.75, ang); }
       this.count('bldg');
     }

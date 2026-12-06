@@ -2,7 +2,7 @@
 // じだいを ふやす（1914・1964・1987）と、よこはま→かわぐちこ りょこうの せんろ（ちゅうおうせん・ふじきゅう）
 
 // いまある じだいの せってい
-Object.assign(ERAS[1872], { look: 'meiji', depart: 'pea', announce: 'old', order: 0 });
+Object.assign(ERAS[1872], { meiji: true, look: 'meiji', depart: 'pea', announce: 'old', order: 0 });
 Object.assign(ERAS[1958], { look: 'old', reclaim: '1958', dome: false, depart: 'bell', announce: 'old', motor: '1958', order: 2,
   introV: 'しょうわ33ねん。よこはまえき。でんしゃの とっきゅう こだまに のろう' });
 Object.assign(ERAS[2026], { look: 'now', reclaim: '2026', dome: true, depart: 'chime', announce: 'now', motor: 'vvvf', order: 5,

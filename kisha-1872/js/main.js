@@ -92,7 +92,7 @@ function loadEra(id, first, onDone) {
   game.era = id; if (!ERAS[id].leg) { save.era = id; store(); }
   game.dir = save.dir;
   $('gl').style.filter = ERA.filter || '';
-  document.body.dataset.era = id;
+  document.body.dataset.era = id; document.body.dataset.steam = ERAS[id].steam ? '1' : '0';
   renderTitleOptions();
   world = new World();
   const steps = world.build();
@@ -158,7 +158,7 @@ function renderTitleOptions() {
   $('btnVoiceT').textContent = vt; $('menuVoice').textContent = vt; $('wVoice').textContent = save.voice ? '🗣️' : '🤐';
   syncVoice();
 }
-function eraText(st) { return ERA.steam ? STATION_TEXT[st.id] : (ERA_TEXT[ERA.id][st.id] || { emoji: '🚉', title: st.kanji, body: '', note: '' }); }
+function eraText(st) { return ERA.meiji ? STATION_TEXT[st.id] : (ERA_TEXT[ERA.id][st.id] || { emoji: '🚉', title: st.kanji, body: '', note: '' }); }
 function stampKey(st, era = ERA.id) { return era === '1872' ? st.id : era + ':' + st.id; }
 function renderEraTitle() {
   $('tKicker').innerHTML = `${ERA.kicker} <b>${ERA.year}</b>`;
@@ -171,7 +171,7 @@ function renderEraTitle() {
   $('btnWalk').classList.toggle('hide', !ERA.town);
   document.querySelectorAll('.eraOpt').forEach((el) => el.classList.toggle('hide', !!ERA.leg));
   $('btnWhistle').innerHTML = ERA.steam ? '📯<small>きてき</small>' : '📢<small>けいてき</small>';
-  $('tFoot').textContent = ERA.leg ? 'ほごしゃの かたへ：よこはま→かわぐちこ（とうかいどうせん・ちゅうおうせん かいそく・ふじきゅう）を もとにした 3D たいけんです。ちゅうおうせんは 1/8、ふじきゅうは やく 1/4 に ちぢめた イメージで、ちけい・まちなみ・車両は つくりものです。' : ERA.steam ? 'ほごしゃの かたへ：1872年（明治5年）開業時の 新橋〜横浜（約29km・駅は6つ）を もとにした 3D たいけんです。景色は 当時の 地形を 1/4 に ちぢめた イメージです。'
+  $('tFoot').textContent = ERA.leg ? 'ほごしゃの かたへ：でんしゃ りょこう（のりかえ あり）を もとにした 3D たいけんです。せんろは ちぢめた イメージで、ちけい・まちなみ・車両は つくりものです。' : ERA.future ? 'ほごしゃの かたへ：2050年は つくりものの「そうぞうの みらい」です。実際の計画ではありません。' : ERA.steam ? 'ほごしゃの かたへ：1872年（明治5年）開業時の 新橋〜横浜（約29km・駅は6つ）を もとにした 3D たいけんです。景色は 当時の 地形を 1/4 に ちぢめた イメージです。'
     : `ほごしゃの かたへ：${ERA.year}年の 横浜〜東京（約29km）を もとにした 3D たいけんです。線路は 1872年と おなじ 海ぞいの みちを 1/4 に ちぢめ、まちなみ・車両は イメージです。`;
 }
 function syncVoice() { Voice.on = !!(save.voice && snd.on); if (!Voice.on) Voice.stop(); }
@@ -328,7 +328,7 @@ function setCam(c, instant) {
   if (c === 'window' && train.emu) cams.window.yaw = 0;
   updateCamBtns();
   roomSeatSync();
-  if (ERA.steam && (c === 'room' || c === 'window') && !game.ticketDone && (game.state === 'run' || game.state === 'ready')) {
+  if (ERA.meiji && (c === 'room' || c === 'window') && !game.ticketDone && (game.state === 'run' || game.state === 'ready')) {
     game.ticketDone = true;
     setTimeout(() => { if (game.cam === 'room' || game.cam === 'window') openTicket(true); }, 2200);
   }
@@ -340,10 +340,10 @@ const EMU_SEATS = {
   e233: [{ x: -0.95, z: 0.9, y: 1.12, look: Math.PI / 2 }, { x: 0, z: -1.5, y: 1.55, look: 0 }, { x: 0.2, z: -1.5, y: 1.55, look: Math.PI }],
 };
 function camSeat() {
-  if (train.emu) {
+  if (train.emu || train.coachEmu) {
     if (game.cam !== 'window' && game.cam !== 'room') return null;
-    const L = LIVERY[train.kind].flat ? EMU_SEATS.e233 : EMU_SEATS.kodama;
-    return { car: train.cars.length > 3 ? 2 : 1, seat: L[cams.room.seat % L.length] };
+    const L = LIVERY[train.kind] && LIVERY[train.kind].flat ? EMU_SEATS.e233 : EMU_SEATS.kodama;
+    return { car: train.seatCar, seat: L[cams.room.seat % L.length] };
   }
   if (game.cam === 'window') { const sl = seatList(1); return { car: 1, cls: 1, seat: cams.window.side < 0 ? sl[0] : sl[2] }; }
   if (game.cam === 'room') { const cls = cams.room.cls, sl = seatList(cls); return { car: ROOM_CAR[cls], cls, seat: sl[cams.room.seat % sl.length] }; }
@@ -399,7 +399,7 @@ function arrive(st, D) {
   const final = game.nextIdx >= game.order.length - 1;
   Voice.say(ERA.announce === 'now' ? (final ? `${st.kana}、${st.kana}です。ごじょうしゃ ありがとう ございました` : `${st.kana}、${st.kana}です`) : `${st.kana}ー、${st.kana}ー`, ERA.announce === 'now' ? 'conductor' : 'staff');
   game.nextIdx++;
-  if (final && game.trip && game.trip.idx < TRIP.legs.length - 1) {
+  if (final && game.trip && game.trip.idx < game.trip.cfg.legs.length - 1) {
     game.trip.results.push(...game.results);
     setTimeout(() => showTransfer(), 2000);
   } else if (final) {
@@ -414,7 +414,7 @@ function arrive(st, D) {
 }
 // のりかえ
 function showTransfer() {
-  const tx = TRIP.transfer[ERA.id];
+  const tx = game.trip.cfg.transfer[ERA.id];
   $('cardEmoji').textContent = tx.emoji;
   $('cardTitle').innerHTML = rb(tx.title);
   $('cardBody').innerHTML = rb(tx.body);
@@ -425,15 +425,16 @@ function showTransfer() {
   $('cardGo').onclick = () => {
     $('card').classList.add('hide'); $('hud').classList.add('hide'); Voice.stop();
     game.trip.idx++;
-    const next = TRIP.legs[game.trip.idx], mode = game.mode, clock = game.clock;
+    const next = game.trip.cfg.legs[game.trip.idx], mode = game.mode, clock = game.clock;
     loadEra(next, false, () => { game.dir = 1; game.clock = clock; startGame(mode, { noSlip: true, keepTrip: true, keepClock: true }); });
   };
   $('card').classList.remove('hide');
   Voice.say(tx.title + '。' + tx.body, 'narrator');
 }
-function startTrip(mode) {
+function startTrip(mode, id = 'kawaguchiko') {
   snd.init(); Voice.unlock();
-  game.trip = { idx: 0, results: [], clock0: ENVS[game.tod].clock };
+  const TRIP = TRIPS[id];
+  game.trip = { idx: 0, results: [], clock0: ENVS[game.tod].clock, cfg: TRIP };
   game.dir = 1;
   const go = () => startGame(mode, { keepTrip: true });
   if (ERA.id !== TRIP.legs[0] || game.dir !== save.dir) { save.dir = 1; loadEra(TRIP.legs[0], false, go); } else go();
@@ -445,8 +446,8 @@ function passStation(st) {
 }
 function finish() {
   save.trips++;
-  if (ERA.steam) save.badges.zenku = true; else if (!ERA.leg) save.badges['era' + ERA.id] = true;
-  if (game.trip) save.badges.trip = true;
+  if (ERA.meiji) save.badges.zenku = true; else if (!ERA.leg) save.badges['era' + ERA.id] = true;
+  if (game.trip) save.badges[game.trip.cfg.badge] = true;
   if (game.dir < 0) save.badges.kaeri = true;
   if (game.tod === 'yugata') save.badges.yugata = true;
   if (game.mode === 'manual') save.badges.kikanshi = true;
@@ -499,9 +500,9 @@ function autopilot() {
   if (D < 0.6 && v < 0.8) return { reg: 0, brake: 1 };
   if (need > bdec || (D < 14 && v > Math.sqrt(2 * bdec * Math.max(D, 0.1)) + 0.3)) return { reg: 0, brake: clamp(need / 1.05, 0.25, 1) };
   let vt = ERA.cruise;
-  if (ERA.steam && riverAt(train.s, 40)) vt = 11;
+  if (ERA.meiji && riverAt(train.s, 40)) vt = 11;
   if (D < 30) vt = Math.max(1.5, Math.sqrt(2 * bdec * 0.6 * D));
-  const reg = v < vt - 2 ? 1 : ERA.steam ? clamp((vt + 0.5 - 6) / 12, 0.08, 1) : clamp((vt / ERA.vmax - 0.3) / 0.7 + 0.06, 0.08, 1);
+  const reg = v < vt - 2 ? 1 : ERA.steam ? clamp(((vt + 0.5) / ERA.vmax - 0.333) / 0.667, 0.08, 1) : clamp((vt / ERA.vmax - 0.3) / 0.7 + 0.06, 0.08, 1);
   return { reg: v > vt + 0.3 ? 0 : reg, brake: v > vt + 1.5 ? 0.3 : 0 };
 }
 
@@ -573,7 +574,7 @@ function checkStations() {
 }
 function checkSpots() {
   const km = sToKm(train.s);
-  for (const sp of (ERA.steam ? SPOTS : ERA_SPOTS[ERA.id])) {
+  for (const sp of (ERA.meiji ? SPOTS : ERA_SPOTS[ERA.id])) {
     if (game.spotsShown.has(sp)) continue;
     const crossed = game.dir > 0 ? (game.lastKm < sp.km && km >= sp.km) : (game.lastKm > sp.km && km <= sp.km);
     if (crossed || (sp.both && game.dir > 0 && km >= sp.km && game.lastKm <= sp.km + 0.05)) {
@@ -665,10 +666,11 @@ function camTarget() {
       break;
     }
     case 'window': {
-      const c = cams.window, car = train.cars[train.emu ? (train.cars.length > 3 ? 2 : 1) : 1];
+      const ce = train.emu || train.coachEmu;
+      const c = cams.window, car = train.cars[ce ? train.seatCar : 1];
       const side = c.side;
       const fl2 = train.emu && LIVERY[train.kind].flat;
-      eye = M4.pt(car.m, train.emu ? [side * (1.4 - c.dist), EMU.fl + (fl2 ? 1.5 : 1.12), fl2 ? 1.55 : 0.05] : [side * (1.15 - c.dist), COACH.fl + 1.15, -0.5]);
+      eye = M4.pt(car.m, ce ? [side * (1.4 - c.dist), EMU.fl + (fl2 ? 1.5 : 1.12), fl2 ? 1.55 : 0.05] : [side * (1.15 - c.dist), COACH.fl + 1.15, -0.5]);
       const yaw = c.yaw, p = c.pitch;
       const dl = [side * Math.cos(yaw) * Math.cos(p), Math.sin(p), Math.sin(yaw) * Math.cos(p)];
       tgt = V3.add(eye, M4.dir(car.m, dl));
@@ -680,7 +682,7 @@ function camTarget() {
       const sway = Math.sin(train.dist * 1.1) * 0.008 * Math.min(1, train.v / 8);
       let dl;
       const yaw = c.yaw, p = c.pitch;
-      if (train.emu) {
+      if (train.emu || train.coachEmu) {
         eye = M4.pt(car.m, [seat.x + sway, EMU.fl + seat.y, seat.z]);
         dl = [Math.sin(seat.look + yaw) * Math.cos(p), Math.sin(p), Math.cos(seat.look + yaw) * Math.cos(p)];
       } else {
@@ -722,7 +724,7 @@ function camTarget() {
     }
     case 'intro': {
       const t = smooth(game.introT / 5.2);
-      const ctr = train.cars[2].pos;
+      const ctr = train.cars[Math.min(2, train.cars.length - 1)].pos;
       const yaw0 = Math.atan2(f[0], f[2]) + 2.2;
       const yaw = yaw0 + (1 - t) * 1.2;
       const dist = lerp(700, 26, t), hgt = lerp(380, 6, Math.pow(t, 0.8));
@@ -741,7 +743,7 @@ function camTarget() {
       break;
     }
     case 'title': {
-      const ctr = train.cars[2].pos;
+      const ctr = train.cars[Math.min(2, train.cars.length - 1)].pos;
       const yaw = game.time * 0.05 + 1.5;
       eye = [ctr[0] + Math.sin(yaw) * 42, ctr[1] + 9 + Math.sin(game.time * 0.1) * 3, ctr[2] + Math.cos(yaw) * 42];
       tgt = V3.add(ctr, [0, 1.5, 0]);
@@ -786,7 +788,7 @@ function boxVisible(P, mn, mx) {
 // ---- かもめ ----------------------------------------------------------------------------
 function buildBirds() {
   const b = birdB; b.n = 0; b.min = [Infinity, Infinity, Infinity]; b.max = [-Infinity, -Infinity, -Infinity];
-  const base = train.cars[2].pos;
+  const base = train.cars[Math.min(2, train.cars.length - 1)].pos;
   const col = [0.95, 0.95, 0.95];
   for (let i = 0; i < 14; i++) {
     const ph = i * 1.7, r = 40 + (i % 5) * 25;
@@ -909,7 +911,7 @@ function updateHud() {
   $('clock').textContent = fmtClock(game.clock);
   const kmh = Math.round(train.speedKmh);
   $('speedNum').textContent = kmh;
-  $('speedNeedle').style.transform = `rotate(${-120 + clamp(kmh / (ERA.steam ? 50 : 130), 0, 1) * 240}deg)`;
+  $('speedNeedle').style.transform = `rotate(${-120 + clamp(kmh / (ERA.gaugeMax || (ERA.steam ? 50 : 130)), 0, 1) * 240}deg)`;
   $('presNeedle').style.transform = `rotate(${-120 + clamp(train.pressure / 1.1, 0, 1) * 240}deg)`;
   $('fireBar').style.height = (clamp(train.fire / 1.2, 0, 1) * 100) + '%';
   $('fireBar').classList.toggle('low', train.fire < 0.3);
@@ -1005,7 +1007,8 @@ function setupInput() {
   document.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { game.dir = +b.dataset.dir; save.dir = game.dir; store(); renderTitleOptions(); setupTitleScene(); }));
   document.querySelectorAll('[data-tod]').forEach((b) => b.addEventListener('click', () => { game.tod = b.dataset.tod; save.tod = game.tod; store(); renderTitleOptions(); }));
   document.querySelectorAll('[data-era]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.era !== ERA.id && game.state === 'title') { snd.init(); snd.pop(); loadEra(b.dataset.era); } }));
-  $('btnTrip').addEventListener('click', () => { if (game.state === 'title') startTrip('auto'); });
+  $('btnTrip').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'kawaguchiko'); });
+  $('btnTrip2').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'enoshima'); });
   $('btnAuto').addEventListener('click', () => startGame('auto'));
   $('btnManual').addEventListener('click', () => startGame('manual'));
   $('btnStamps').addEventListener('click', openStamps);
@@ -1043,7 +1046,7 @@ function backToTitle() {
 }
 function openStamps() {
   const grid = $('stampGrid');
-  grid.innerHTML = ERA_ORDER.concat(['chuo', 'fujikyu']).map((e) => `<h3 class="sgh">${ERAS[e].emoji} ${ERAS[e].leg ? '🗻 りょこう・' : e + 'ねん '}${ERAS[e].title}</h3>` +
+  grid.innerHTML = ERA_ORDER.concat(['chuo', 'fujikyu', 'yokosuka', 'enoden']).map((e) => `<h3 class="sgh">${ERAS[e].emoji} ${ERAS[e].leg ? '🗻 りょこう・' : e + 'ねん '}${ERAS[e].title}</h3>` +
     ERAS[e].stations.map((st) => `<div class="stamp ${save.stamps[stampKey(st, e)] ? 'got' : ''}">${stampSvg(st, e)}<span>${st.kana}</span></div>`).join('')).join('') +
     '<h3 class="sgh">🏅 バッジ</h3>' +
     STAMP_EXTRA.map((b) => `<div class="stamp badge ${save.badges[b.id] ? 'got' : ''}"><div class="bi">${b.emoji}</div><span>${b.name}</span><small>${b.desc}</small></div>`).join('') +
@@ -1065,7 +1068,7 @@ window.addEventListener('load', () => {
 // ---- きゃくしつ: おきゃくさんの おしゃべり ------------------------------------------------
 const chat = { t: 3, cur: null };
 function chatLine(cls, who) {
-  if (!ERA.steam) return eraChat(who);
+  if (!ERA.meiji) return eraChat(who);
   const L = ['はやいねえ！ うまより ずっと はやいよ', 'ガタン ゴトン、ゆれるねえ', 'きしゃに のるのは はじめて！', 'けむりの においが するね',
     'あたらしい じだいが きたねえ', 'まどの そとを みてごらん', 'おべんとう もって きたよ', 'よこはまから しんばしまで 53ぷん なんだって！'];
   if (cls === 1) L.push('この いす、ふかふかだねえ', 'せいようの のりものは すごいなあ');
@@ -1466,8 +1469,9 @@ function showTripResult() {
   const mins = Math.round(game.clock - game.trip.clock0);
   const fmt = (m) => `${Math.floor(m / 60) ? Math.floor(m / 60) + 'じかん ' : ''}${m % 60}ふん`;
   $('resWalk').classList.add('hide');
-  $('resultBody').innerHTML = `<p class="big">よこはま → かわぐちこ<br><b>${fmt(mins)}</b> の たび！<small>（ほんとうは やく 3じかん。のりかえ 2かい）</small></p>
-    <ul class="rlist"><li><span>🚆 とうかいどうせん</span><span>よこはま→とうきょう</span></li><li><span>🟧 ちゅうおうせん かいそく</span><span>とうきょう→おおつき</span></li><li><span>🗻 ふじきゅう</span><span>おおつき→かわぐちこ</span></li></ul>
+  const cfg = game.trip.cfg;
+  $('resultBody').innerHTML = `<p class="big">${cfg.name}<br><b>${fmt(mins)}</b> の たび！<small>（${cfg.real}）</small></p>
+    <ul class="rlist">${cfg.lines.map(([a, b]) => `<li><span>${a}</span><span>${b}</span></li>`).join('')}</ul>
     <ul class="rlist">${all.map((r) => `<li><span>${r.st.kana}</span><span>${r.stars ? '★'.repeat(r.stars) : '🏁'}</span></li>`).join('')}</ul>`;
   $('result').classList.remove('hide');
 }
