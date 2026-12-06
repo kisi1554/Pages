@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#8a55b8">
+<title>おはなし ならべ ― かちかち山</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📜</text></svg>">
+<style>
+  :root { --accent:#8a55b8; --tint:#ece2f6; --ink:#33244a; --paper:#fffaf0; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:system-ui,"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    background:var(--tint); color:var(--ink); overflow:hidden; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  rt { font-size:.5em; }
+  .app { height:100vh; height:100dvh; display:flex; flex-direction:column; }
+  .bar { display:flex; align-items:center; gap:8px; padding:6px 8px; background:var(--accent); color:#fff; flex:none; }
+  .bar h1 { flex:1; margin:0; text-align:center; font-size:clamp(18px,4.6vw,26px); }
+  .icon { width:64px; height:64px; flex:none; font-size:30px; border:0; border-radius:16px; background:rgba(255,255,255,.25);
+    color:#fff; display:grid; place-items:center; text-decoration:none; cursor:pointer; font-family:inherit; }
+  .btn { min-width:64px; min-height:64px; padding:8px 22px; font-size:clamp(20px,5vw,26px); font-weight:700; border:0; border-radius:20px;
+    background:var(--accent); color:#fff; box-shadow:0 5px 0 rgba(0,0,0,.25); cursor:pointer; font-family:inherit; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 rgba(0,0,0,.25); }
+  .btn.sub { background:#fff; color:var(--accent); }
+  .btn[disabled] { opacity:.4; }
+  .screen { flex:1; min-height:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:12px; overflow:auto; }
+  .screen.on { display:flex; }
+  .big { font-size:clamp(56px,16vw,110px); line-height:1.1; }
+  .ttl { font-size:clamp(26px,7vw,42px); margin:0; text-align:center; }
+  .msg { font-size:clamp(18px,4.6vw,24px); text-align:center; margin:0; line-height:1.7; }
+  .levels { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .lv { min-width:150px; min-height:96px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .lv small { font-size:16px; font-weight:400; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+
+  /* ならべる がめん */
+  #play { justify-content:flex-start; gap:10px; }
+  .guide { font-size:clamp(17px,4.4vw,22px); margin:0; text-align:center; min-height:1.8em; }
+  .slots { --n:8; --half:4; display:grid; grid-template-columns:repeat(var(--n), 1fr); gap:8px; width:100%; max-width:min(1100px, calc(var(--n) * 17vh)); }
+  @media (orientation:portrait) { .slots { grid-template-columns:repeat(var(--half), 1fr); max-width:min(640px, calc(var(--half) * 20vh)); } }
+  .slot { position:relative; aspect-ratio:3/4; border:4px dashed #b89bd4; border-radius:16px; background:rgba(255,255,255,.55);
+    display:flex; align-items:center; justify-content:center; }
+  .slot .no { position:absolute; top:2px; left:6px; font-size:18px; font-weight:700; color:#9a7cbf; }
+  .slot.hover { background:#fff; border-color:var(--accent); }
+  .slot.ok::after { content:"○"; position:absolute; right:2px; top:-6px; font-size:34px; color:#e0457b; font-weight:900; }
+  .tray { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; width:100%; min-height:120px; padding:10px; border-radius:18px;
+    background:rgba(255,255,255,.4); }
+  .card { width:100%; height:100%; border-radius:12px; background:var(--paper); border:3px solid #6b4a2b; box-shadow:0 3px 0 rgba(0,0,0,.2);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:4px; cursor:grab; touch-action:none; position:relative; overflow:hidden; }
+  .tray .card { width:min(max(84px,22vw),128px,19vh); height:auto; aspect-ratio:3/4; }
+  .card .art { font-size:clamp(20px,5.4vw,40px); line-height:1.1; text-align:center; letter-spacing:-2px; }
+  .slot .card .art { font-size:clamp(13px,min(5vw,4.2vh),28px); }
+  @media (max-height:520px) { #play { gap:4px; padding:4px 8px; } .guide { min-height:0; } .tray { min-height:0; padding:4px; } .tray .card .art { font-size:22px; } }
+  .card .cap { font-size:clamp(11px,2.6vw,15px); text-align:center; line-height:1.3; margin-top:4px; }
+  .card.sel { outline:5px solid #ffb400; outline-offset:2px; }
+  .card.fixed { cursor:default; border-color:#9a8a76; }
+  .card.drag { position:fixed; z-index:50; pointer-events:none; transform:scale(1.08) rotate(-3deg); box-shadow:0 10px 20px rgba(0,0,0,.3); }
+  .card.boing { animation:boing .5s; }
+  @keyframes boing { 0%{transform:scale(1)} 30%{transform:scale(1.2,.8)} 60%{transform:scale(.9,1.1)} 100%{transform:scale(1)} }
+  .hint { background:#fff; border:3px solid #ffb400; border-radius:14px; padding:8px 14px; font-size:clamp(16px,4vw,20px); text-align:center; max-width:680px; }
+  .hint:empty { display:none; }
+
+  /* かみしばい */
+  #kami { justify-content:center; gap:10px; }
+  .stage { width:min(96vw,860px); flex:1; min-height:0; max-height:72vh; border:10px solid #7a4a22; border-radius:18px;
+    background:linear-gradient(#c9ecff 0 55%, #b7dd8a 55% 100%); position:relative; overflow:hidden; display:flex; flex-direction:column; }
+  .stage.night { background:linear-gradient(#2c2f5c 0 55%, #4f6b3a 55% 100%); color:#fff; }
+  .stage.lake { background:linear-gradient(#c9ecff 0 45%, #5fb4e0 45% 100%); }
+  .stage.house { background:linear-gradient(#ffe7c2 0 60%, #c99a6a 60% 100%); }
+  .stage .sart { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; font-size:clamp(44px,13vmin,110px); gap:2vmin; }
+  .stage .sart span { display:inline-block; animation:bob 2.4s ease-in-out infinite; }
+  .stage .sart span:nth-child(2n) { animation-delay:-1.2s; }
+  @keyframes bob { 50% { transform:translateY(-6%); } }
+  .stage .stext { background:rgba(255,250,240,.94); color:var(--ink); margin:0; padding:10px 16px; font-size:clamp(17px,4.2vw,24px); line-height:1.9; }
+  .stage .sno { position:absolute; top:8px; left:10px; background:var(--accent); color:#fff; border-radius:12px; padding:2px 12px; font-weight:700; font-size:20px; }
+  .stage.slide { animation:slide .45s; }
+  @keyframes slide { from { transform:translateX(30%); opacity:0; } to { transform:none; opacity:1; } }
+  .links { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .links a { text-decoration:none; font-size:18px; }
+  .stars { font-size:clamp(36px,10vw,56px); letter-spacing:6px; }
+  .howart { font-size:clamp(40px,12vw,80px); }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <a class="icon" href="../" aria-label="あそびメニューへ">🏠</a>
+    <h1>📜 おはなし ならべ</h1>
+    <button class="icon" id="soundBtn" type="button" aria-label="おと">🔊</button>
+  </header>
+
+  <!-- タイトル -->
+  <section class="screen on" id="title">
+    <div class="big">🦝🐰📜</div>
+    <h2 class="ttl">かちかち<ruby>山<rt>やま</rt></ruby>を じゅんばんに ならべよう</h2>
+    <div class="levels" id="levels"></div>
+    <div class="row">
+      <button class="btn sub" id="readBtn" type="button">📖 おはなしを よむ</button>
+    </div>
+  </section>
+
+  <!-- あそびかた -->
+  <section class="screen" id="howto">
+    <div class="howart">🃏 ➡️ 1️⃣2️⃣3️⃣</div>
+    <p class="msg">したの カードを うえの わくへ うごかそう。<br>おはなしの じゅんばんに ならべたら「できた！」を おしてね。</p>
+    <p class="msg" style="font-size:16px">（カードを タップ → わくを タップ でも おけるよ）</p>
+    <button class="btn" id="startBtn" type="button">はじめる</button>
+  </section>
+
+  <!-- ならべる -->
+  <section class="screen" id="play">
+    <p class="guide" id="guide">カードを わくに ならべてね</p>
+    <div class="slots" id="slots"></div>
+    <div class="hint" id="hint"></div>
+    <div class="tray" id="tray"></div>
+    <div class="row"><button class="btn" id="checkBtn" type="button">できた！</button></div>
+  </section>
+
+  <!-- かみしばい -->
+  <section class="screen" id="kami">
+    <div class="stage" id="stage"></div>
+    <div class="links" id="links"></div>
+    <div class="row">
+      <button class="btn sub" id="prevBtn" type="button">◀ もどる</button>
+      <button class="btn" id="nextBtn" type="button">つぎ ▶</button>
+    </div>
+  </section>
+
+  <!-- おわり -->
+  <section class="screen" id="result">
+    <div class="big">🎉🦝🤝🐰🎉</div>
+    <div class="stars" id="stars"></div>
+    <p class="msg" id="resultMsg"></p>
+    <div class="row">
+      <button class="btn" id="againBtn" type="button">もういちど</button>
+      <button class="btn sub" id="menuBtn" type="button">メニューへ</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "kachikachi-ohanashi";
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(KEY + "." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(KEY + "." + k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  /* ---------- おと（WebAudio の ごうせいおん だけ） ---------- */
+  var AC = null, soundOn = store.get("sound", true);
+  function ac() {
+    if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (AC.state === "suspended") AC.resume();
+    return AC;
+  }
+  document.addEventListener("pointerdown", function () { ac(); }, true);
+  function tone(f, d, type, vol, at, f2) {
+    if (!soundOn) return; var c = ac(); if (!c) return;
+    var t = c.currentTime + (at || 0), o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine"; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.05);
+  }
+  function noise(d, vol, at, freq, q) {
+    if (!soundOn) return; var c = ac(); if (!c) return;
+    var t = c.currentTime + (at || 0), n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0);
+    for (var i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    var s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = b; f.type = "bandpass"; f.frequency.value = freq || 2000; f.Q.value = q || 1; g.gain.value = vol || 0.3;
+    s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+  }
+  var sfx = {
+    put: function () { noise(0.06, 0.5, 0, 700, 1.5); tone(180, 0.08, "triangle", 0.15); },
+    pick: function () { tone(660, 0.06, "sine", 0.12); },
+    ok: function () { tone(988, 0.12, "sine", 0.2); tone(784, 0.3, "sine", 0.2, 0.12); },
+    boing: function () { tone(330, 0.25, "sine", 0.18, 0, 200); },
+    hyoshigi: function () { noise(0.05, 0.9, 0, 2600, 6); noise(0.05, 0.9, 0.45, 2600, 6); },
+    page: function () { noise(0.12, 0.25, 0, 1500, 0.7); },
+    fanfare: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.25, "triangle", 0.18, i * 0.13); }); }
+  };
+  var soundBtn = document.getElementById("soundBtn");
+  function drawSound() { soundBtn.textContent = soundOn ? "🔊" : "🔇"; soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false"); }
+  soundBtn.addEventListener("click", function () { soundOn = !soundOn; store.set("sound", soundOn); drawSound(); if (soundOn) sfx.pick(); });
+  drawSound();
+
+  /* ---------- おはなし（やわらげ版） ---------- */
+  var SCENES = [
+    { id: 1, art: "🌱🦝🥕", bg: "", cap: "はたけを あらす たぬき",
+      text: "むかし むかし。おじいさんの はたけに、いたずら たぬきが やってきて、まいにち おいもや にんじんを ほりかえして しまいました。",
+      hint: "おはなしの はじまりは、おじいさんの はたけ だよ。" },
+    { id: 2, art: "👴🪢🦝", bg: "", cap: "おじいさんが つかまえる",
+      text: "「こらっ、また きたな！」 おじいさんは わなを しかけて、いたずら たぬきを つかまえました。",
+      hint: "たぬきが つかまるのは、はたけの いたずらの あと だよ。" },
+    { id: 3, art: "🦝💥👵", bg: "house", cap: "おばあさんに いたずら",
+      text: "たぬきは「もう しないから、なわを ほどいて」と おばあさんを だましました。そして おばあさんを つきとばして けがを させ、にげて いきました。",
+      hint: "たぬきが おばあさんを だますのは、つかまった あと だよ。" },
+    { id: 4, art: "🐰👴👵", bg: "house", cap: "うさぎが やってくる",
+      text: "そこへ なかよしの うさぎが やってきました。「わたしに まかせて。たぬきさんに ちゃんと わかって もらうよ」",
+      hint: "うさぎが くるのは、おばあさんが けがを した あと だよ。" },
+    { id: 5, art: "🦝🪵🔥🐰", bg: "", cap: "しばかりで かちかち",
+      text: "やまへ しばかりに いった かえりみち。うさぎが ひうちいしを「かちかち」。「なんの おと？」「かちかちどりだよ」…たぬきの せなかの たきぎに ひが ついて「あちち！」",
+      hint: "しばかりは、うさぎが きた あとに いく よ。" },
+    { id: 6, art: "🐰🌶️🦝", bg: "", cap: "からしの おくすり",
+      text: "うさぎは「やけどの おくすりだよ」と、からしを ぬりました。「ひりひり〜！ からい〜！」 たぬきは とびあがりました。",
+      hint: "「おくすり」を ぬるのは、せなかが あちちに なった あと だよ。" },
+    { id: 7, art: "🐰🛶🦝🟫", bg: "lake", cap: "きのふね と どろのふね",
+      text: "うさぎは きの ふね、たぬきは どろの ふねを つくって みずうみへ。どろの ふねは だんだん とけてきて…「たすけてー！」",
+      hint: "ふねに のるのは、おはなしの おわりの ほう だよ。" },
+    { id: 8, art: "🦝🤝🐰👴👵🍡", bg: "house", cap: "あやまって なかなおり",
+      text: "うさぎは たぬきを ひっぱりあげて たすけました。たぬきは「ごめんなさい。もう いたずらは しません」。みんなで おだんごを たべて、なかなおり しました。おしまい。",
+      hint: "なかなおりは、おはなしの さいご だよ。" }
+  ];
+  var LINKS = {
+    5: [["../kachikachi-takigi/", "🪵 たきぎ つみつみ"], ["../kachikachi-rhythm/", "🐦 かちかち どり の リズム"]],
+    7: [["../kachikachi-uku/", "🛶 うく？ しずむ？"], ["../kachikachi-boat/", "🚣 みずうみ ボートレース"]]
+  };
+  function scene(id) { return SCENES[id - 1]; }
+
+  var LEVELS = [
+    { name: "やさしい", cards: [1, 4, 7, 8], fixed: [1, 8], text: true, note: "4まい" },
+    { name: "ふつう", cards: [1, 3, 4, 5, 7, 8], fixed: [], text: true, note: "6まい" },
+    { name: "むずかしい", cards: [1, 2, 3, 4, 5, 6, 7, 8], fixed: [], text: false, note: "8まい・えだけ" }
+  ];
+
+  /* ---------- がめん ---------- */
+  function show(id) {
+    Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (s) { s.classList.toggle("on", s.id === id); });
+  }
+  var cleared = store.get("cleared", [false, false, false]);
+  function drawLevels() {
+    var box = document.getElementById("levels"); box.innerHTML = "";
+    LEVELS.forEach(function (lv, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "btn lv";
+      b.innerHTML = lv.name + "<small>" + lv.note + (cleared[i] ? " ⭐" : "") + "</small>";
+      b.addEventListener("click", function () { level = i; show("howto"); });
+      box.appendChild(b);
+    });
+    document.getElementById("readBtn").textContent = store.get("read", false) ? "📖 おはなしを よむ ✅" : "📖 おはなしを よむ";
+  }
+
+  /* ---------- ならべる ---------- */
+  var level = 0, slots = [], tray = [], locked = [], selected = null;
+  var slotsEl = document.getElementById("slots"), trayEl = document.getElementById("tray");
+  var hintEl = document.getElementById("hint"), guideEl = document.getElementById("guide");
+
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  function startPlay() {
+    var lv = LEVELS[level], n = lv.cards.length;
+    slots = []; locked = []; selected = null;
+    for (var i = 0; i < n; i++) {
+      var id = lv.cards[i], fx = lv.fixed.indexOf(id) >= 0;
+      slots.push(fx ? id : null); locked.push(fx);
+    }
+    var rest = lv.cards.filter(function (id) { return lv.fixed.indexOf(id) < 0; });
+    do { tray = shuffle(rest.slice()); } while (rest.length > 1 && tray.join() === rest.join());
+    slotsEl.style.setProperty("--n", n);
+    slotsEl.style.setProperty("--half", Math.ceil(n / 2));
+    hintEl.textContent = "";
+    guideEl.textContent = "カードを わくに ならべてね";
+    show("play"); render();
+  }
+
+  function cardEl(id, inSlot) {
+    var s = scene(id), d = document.createElement("div");
+    d.className = "card"; d.dataset.id = id;
+    d.innerHTML = '<div class="art">' + s.art + "</div>" + (LEVELS[level].text ? '<div class="cap">' + s.cap + "</div>" : "");
+    d.setAttribute("aria-label", s.cap);
+    return d;
+  }
+
+  function render() {
+    slotsEl.innerHTML = ""; trayEl.innerHTML = "";
+    slots.forEach(function (id, i) {
+      var sl = document.createElement("div");
+      sl.className = "slot" + (locked[i] ? " ok" : ""); sl.dataset.slot = i;
+      sl.innerHTML = '<span class="no">' + (i + 1) + "</span>";
+      if (id) {
+        var c = cardEl(id); if (locked[i]) c.classList.add("fixed");
+        if (selected === id) c.classList.add("sel");
+        sl.appendChild(c);
+      }
+      sl.addEventListener("click", function () { onSlotTap(i); });
+      slotsEl.appendChild(sl);
+    });
+    tray.forEach(function (id) {
+      var c = cardEl(id); if (selected === id) c.classList.add("sel");
+      trayEl.appendChild(c);
+    });
+    if (!tray.length) {
+      var p = document.createElement("p"); p.className = "msg"; p.style.fontSize = "18px";
+      p.textContent = "ぜんぶ おけたね！「できた！」を おしてみよう";
+      trayEl.appendChild(p);
+    }
+  }
+
+  function where(id) {
+    var i = slots.indexOf(id);
+    return i >= 0 ? { slot: i } : { tray: tray.indexOf(id) };
+  }
+  function removeCard(id) {
+    var w = where(id);
+    if (w.slot != null) slots[w.slot] = null; else if (w.tray >= 0) tray.splice(w.tray, 1);
+    return w;
+  }
+  function placeInSlot(id, i) {
+    if (locked[i]) return false;
+    var from = removeCard(id), old = slots[i];
+    if (old && old !== id) {
+      if (from.slot != null) slots[from.slot] = old; else tray.push(old); // いれかえ
+    }
+    slots[i] = id;
+    sfx.put(); return true;
+  }
+  function backToTray(id) { removeCard(id); tray.push(id); sfx.pick(); }
+
+  function onSlotTap(i) {
+    if (dragJustEnded) return;
+    if (selected != null) {
+      if (slots[i] === selected) { selected = null; render(); return; }
+      placeInSlot(selected, i); selected = null; render(); return;
+    }
+    if (slots[i] && !locked[i]) { selected = slots[i]; sfx.pick(); render(); }
+  }
+  trayEl.addEventListener("click", function (e) {
+    if (dragJustEnded) return;
+    var c = e.target.closest(".card");
+    if (c) { var id = +c.dataset.id; selected = selected === id ? null : id; sfx.pick(); render(); return; }
+    if (selected != null && slots.indexOf(selected) >= 0) { backToTray(selected); selected = null; render(); }
+  });
+
+  /* ドラッグ（Pointer Events） */
+  var drag = null, dragJustEnded = false;
+  document.getElementById("play").addEventListener("pointerdown", function (e) {
+    var c = e.target.closest(".card");
+    if (!c || c.classList.contains("fixed")) return;
+    var r = c.getBoundingClientRect();
+    drag = { id: +c.dataset.id, el: c, sx: e.clientX, sy: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height, moved: false, pid: e.pointerId };
+    try { c.setPointerCapture(e.pointerId); } catch (er) {}
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 10) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      var g = drag.el.cloneNode(true);
+      g.classList.add("drag"); g.classList.remove("sel");
+      g.style.width = drag.w + "px"; g.style.height = drag.h + "px";
+      document.body.appendChild(g); drag.ghost = g; drag.el.style.opacity = ".3";
+    }
+    drag.ghost.style.left = (e.clientX - drag.dx) + "px";
+    drag.ghost.style.top = (e.clientY - drag.dy) + "px";
+    var t = document.elementFromPoint(e.clientX, e.clientY), sl = t && t.closest(".slot");
+    Array.prototype.forEach.call(slotsEl.children, function (s) { s.classList.toggle("hover", s === sl); });
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var d = drag; drag = null;
+    if (!d.moved) return; // タップは click で あつかう
+    d.ghost.remove(); d.el.style.opacity = "";
+    var t = document.elementFromPoint(e.clientX, e.clientY), sl = t && t.closest(".slot");
+    if (sl) placeInSlot(d.id, +sl.dataset.slot);
+    else if (t && t.closest(".tray") && slots.indexOf(d.id) >= 0) backToTray(d.id);
+    selected = null; render();
+    dragJustEnded = true; setTimeout(function () { dragJustEnded = false; }, 60);
+  }
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", function (e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    if (drag.ghost) drag.ghost.remove(); drag.el.style.opacity = ""; drag = null; render();
+  });
+
+  document.getElementById("checkBtn").addEventListener("click", function () {
+    var lv = LEVELS[level];
+    if (slots.indexOf(null) >= 0) { guideEl.textContent = "ぜんぶの わくに カードを おいてね"; sfx.boing(); return; }
+    var wrong = [];
+    slots.forEach(function (id, i) {
+      if (id === lv.cards[i]) locked[i] = true; else wrong.push(i);
+    });
+    if (!wrong.length) { win(); return; }
+    var back = wrong.map(function (i) { var id = slots[i]; slots[i] = null; return id; });
+    tray = tray.concat(back);
+    hintEl.textContent = "ヒント：" + scene(back[0]).hint;
+    guideEl.textContent = wrong.length === slots.length ? "おしい！ もういちど かんがえて みよう" : "おしい！ ○の カードは あっているよ";
+    sfx.boing(); if (wrong.length < slots.length) sfx.ok();
+    selected = null; render();
+    Array.prototype.forEach.call(trayEl.querySelectorAll(".card"), function (c) {
+      if (back.indexOf(+c.dataset.id) >= 0) c.classList.add("boing");
+    });
+  });
+
+  function win() {
+    render(); sfx.ok();
+    cleared[level] = true; store.set("cleared", cleared);
+    guideEl.textContent = "ぜんぶ せいかい！ かみしばいの はじまり はじまり〜";
+    setTimeout(function () { sfx.hyoshigi(); }, 500);
+    setTimeout(function () { startKami(true); }, 1500);
+  }
+
+  /* ---------- かみしばい ---------- */
+  var page = 0, fromGame = false;
+  var stageEl = document.getElementById("stage"), linksEl = document.getElementById("links");
+  function startKami(fg) { fromGame = fg; page = 0; show("kami"); drawPage(); }
+  function drawPage() {
+    var s = SCENES[page];
+    stageEl.className = "stage" + (s.bg ? " " + s.bg : "");
+    void stageEl.offsetWidth; stageEl.classList.add("slide");
+    // えもじを 1こずつ span に（🌶️ の いたいじセレクタも まとめる）
+    var art = s.art.match(/(?:\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}])\uFE0F?/gu) || [s.art];
+    stageEl.innerHTML = '<span class="sno">' + (page + 1) + " / " + SCENES.length + '</span><div class="sart">' +
+      art.map(function (ch) { return "<span>" + ch + "</span>"; }).join("") + '</div><p class="stext">' + s.text + "</p>";
+    linksEl.innerHTML = "";
+    (LINKS[s.id] || []).forEach(function (l) {
+      var a = document.createElement("a"); a.className = "btn sub"; a.href = l[0];
+      a.textContent = "このばめんの ゲームで あそぶ：" + l[1]; linksEl.appendChild(a);
+    });
+    document.getElementById("prevBtn").disabled = page === 0;
+    document.getElementById("nextBtn").textContent = page === SCENES.length - 1 ? "おしまい 🎉" : "つぎ ▶";
+  }
+  document.getElementById("nextBtn").addEventListener("click", function () {
+    if (page < SCENES.length - 1) { page++; sfx.page(); drawPage(); return; }
+    store.set("read", true); sfx.hyoshigi(); setTimeout(sfx.fanfare, 700);
+    var st = document.getElementById("stars"), rm = document.getElementById("resultMsg");
+    if (fromGame) {
+      st.textContent = "⭐".repeat(level + 1);
+      rm.innerHTML = LEVELS[level].name + "を クリア！<br>おはなしの じゅんばん、ばっちり だね。すごい！";
+    } else {
+      st.textContent = "📖";
+      rm.innerHTML = "さいごまで よめたね！<br>こんどは カードを ならべて みよう。";
+    }
+    show("result");
+  });
+  document.getElementById("prevBtn").addEventListener("click", function () { if (page > 0) { page--; sfx.page(); drawPage(); } });
+
+  document.getElementById("startBtn").addEventListener("click", startPlay);
+  document.getElementById("readBtn").addEventListener("click", function () { startKami(false); });
+  document.getElementById("againBtn").addEventListener("click", function () { if (fromGame) startPlay(); else startKami(false); });
+  document.getElementById("menuBtn").addEventListener("click", function () { drawLevels(); show("title"); });
+  drawLevels();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#2f7fb5">
+<title>うく？ しずむ？ ― かちかち山</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛶</text></svg>">
+<style>
+  :root { --accent:#2f7fb5; --tint:#dcecf8; --ink:#1d3447; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:system-ui,"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    background:var(--tint); color:var(--ink); overflow:hidden; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  rt { font-size:.5em; }
+  .app { height:100vh; height:100dvh; display:flex; flex-direction:column; }
+  .bar { display:flex; align-items:center; gap:8px; padding:6px 8px; background:var(--accent); color:#fff; flex:none; }
+  .bar h1 { flex:1; margin:0; text-align:center; font-size:clamp(18px,4.6vw,26px); }
+  .icon { width:64px; height:64px; flex:none; font-size:30px; border:0; border-radius:16px; background:rgba(255,255,255,.25);
+    color:#fff; display:grid; place-items:center; text-decoration:none; cursor:pointer; font-family:inherit; }
+  .btn { min-width:64px; min-height:64px; padding:8px 22px; font-size:clamp(20px,5vw,26px); font-weight:700; border:0; border-radius:20px;
+    background:var(--accent); color:#fff; box-shadow:0 5px 0 rgba(0,0,0,.25); cursor:pointer; font-family:inherit; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 rgba(0,0,0,.25); }
+  .btn.sub { background:#fff; color:var(--accent); }
+  .screen { flex:1; min-height:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:12px; overflow:auto; }
+  .screen.on { display:flex; }
+  .big { font-size:clamp(56px,16vw,110px); line-height:1.1; }
+  .ttl { font-size:clamp(26px,7vw,42px); margin:0; text-align:center; }
+  .msg { font-size:clamp(18px,4.6vw,24px); text-align:center; margin:0; line-height:1.8; }
+  .levels { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .lv { min-width:150px; min-height:96px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .lv small { font-size:16px; font-weight:400; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+
+  /* クイズ */
+  #quiz { justify-content:space-between; gap:8px; }
+  .top { width:100%; max-width:900px; display:flex; justify-content:space-between; align-items:center; font-size:20px; font-weight:700; }
+  .q { font-size:clamp(20px,5.4vw,30px); text-align:center; margin:0; min-height:1.6em; }
+  .tank { position:relative; width:min(92vw,620px); flex:1; min-height:160px; max-height:46vh; border-radius:0 0 30px 30px;
+    border:6px solid #8bb7d6; border-top:0; overflow:hidden; background:linear-gradient(#f4fbff 0 38%, #8fd0f2 38% 100%); }
+  .tank::before { content:""; position:absolute; left:0; right:0; top:38%; height:10px; background:repeating-radial-gradient(circle at 10px -4px, transparent 0 10px, #8fd0f2 10px 12px); opacity:.6; }
+  .item { position:absolute; left:50%; top:4%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center;
+    touch-action:none; cursor:grab; z-index:2; transition:top .9s cubic-bezier(.3,.1,.4,1); }
+  .item .e { font-size:clamp(60px,15vmin,110px); line-height:1; filter:drop-shadow(0 4px 2px rgba(0,0,0,.2)); }
+  .item .n { font-size:clamp(18px,4.6vw,26px); font-weight:700; background:#fff; border-radius:12px; padding:0 10px; margin-top:4px; }
+  .item.drag { position:fixed; transform:translate(-50%,-50%) scale(1.1); transition:none; z-index:60; pointer-events:none; }
+  .item.float .e { animation:puka 1.6s ease-in-out .9s infinite; }
+  @keyframes puka { 50% { transform:translateY(8px) rotate(-6deg); } }
+  .item.melt .e { animation:melt 2.4s .7s forwards; }
+  @keyframes melt { to { transform:scale(.25); opacity:.15; filter:blur(4px); } }
+  .item.done .n { visibility:hidden; }
+  .cloud { position:absolute; left:50%; top:52%; width:40%; height:40%; transform:translate(-50%,-50%); border-radius:50%;
+    background:radial-gradient(rgba(150,110,70,.45), transparent 70%); opacity:0; animation:cloud 2.6s .8s forwards; }
+  .cloud.white { background:radial-gradient(rgba(255,255,255,.8), transparent 70%); }
+  @keyframes cloud { 30% { opacity:1; } to { opacity:.6; transform:translate(-50%,-50%) scale(1.8); } }
+  .bub { position:absolute; width:12px; height:12px; border:2px solid #fff; border-radius:50%; opacity:.9; animation:bub 1.2s ease-in forwards; }
+  @keyframes bub { to { transform:translateY(-120px); opacity:0; } }
+  .choices { display:flex; gap:10px; width:100%; max-width:900px; justify-content:center; }
+  .choice { flex:1; max-width:280px; min-height:96px; font-size:clamp(20px,5vw,28px); display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.2; }
+  .choice .ce { font-size:clamp(30px,8vw,44px); }
+  .choice.hover { outline:6px solid #ffb400; }
+  .choice.c-uku { background:#2f9fd6; } .choice.c-shizumu { background:#43607a; } .choice.c-tokeru { background:#a0703f; }
+  .choice.c-ki { background:#8a5a2b; } .choice.c-doro { background:#7d5a3a; } .choice.c-ishi { background:#777; }
+  .choices.lock .choice { opacity:.5; pointer-events:none; }
+  .explain { background:#fff; border-radius:16px; padding:10px 16px; font-size:clamp(17px,4.4vw,22px); text-align:center; line-height:1.9; max-width:760px; display:none; }
+  .explain.on { display:block; }
+  .explain b { font-size:1.2em; }
+  .stars { font-size:clamp(36px,10vw,56px); letter-spacing:6px; }
+
+  /* ずかん */
+  .zukan { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px; width:100%; max-width:900px; }
+  .z { background:#fff; border-radius:14px; padding:6px; text-align:center; font-size:15px; }
+  .z .e { font-size:40px; line-height:1.2; }
+  .z .tag { display:inline-block; border-radius:8px; color:#fff; padding:0 8px; font-size:14px; margin-top:2px; }
+  .tag.uku { background:#2f9fd6; } .tag.shizumu { background:#43607a; } .tag.tokeru { background:#a0703f; }
+  .z.no { background:rgba(255,255,255,.5); color:#8aa; }
+  #zukan { justify-content:flex-start; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <a class="icon" href="../" aria-label="あそびメニューへ">🏠</a>
+    <h1>🛶 うく？ しずむ？</h1>
+    <button class="icon" id="soundBtn" type="button" aria-label="おと">🔊</button>
+  </header>
+
+  <section class="screen on" id="title">
+    <div class="big">🐰🛶 🦝🟫</div>
+    <h2 class="ttl">みずに いれたら どうなるかな？</h2>
+    <p class="msg">うさぎは <ruby>木<rt>き</rt></ruby>の ふね、たぬきは どろの ふね。<br>どっちが うかぶか、ためして みよう！</p>
+    <div class="levels" id="levels"></div>
+    <button class="btn sub" id="zukanBtn" type="button">📗 ずかん</button>
+  </section>
+
+  <section class="screen" id="howto">
+    <div class="big" style="font-size:clamp(44px,12vw,80px)">🍎 ➡️ 🛶 ⚓</div>
+    <p class="msg" id="howtoText"></p>
+    <button class="btn" id="startBtn" type="button">はじめる</button>
+  </section>
+
+  <section class="screen" id="quiz">
+    <div class="top"><span id="prog">1 / 10</span><span id="score">⭕ 0</span></div>
+    <p class="q" id="qtext">みずに いれると どうなる？</p>
+    <div class="tank" id="tank"></div>
+    <div class="explain" id="explain"></div>
+    <div class="choices" id="choices"></div>
+    <div class="row"><button class="btn" id="nextBtn" type="button" style="display:none">つぎ ▶</button></div>
+  </section>
+
+  <section class="screen" id="result">
+    <div class="big">🐰🛶🎉</div>
+    <div class="stars" id="stars"></div>
+    <p class="msg" id="resultMsg"></p>
+    <div class="row">
+      <button class="btn" id="againBtn" type="button">もういちど</button>
+      <button class="btn sub" id="menuBtn" type="button">メニューへ</button>
+    </div>
+  </section>
+
+  <section class="screen" id="zukan">
+    <h2 class="ttl" style="font-size:26px">📗 であった もの ずかん <span id="zcount"></span></h2>
+    <div class="zukan" id="zgrid"></div>
+    <button class="btn sub" id="zBack" type="button">もどる</button>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "kachikachi-uku";
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(KEY + "." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(KEY + "." + k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  /* ---------- おと ---------- */
+  var AC = null, soundOn = store.get("sound", true);
+  function ac() {
+    if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (AC.state === "suspended") AC.resume();
+    return AC;
+  }
+  document.addEventListener("pointerdown", function () { ac(); }, true);
+  function tone(f, d, type, vol, at, f2) {
+    if (!soundOn) return; var c = ac(); if (!c) return;
+    var t = c.currentTime + (at || 0), o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine"; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.05);
+  }
+  var sfx = {
+    puka: function () { tone(300, 0.5, "sine", 0.18, 0.8, 700); tone(500, 0.35, "sine", 0.12, 1.3, 900); },
+    buku: function () { for (var i = 0; i < 7; i++) tone(300 + Math.random() * 500, 0.06, "sine", 0.12, 0.8 + i * 0.12 + Math.random() * 0.05, 900 + Math.random() * 600); },
+    moya: function () { tone(200, 1.6, "triangle", 0.06, 0.8, 120); for (var i = 0; i < 4; i++) tone(500 + Math.random() * 300, 0.05, "sine", 0.06, 1 + i * 0.3); },
+    ok: function () { tone(988, 0.14, "sine", 0.22); tone(784, 0.35, "sine", 0.22, 0.14); },
+    ng: function () { tone(330, 0.3, "sine", 0.18, 0, 220); },
+    pick: function () { tone(660, 0.06, "sine", 0.12); },
+    fanfare: function () { [523, 659, 784, 1047, 784, 1047].forEach(function (f, i) { tone(f, 0.25, "triangle", 0.18, i * 0.14); }); }
+  };
+  var soundBtn = document.getElementById("soundBtn");
+  function drawSound() { soundBtn.textContent = soundOn ? "🔊" : "🔇"; soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false"); }
+  soundBtn.addEventListener("click", function () { soundOn = !soundOn; store.set("sound", soundOn); drawSound(); if (soundOn) sfx.pick(); });
+  drawSound();
+
+  /* ---------- こたえデータ（ここ 1かしょに まとめる） ----------
+     a: こたえ（uku / shizumu / tokeru）、also: 3たくの ときに いっしょに せいかいにする こたえ
+     g: easy＝わかりやすい もの、melt＝とける もの、wow＝いがいな もの
+     x: ひとこと かいせつ（ふりがなつき）。しおみずなど じょうけんつきの ものは だしていない */
+  var W = "<ruby>水<rt>みず</rt></ruby>", AIR = "<ruby>空気<rt>くうき</rt></ruby>", KI = "<ruby>木<rt>き</rt></ruby>";
+  var ITEMS = [
+    { id: "eda", e: "🪵", n: KI + "の えだ", a: "uku", g: "easy", x: KI + "は " + W + "より かるいから うくよ。うさぎの ふねも " + KI + "で できているね。" },
+    { id: "happa", e: "🍂", n: "はっぱ", a: "uku", g: "easy", x: "はっぱは うすくて かるいから、" + W + "の うえに ぷかぷか うくよ。" },
+    { id: "hane", e: "🪶", n: "とりの はね", a: "uku", g: "easy", x: "はねは とても かるくて、" + AIR + "も ふくんでいるから うくよ。" },
+    { id: "hashi", e: "🥢", n: "わりばし", a: "uku", g: "easy", x: "わりばしは " + KI + "で できているから うくよ。" },
+    { id: "ball", e: "⚽", n: "ボール", a: "uku", g: "easy", x: "ボールの なかには " + AIR + "が いっぱい。だから うくよ。" },
+    { id: "fusen", e: "🎈", n: "ふうせん", a: "uku", g: "easy", x: "ふうせんの なかは " + AIR + "。" + W + "に おしこんでも ぽーんと うきあがるよ。" },
+    { id: "ahiru", e: "🦆", n: "ゴムの あひる", a: "uku", g: "easy", x: "おもちゃの あひるは なかが からっぽで " + AIR + "が はいっているから うくよ。" },
+    { id: "sponge", e: "🧽", n: "スポンジ", a: "uku", g: "easy", x: "スポンジは あなだらけで、あなに " + AIR + "が はいっているから うくよ。" },
+    { id: "ishi", e: "🪨", n: "<ruby>石<rt>いし</rt></ruby>", a: "shizumu", g: "easy", x: "いしは おなじ おおきさの " + W + "より ずっと おもいから しずむよ。" },
+    { id: "spoon", e: "🥄", n: "スプーン", a: "shizumu", g: "easy", x: "きんぞくの スプーンは " + W + "より おもいから しずむよ。" },
+    { id: "kagi", e: "🔑", n: "かぎ", a: "shizumu", g: "easy", x: "かぎは きんぞく。ちいさくても おもいから しずむよ。" },
+    { id: "coin", e: "🪙", n: "コイン", a: "shizumu", g: "easy", x: "コインも きんぞく。ひらべったくても しずむよ。" },
+    { id: "neji", e: "🔩", n: "ねじ", a: "shizumu", g: "easy", x: "てつの ねじは " + W + "より おもいから しずむよ。" },
+    { id: "renga", e: "🧱", n: "れんが", a: "shizumu", g: "easy", x: "れんがは つちを やいて かためた もの。おもいから しずむよ。" },
+    { id: "magnet", e: "🧲", n: "じしゃく", a: "shizumu", g: "easy", x: "じしゃくは てつで できていて おもいから しずむよ。" },
+    { id: "dango", e: "🟤", n: "どろだんご", a: "tokeru", g: "melt", x: "どろだんごは " + W + "に いれると くずれて、" + W + "が にごるよ。たぬきの どろの ふねも こうなったんだね。" },
+    { id: "shio", e: "🧂", n: "しお", a: "tokeru", g: "melt", x: "しおは " + W + "に とけて みえなくなるよ。なめると しょっぱいよ。" },
+    { id: "sato", e: "⬜", n: "かくざとう", a: "tokeru", g: "melt", x: "さとうは " + W + "に とけて、ちいさく なって きえていくよ。" },
+    { id: "kori", e: "🧊", n: "こおり", a: "uku", also: "tokeru", g: "wow", x: "こおりは " + W + "より すこし かるいから うくよ。そして だんだん とけて ちいさく なるよ。" },
+    { id: "ringo", e: "🍎", n: "りんご", a: "uku", g: "wow", x: "りんごは なかに " + AIR + "が あるから うくよ。おもそうなのに ふしぎだね。" },
+    { id: "tamago", e: "🥚", n: "たまご（あたらしい）", a: "shizumu", g: "wow", x: "あたらしい たまごは " + W + "より すこし おもいから しずむよ。" },
+    { id: "maruta", e: "🌳", n: "おおきな " + KI + "（まるた）", a: "uku", g: "wow", x: "どんなに おおきくても " + KI + "は " + W + "より かるいから うくよ。" },
+    { id: "imo", e: "🥔", n: "じゃがいも", a: "shizumu", g: "wow", x: "じゃがいもは なかみが ぎっしりで、" + W + "より すこし おもいから しずむよ。" },
+    { id: "budo", e: "🍇", n: "ぶどう", a: "shizumu", g: "wow", x: "ちいさくて かるそうな ぶどうも、" + W + "より すこし おもいから しずむよ。" },
+    { id: "mikan", e: "🍊", n: "みかん（かわつき）", a: "uku", g: "wow", x: "みかんの かわには " + AIR + "の つぶが いっぱい。だから うくよ。" },
+    { id: "kyuri", e: "🥒", n: "きゅうり", a: "uku", g: "wow", x: "きゅうりは " + W + "より すこし かるいから うくよ。" },
+    { id: "pan", e: "🍞", n: "パン", a: "uku", g: "wow", x: "パンは あなに " + AIR + "が いっぱい。だから うくよ。" },
+    { id: "enpitsu", e: "✏️", n: "えんぴつ", a: "uku", g: "wow", x: "えんぴつは ほとんど " + KI + "で できているから うくよ。" },
+    { id: "banana", e: "🍌", n: "バナナ", a: "uku", g: "wow", x: "バナナは かわごと " + W + "に いれると うくよ。" },
+    { id: "clip", e: "📎", n: "クリップ", a: "shizumu", g: "wow", x: "クリップは ほそくて かるいけど、きんぞくだから しずむよ。" }
+  ];
+  var ANS = {
+    uku: { e: "🛶", t: "うく" }, shizumu: { e: "⚓", t: "しずむ" }, tokeru: { e: "🫧", t: "とける" }
+  };
+  var MATOME = { q: "うさぎの ふねは どれで つくる？", choices: [
+    { k: "ki", e: "🪵", t: KI }, { k: "doro", e: "🟤", t: "どろ" }, { k: "ishi", e: "🪨", t: "いし" }],
+    a: "ki", x: KI + "は " + W + "に うくから、うさぎは " + KI + "で ふねを つくったんだね。どろは とけちゃうし、いしは しずんじゃうよ。" };
+
+  var LEVELS = [
+    { name: "やさしい", note: "うく・しずむ", opts: ["uku", "shizumu"], pool: function (it) { return it.g === "easy"; } },
+    { name: "ふつう", note: "とける も あるよ", opts: ["uku", "shizumu", "tokeru"], pool: function (it) { return it.g !== "wow" || it.id === "kori"; } },
+    { name: "むずかしい", note: "いがいな もの", opts: ["uku", "shizumu", "tokeru"], pool: function (it) { return it.g !== "easy"; } }
+  ];
+  var N = 10;
+
+  /* ---------- がめん ---------- */
+  function show(id) { Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (s) { s.classList.toggle("on", s.id === id); }); }
+  var best = store.get("best", {}), seen = store.get("seen", []);
+  function drawLevels() {
+    var box = document.getElementById("levels"); box.innerHTML = "";
+    LEVELS.forEach(function (lv, i) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "btn lv";
+      b.innerHTML = lv.name + "<small>" + lv.note + "</small>" + (best[i] != null ? "<small>さいこう " + best[i] + "/" + (N + 1) + "</small>" : "");
+      b.addEventListener("click", function () {
+        level = i;
+        document.getElementById("howtoText").innerHTML = "でてきた ものを " + W + "に いれると どうなるかな？<br>" +
+          LEVELS[i].opts.map(function (k) { return ANS[k].e + "「" + ANS[k].t + "」"; }).join(" ") + " から えらんでね。<br>（もの を ひっぱって いれても いいよ）";
+        show("howto");
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------- クイズ ---------- */
+  var level = 0, qs = [], qi = 0, score = 0, answered = false;
+  var tank = document.getElementById("tank"), choicesEl = document.getElementById("choices"), explainEl = document.getElementById("explain");
+  var nextBtn = document.getElementById("nextBtn"), qtext = document.getElementById("qtext");
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  function start() {
+    var lv = LEVELS[level], pool = shuffle(ITEMS.filter(lv.pool));
+    if (level === 2) { // いがいな もの ちゅうしん。とける ものも すこし
+      var wow = pool.filter(function (it) { return it.g === "wow"; }), melt = pool.filter(function (it) { return it.g === "melt"; });
+      pool = shuffle(wow.slice(0, 8).concat(melt.slice(0, 2)));
+    } else if (level === 1) { // とける ものを 3つ まぜる
+      var m = pool.filter(function (it) { return it.g === "melt" || it.id === "kori"; }).slice(0, 3);
+      pool = shuffle(m.concat(pool.filter(function (it) { return m.indexOf(it) < 0; }).slice(0, N - m.length)));
+    }
+    qs = pool.slice(0, N); // おなじ かいで おなじ もんだいは でない
+    qs.push("matome");
+    qi = 0; score = 0; show("quiz"); ask();
+  }
+
+  function ask() {
+    answered = false; explainEl.className = "explain"; nextBtn.style.display = "none";
+    document.getElementById("prog").textContent = (qi + 1) + " / " + qs.length;
+    document.getElementById("score").textContent = "⭕ " + score;
+    tank.innerHTML = ""; choicesEl.innerHTML = ""; choicesEl.classList.remove("lock");
+    var q = qs[qi];
+    if (q === "matome") {
+      qtext.innerHTML = "🐰 さいごの もんだい！ " + MATOME.q;
+      tank.innerHTML = '<div class="item" style="cursor:default"><span class="e">🐰🛶</span><span class="n">？？？の ふね</span></div>';
+      MATOME.choices.forEach(function (c) { addChoice(c.k, c.e, c.t, "c-" + c.k); });
+      return;
+    }
+    qtext.innerHTML = "みずに いれると どうなる？";
+    var it = document.createElement("div"); it.className = "item"; it.id = "item";
+    it.innerHTML = '<span class="e">' + q.e + '</span><span class="n">' + q.n + "</span>";
+    tank.appendChild(it);
+    LEVELS[level].opts.forEach(function (k) { addChoice(k, ANS[k].e, ANS[k].t, "c-" + k); });
+    if (seen.indexOf(q.id) < 0) { seen.push(q.id); store.set("seen", seen); }
+  }
+  function addChoice(k, e, t, cls) {
+    var b = document.createElement("button"); b.type = "button"; b.className = "btn choice " + cls; b.dataset.k = k;
+    b.innerHTML = '<span class="ce">' + e + "</span>" + t;
+    b.addEventListener("click", function () { answer(k); });
+    choicesEl.appendChild(b);
+  }
+
+  function bubbles(n, delay) {
+    for (var i = 0; i < n; i++) (function (i) {
+      setTimeout(function () {
+        var b = document.createElement("div"); b.className = "bub";
+        b.style.left = (40 + Math.random() * 20) + "%"; b.style.top = (65 + Math.random() * 15) + "%";
+        tank.appendChild(b); setTimeout(function () { b.remove(); }, 1300);
+      }, delay + i * 160);
+    })(i);
+  }
+
+  function answer(k) {
+    if (answered) return; answered = true;
+    choicesEl.classList.add("lock");
+    var q = qs[qi], ok, html;
+    if (q === "matome") {
+      ok = k === MATOME.a;
+      html = (ok ? "<b>⭕ せいかい！</b><br>" : "<b>おしい！ こたえは " + KI + " だよ</b><br>") + MATOME.x;
+      if (ok) { tank.querySelector(".n").innerHTML = KI + "の ふね"; }
+      finishAnswer(ok, html, 0); return;
+    }
+    var real = q.a, accepts = [q.a];
+    if (q.also && LEVELS[level].opts.indexOf(q.also) >= 0) accepts.push(q.also);
+    ok = accepts.indexOf(k) >= 0;
+    // ほんとうに みずに いれる アニメ（こたえに かかわらず ほんとうの うごき）
+    var it = document.getElementById("item");
+    // タンクの たかさに あわせて うごかす さきを きめる（すいめんは 38%）
+    var th = tank.clientHeight, eh = it.querySelector(".e").offsetHeight, ih = it.offsetHeight;
+    var top = real === "uku" ? th * 0.38 - eh * 0.6 : real === "shizumu" ? th - ih - 6 : th * 0.62 - eh / 2;
+    it.style.top = Math.max(0, top) + "px";
+    if (real === "uku") {
+      it.classList.add("float"); sfx.puka();
+      if (q.id === "kori") { var c = document.createElement("div"); c.className = "cloud white"; tank.appendChild(c); }
+    } else if (real === "shizumu") { it.classList.add("sink"); sfx.buku(); bubbles(6, 500); }
+    else { it.classList.add("melt"); sfx.moya(); var cl = document.createElement("div"); cl.className = "cloud" + (q.id === "dango" ? "" : " white"); tank.appendChild(cl); }
+    var label = accepts.map(function (a) { return ANS[a].e + ANS[a].t; }).join(" と ");
+    html = (ok ? "<b>⭕ せいかい！ " + label + "</b><br>" : "<b>おしい！ こたえは " + label + "</b><br>") + q.x;
+    finishAnswer(ok, html, 1300);
+  }
+  function finishAnswer(ok, html, delay) {
+    setTimeout(function () {
+      if (ok) { score++; sfx.ok(); } else sfx.ng();
+      document.getElementById("score").textContent = "⭕ " + score;
+      explainEl.innerHTML = html; explainEl.className = "explain on";
+      var item = document.getElementById("item"); if (item) item.classList.add("done");
+      nextBtn.textContent = qi === qs.length - 1 ? "けっか ▶" : "つぎ ▶";
+      nextBtn.style.display = "";
+    }, delay);
+  }
+  nextBtn.addEventListener("click", function () {
+    qi++;
+    if (qi < qs.length) ask(); else finish();
+  });
+
+  function finish() {
+    var total = qs.length;
+    if (best[level] == null || score > best[level]) { best[level] = score; store.set("best", best); }
+    var st = score >= total ? 3 : score >= 8 ? 2 : 1;
+    document.getElementById("stars").textContent = "⭐".repeat(st) + "☆".repeat(3 - st);
+    var praise = score >= total ? "ぜんもん せいかい！ もの しりはかせ だね！" : score >= 8 ? "すごい！ よく しってるね！" : "よく がんばったね！ ずかんで ふくしゅう してみよう。";
+    document.getElementById("resultMsg").innerHTML = total + "もん ちゅう " + score + "もん せいかい！<br>" + praise;
+    sfx.fanfare(); show("result");
+  }
+
+  /* ---------- ドラッグで えらぶ ---------- */
+  var drag = null;
+  tank.addEventListener("pointerdown", function (e) {
+    var it = e.target.closest(".item");
+    if (!it || it.id !== "item" || answered) return;
+    drag = { el: it, pid: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+    try { it.setPointerCapture(e.pointerId); } catch (er) {}
+  });
+  function hitChoice(x, y) {
+    var t = document.elementFromPoint(x, y); return t && t.closest(".choice");
+  }
+  tank.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return;
+    if (!drag.moved) { drag.moved = true; drag.el.classList.add("drag"); }
+    drag.el.style.left = e.clientX + "px"; drag.el.style.top = e.clientY + "px";
+    var h = hitChoice(e.clientX, e.clientY);
+    Array.prototype.forEach.call(choicesEl.children, function (c) { c.classList.toggle("hover", c === h); });
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var d = drag; drag = null;
+    if (!d.moved) return;
+    var h = hitChoice(e.clientX, e.clientY);
+    d.el.classList.remove("drag"); d.el.style.left = ""; d.el.style.top = "";
+    Array.prototype.forEach.call(choicesEl.children, function (c) { c.classList.remove("hover"); });
+    if (h) { void d.el.offsetWidth; answer(h.dataset.k); }
+  }
+  tank.addEventListener("pointerup", endDrag);
+  tank.addEventListener("pointercancel", endDrag);
+
+  /* ---------- ずかん ---------- */
+  function drawZukan() {
+    var g = document.getElementById("zgrid"); g.innerHTML = "";
+    var cnt = 0;
+    ITEMS.forEach(function (it) {
+      var d = document.createElement("div"), s = seen.indexOf(it.id) >= 0;
+      if (s) {
+        cnt++;
+        d.className = "z";
+        d.innerHTML = '<div class="e">' + it.e + "</div>" + it.n + "<br>" +
+          [it.a].concat(it.also ? [it.also] : []).map(function (a) { return '<span class="tag ' + a + '">' + ANS[a].e + ANS[a].t + "</span>"; }).join(" ");
+      } else { d.className = "z no"; d.innerHTML = '<div class="e">❓</div>まだ であって いない'; }
+      g.appendChild(d);
+    });
+    document.getElementById("zcount").textContent = cnt + " / " + ITEMS.length;
+  }
+
+  document.getElementById("startBtn").addEventListener("click", start);
+  document.getElementById("againBtn").addEventListener("click", start);
+  document.getElementById("menuBtn").addEventListener("click", function () { drawLevels(); show("title"); });
+  document.getElementById("zukanBtn").addEventListener("click", function () { drawZukan(); show("zukan"); });
+  document.getElementById("zBack").addEventListener("click", function () { show("title"); });
+  drawLevels();
+})();
+</script>
+</body>
+</html>
