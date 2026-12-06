@@ -203,7 +203,7 @@ function startGame(mode, opt = {}) {
   game.mode = mode;
   game.order = stationOrder(game.dir);
   game.nextIdx = 1; game.visited = []; game.finale = false; game.atsWarn = false; game.ticketDone = false; game.ticketPunched = false; toggleBigMap(false); game.spotsShown = new Set(); game.results = [];
-  game.time = 0; game.clock = ENVS[game.tod].clock; game.ffwd = 1; game.coalUsed = 0;
+  game.time = 0; game.simT = 0; game.departSim = 0; game.lastShovel = -99; game.ffHint = false; game.clock = ENVS[game.tod].clock; setFf(save.ffwd || 1); game.coalUsed = 0;
   const st = game.order[0];
   train.reset(stopS(st, game.dir), game.dir);
   game.lastKm = sToKm(train.s);
@@ -285,7 +285,7 @@ function depart() {
   }
   train.drain = 3;
   game.ctrl.brake = 0;
-  game.departT = game.time;
+  game.departT = game.time; game.departSim = game.simT;
   if (game.mode === 'manual') hint('うえの レバーを あげると すすむよ！', 4);
 }
 
@@ -477,10 +477,33 @@ function update(dt) {
   const running = game.state === 'run';
   if (running) {
     const sdt = dt * game.ffwd;
+    if (game.ffwd > 3 && game.mode !== 'auto' && !game.ffHint && ERA.steam) { game.ffHint = true; hint('はやおくりの あいだは かまたきさんが せきたんを くべるよ', 3); }
+    // はやおくりでも えきを とおりすぎない よう、こまかく わけて けいさん
+    const n = Math.min(400, Math.ceil(sdt / 0.05));
+    for (let i = 0; i < n && game.state === 'run'; i++) {
+      const h = sdt / n;
+      game.simT += h;
+      fireman();
+      train.update(h, simCtrl());
+      game.clock += h * ERA.clockK / 60;
+      updateOther(h);
+      checkStations();
+      checkSpots();
+    }
+  } else if (game.state === 'title') {
+    train.update(dt, { reg: 0, brake: 1 });
+  } else {
+    train.update(dt, { reg: 0, brake: 1 });
+  }
+  game.coalCD = Math.max(0, game.coalCD - dt);
+  if (game.finale && game.cam === 'chase') cams.chase.yaw += dt * 0.12;
+  effects(dt);
+}
+// その しゅんかんの うんてん（おまかせ／じぶんで）
+function simCtrl() {
     let ctrl;
     if (game.mode === 'auto') {
       ctrl = autopilot();
-      if (train.pressure < 0.85 && train.fire < 0.85 && game.time % 3 < dt) train.shovel();
     } else {
       ctrl = { reg: game.regNotch / 4, brake: game.brakeHeld ? 1 : 0, emergency: false };
       // さいごの えきの てまえで あぶないとき
@@ -494,34 +517,19 @@ function update(dt) {
           if (game.regNotch) setNotch(0);
         }
       }
-      if (train.pressure < 0.22 && game.time % 4 < dt) { train.shovel(); hint('かまたきさんが せきたんを くべて くれたよ', 3); }
     }
     game.ctrl = ctrl;
-    // こまかく わけて けいさん
-    const n = Math.ceil(sdt / 0.05);
-    for (let i = 0; i < n; i++) train.update(sdt / n, ctrl);
-    game.clock += sdt * ERA.clockK / 60;
-    updateOther(sdt);
-    checkStations();
-    checkSpots();
-  } else if (game.state === 'title') {
-    train.update(dt, { reg: 0, brake: 1 });
-  } else {
-    train.update(dt, { reg: 0, brake: 1 });
-  }
-  game.coalCD = Math.max(0, game.coalCD - dt);
-  if (game.finale && game.cam === 'chase') cams.chase.yaw += dt * 0.12;
-  effects(dt);
+    return ctrl;
 }
 function checkStations() {
   const st = targetStation();
   if (!st) return;
   const D = (stopS(st, game.dir) - train.s) * game.dir;
-  if (D > 40 && D < 300 && game.announced !== st.id && game.time - (game.departT || 0) > 4) {
+  if (D > 40 && D < 300 && game.announced !== st.id && game.simT - (game.departSim || 0) > 4) {
     game.announced = st.id;
     Voice.say(ERA.id === '2026' ? `まもなく ${st.kana}、${st.kana}です。おでぐちは ひだりがわです` : `まもなく ${st.kana}、${st.kana}です`, 'conductor');
   }
-  if (train.v === 0 && Math.abs(D) < 26 && game.time - (game.departT || 0) > 2) arrive(st, D);
+  if (train.v === 0 && Math.abs(D) < 26 && game.simT - (game.departSim || 0) > 2) arrive(st, D);
   else if (D < -26) passStation(st);
 }
 function checkSpots() {
@@ -887,7 +895,7 @@ function updateHud() {
     if (D > 26) { hint(game.brakeHeld ? 'ブレーキを はなして、レバーを あげよう' : 'まだ えきの てまえ。レバーを あげて すすもう！', 3); game.hintT = 5; }
   }
   if (game.mode === 'manual' && game.state === 'run' && train.pressure < 0.45 && game.hintT <= 0) { hint('じょうきが たりない！ せきたんを くべよう ⛏️', 2.5); game.hintT = 6; }
-  $('btnFf').textContent = game.ffwd === 1 ? '⏩ ×1' : `⏩ ×${game.ffwd}`;
+  $('btnFf').innerHTML = `⏩<small>×${game.ffwd}</small>`;
 }
 
 // ---- ゆびの そうさ --------------------------------------------------------------------
@@ -934,11 +942,14 @@ function setupInput() {
   brk.addEventListener('pointerdown', on); brk.addEventListener('pointerup', off); brk.addEventListener('pointerleave', off); brk.addEventListener('pointercancel', off);
   $('btnWhistle').addEventListener('click', whistle);
   $('btnCoal').addEventListener('click', shovel);
-  $('btnFf').addEventListener('click', () => { game.ffwd = game.ffwd === 1 ? 2 : game.ffwd === 2 ? 4 : 1; });
+  $('btnFf').addEventListener('click', () => { $('ffPanel').classList.toggle('hide'); });
+  $('ffRange').addEventListener('input', () => setFf(+$('ffRange').value));
+  document.querySelectorAll('[data-ff]').forEach((b) => b.addEventListener('click', () => setFf(game.ffwd + +b.dataset.ff)));
+  document.querySelectorAll('[data-ffset]').forEach((b) => b.addEventListener('click', () => setFf(+b.dataset.ffset)));
+  $('ffClose').addEventListener('click', () => $('ffPanel').classList.add('hide'));
   $('btnMode').addEventListener('click', () => {
     game.mode = game.mode === 'auto' ? 'manual' : 'auto';
     $('hud').dataset.mode = game.mode;
-    game.ffwd = 1;
     if (game.mode === 'manual') { setNotch(Math.round(train.reg * 4)); hint('じぶんで うんてん！ レバーと ブレーキを つかってね', 3); }
     else hint('おまかせ うんてんに したよ', 2);
   });
@@ -1387,4 +1398,22 @@ function updateOther(dt) {
   const rel = (t.s - train.s) * game.dir;
   if (!o.honk && rel < 260 && rel > 0) { o.honk = true; snd.horn(ERA.horn, 0.5, 0.5); }
   if (rel < -700 || t.s < world.sA + 20 || t.s > world.sB - 20) { o.active = false; o.timer = 25 + Math.random() * 30; }
+}
+
+// はやおくり（×1〜×100）
+function setFf(v) {
+  game.ffwd = clamp(Math.round(v) || 1, 1, 100);
+  save.ffwd = game.ffwd; store();
+  const r = $('ffRange'); if (r) r.value = game.ffwd;
+  if ($('ffVal')) $('ffVal').textContent = '×' + game.ffwd;
+  if ($('btnFf')) $('btnFf').innerHTML = `⏩<small>×${game.ffwd}</small>`;
+}
+
+// かまたきさん（ゲームの なかの じかんで うごく。はやおくりでも ひが きえない）
+function fireman() {
+  if (!ERA.steam) return;
+  const auto = game.mode === 'auto' || game.ffwd > 3;
+  if (game.simT - (game.lastShovel || -99) < 2.5) return;
+  if (auto && train.pressure < 0.85 && train.fire < 0.85) { train.shovel(); game.lastShovel = game.simT; }
+  else if (!auto && train.pressure < 0.22) { train.shovel(); game.lastShovel = game.simT; if (game.time - (game.helpT || -99) > 6) { game.helpT = game.time; hint('かまたきさんが せきたんを くべて くれたよ', 3); } }
 }
