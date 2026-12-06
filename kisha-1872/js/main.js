@@ -34,6 +34,9 @@ const ENVS = {
   yugata: { label: 'ゆうがた', clock: 16 * 60 + 40, sunDir: sunVec(248, 6), sunCol: [1.35, 0.74, 0.38], skyAmb: [0.42, 0.4, 0.55], gndAmb: [0.32, 0.24, 0.22],
     zenith: hex('#33467e'), horizon: hex('#f0a46c'), sunGlow: [0.95, 0.45, 0.15], cloudLit: hex('#ffb47c'), cloudShade: hex('#5e5372'),
     waterCol: hex('#2c4462'), glow: 1.0, fogD: 1 / 1500, wire: [0.1, 0.09, 0.1], sign: [0.85, 0.7, 0.6], stars: 0.0 },
+  yoru: { label: 'よる', clock: 19 * 60 + 10, sunDir: sunVec(135, 38), sunCol: [0.32, 0.38, 0.55], skyAmb: [0.13, 0.15, 0.24], gndAmb: [0.08, 0.08, 0.11],
+    zenith: hex('#070c22'), horizon: hex('#1f2b50'), sunGlow: [0.05, 0.07, 0.12], cloudLit: hex('#34405e'), cloudShade: hex('#141a30'),
+    waterCol: hex('#0b1830'), glow: 1.7, fogD: 1 / 1600, wire: [0.05, 0.05, 0.07], sign: [0.55, 0.55, 0.65], stars: 1.0, night: true },
 };
 
 // ---- じょうたい ---------------------------------------------------------------------
@@ -614,7 +617,7 @@ function effects(dt) {
       if (Math.random() < 0.7) smoke.emit(p, V3.add(V3.mul(r, 5), V3.mul(f, 2)), 'steam', 1);
     }
   }
-  if (world.chimneys) for (const c of world.chimneys) if (Math.random() < dt * 1.2 && Math.hypot(c[0] - camState.eye[0], c[2] - camState.eye[2]) < 1200) smoke.emit(c, [0, 3, 0], 'smoke', 1);
+  if (world.chimneys) for (const c of world.chimneys) if (Math.random() < dt * 1.2 && Math.hypot(c[0] - camState.eye[0], c[2] - camState.eye[2]) < 1200) smoke.emit(c, [0, 3, 0], c[3] || 'smoke', 1);
   if (train.valve) smoke.emit(train.local(loco, [0, 3.2, -0.85]), [0, 7, 0], 'steam', 1);
   if (ERA.steam && train.whistleT > 0) smoke.emit(train.local(loco, [0.3, 3.7, -1.25]), [0, 4, 0], 'steam', 1);
   smoke.update(dt, [1.2, 0, 0.7]);
@@ -1005,10 +1008,17 @@ function setupInput() {
   $('menuClose').addEventListener('click', () => $('menu').classList.add('hide'));
   $('menuTitle').addEventListener('click', () => { $('menu').classList.add('hide'); backToTitle(); });
   document.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => { game.dir = +b.dataset.dir; save.dir = game.dir; store(); renderTitleOptions(); setupTitleScene(); }));
-  document.querySelectorAll('[data-tod]').forEach((b) => b.addEventListener('click', () => { game.tod = b.dataset.tod; save.tod = game.tod; store(); renderTitleOptions(); }));
+  document.querySelectorAll('[data-tod]').forEach((b) => b.addEventListener('click', () => {
+    if (game.state !== 'title') return;
+    const was = game.tod === 'yoru';
+    game.tod = b.dataset.tod; save.tod = game.tod; store(); renderTitleOptions();
+    // よるは まどの あかりを つけるので せかいを つくりなおす
+    if (was !== (game.tod === 'yoru')) loadEra(ERA.id);
+  }));
   document.querySelectorAll('[data-era]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.era !== ERA.id && game.state === 'title') { snd.init(); snd.pop(); loadEra(b.dataset.era); } }));
   $('btnTrip').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'kawaguchiko'); });
   $('btnTrip2').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'enoshima'); });
+  $('btnTrip3').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'hakone'); });
   $('btnAuto').addEventListener('click', () => startGame('auto'));
   $('btnManual').addEventListener('click', () => startGame('manual'));
   $('btnStamps').addEventListener('click', openStamps);
@@ -1046,7 +1056,7 @@ function backToTitle() {
 }
 function openStamps() {
   const grid = $('stampGrid');
-  grid.innerHTML = ERA_ORDER.concat(['chuo', 'fujikyu', 'yokosuka', 'enoden']).map((e) => `<h3 class="sgh">${ERAS[e].emoji} ${ERAS[e].leg ? '🗻 りょこう・' : e + 'ねん '}${ERAS[e].title}</h3>` +
+  grid.innerHTML = ERA_ORDER.concat(LEG_LIST).map((e) => `<h3 class="sgh">${ERAS[e].emoji} ${ERAS[e].leg ? '🗻 りょこう・' : e + 'ねん '}${ERAS[e].title}</h3>` +
     ERAS[e].stations.map((st) => `<div class="stamp ${save.stamps[stampKey(st, e)] ? 'got' : ''}">${stampSvg(st, e)}<span>${st.kana}</span></div>`).join('')).join('') +
     '<h3 class="sgh">🏅 バッジ</h3>' +
     STAMP_EXTRA.map((b) => `<div class="stamp badge ${save.badges[b.id] ? 'got' : ''}"><div class="bi">${b.emoji}</div><span>${b.name}</span><small>${b.desc}</small></div>`).join('') +

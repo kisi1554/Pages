@@ -282,7 +282,7 @@ class Train {
     this.coachEmu = kind === 'c51';
     this.coachWheel = r.mesh(buildWheel(0.46, 10, hex('#2a2a2a'), hex('#202022')));
     if (this.emu) {
-      const roles = ERA.cars === 2 ? ['head', 'head'] : ERA.cars === 3 ? ['head', 'panto', 'head'] : ['head', 'mid', 'panto', 'mid', 'panto', 'head'];
+      const roles = ERA.cars === 2 ? ['head', 'head'] : ERA.cars === 4 ? ['head', 'panto', 'mid', 'head'] : ERA.cars === 3 ? ['head', 'panto', 'head'] : ['head', 'mid', 'panto', 'mid', 'panto', 'head'];
       this.cars = roles.map((role, i) => {
         this.seatCar = roles.length > 3 ? 2 : roles.length === 3 ? 1 : 0;
         const e = buildEMU(kind, role === 'panto' ? 'panto' : role, 300 + i, !light, i === this.seatCar);

@@ -76,6 +76,7 @@ const STAMP_EXTRA = [
   { id: 'era1930', emoji: '🐦', name: 'つばめに のった', desc: '1930ねんの ちょうとっきゅう つばめで とうちゃく' },
   { id: 'era2050', emoji: '🚀', name: 'みらいへ', desc: 'そうぞうの みらいの でんしゃで とうちゃく' },
   { id: 'trip2', emoji: '🏝️', name: 'えのしま りょこう', desc: 'よこはまから えのしままで のりかえて いく' },
+  { id: 'trip3', emoji: '♨️', name: 'はこね りょこう', desc: 'よこはまから ごうらまで のりかえて いく' },
   { id: 'machi', emoji: '🚶', name: 'まちあるき めいじん', desc: 'よこはまの まちの 13かしょを ぜんぶ たずねる' },
   { id: 'sekitan', emoji: '⛏️', name: 'かまたき めいじん', desc: 'せきたんを 30かい くべる' },
 ];

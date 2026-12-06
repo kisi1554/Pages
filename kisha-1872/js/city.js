@@ -2,6 +2,7 @@
 // 1958年・2026年の せかい（ふくせん・でんせん・まち・こうじょう・タワー）
 
 const TRACK_OFF = 2.0; // ふくせんの はば（まんなかから）
+function isNight() { return typeof game !== 'undefined' && game.tod === 'yoru'; }
 function trackOff() { return ERA.double ? TRACK_OFF : 0; }
 function trackOffs() { return ERA.double ? [-TRACK_OFF, TRACK_OFF] : [0]; }
 function isNow() { return ERA.look === 'now'; }
@@ -135,6 +136,7 @@ Object.assign(World.prototype, {
       for (let s = a + 4; s < e - 2; s += 8) { const b = this.atS(s, side * cx, top); b.box(-0.15, 0, -0.15, 0.15, 3.6, 0.15, hex('#55585c')); }
       const rb = this.atS((a + e) / 2, side * cx, top + 3.6);
       rb.box(-2.9, 0, -(e - a) / 2, 3.6, 0.25, (e - a) / 2, roofC);
+      rb.box(-0.2, -0.06, -(e - a) / 2 + 2, 0.2, 0, (e - a) / 2 - 2, [1.8, 1.8, 1.7]);
       // ひと
       for (let i = 0; i < (st.big ? 26 : 14); i++) {
         const pb = this.atS(a + 5 + rng() * (PLAT_LEN - 10), side * (trackOff() + 2.6 + rng() * (ERA.double ? 5 : 3)), top);
@@ -292,10 +294,16 @@ function building(b, rng, w, d, floors, now) {
   const fh = 3.4, H = floors * fh;
   const tall = floors > 12;
   const wall = tall ? hex(['#9fb4c2', '#b8c2c8', '#8fa0ad', '#cfd6da'][Math.floor(rng() * 4)]) : now ? hex(['#d8d4cc', '#bfbab0', '#e6e2da', '#a9a7a2', '#c9b9a0'][Math.floor(rng() * 5)]) : hex(['#b4ab98', '#a59d8c', '#c4bba6', '#988f80'][Math.floor(rng() * 4)]);
+  const night = isNight();
   const win = tall ? hex('#4c6578') : hex('#3c4852');
+  const lit = () => (night && rng() < 0.55 ? [1.9, 1.7, 1.15] : win);
   b.box(-w / 2, 0, -d / 2, w / 2, H, d / 2, wall);
-  if (tall) { for (let y = fh * 3; y < H; y += fh * 3) b.box(-w / 2 - 0.05, y, -d / 2 - 0.05, w / 2 + 0.05, y + 0.5, d / 2 + 0.05, ERA.future ? [0.35, 1.5, 1.9] : hex('#dfe3e6')); }
-  else { const st = Math.max(1, Math.ceil(floors / 5)); for (let f = 0; f < floors; f += st) b.box(-w / 2 - 0.04, f * fh + 1.1, -d / 2 - 0.04, w / 2 + 0.04, f * fh + 1.1 + (st > 1 ? fh * st - 2.2 : 1.3), d / 2 + 0.04, win); }
+  if (tall) {
+    for (let y = fh * 3; y < H; y += fh * 3) b.box(-w / 2 - 0.05, y, -d / 2 - 0.05, w / 2 + 0.05, y + 0.5, d / 2 + 0.05, ERA.future ? [0.35, 1.5, 1.9] : hex('#dfe3e6'));
+    if (night) for (let y = fh; y < H - 2; y += fh * 2) if (rng() < 0.6) b.box(-w / 2 - 0.03, y, -d / 2 - 0.03, w / 2 + 0.03, y + 1.4, d / 2 + 0.03, [1.75, 1.6, 1.2]);
+    if (night) b.box(-0.3, H + 2, -0.3, 0.3, H + 2.6, 0.3, [1.9, 0.4, 0.3]);
+  }
+  else { const st = Math.max(1, Math.ceil(floors / 5)); for (let f = 0; f < floors; f += st) b.box(-w / 2 - 0.04, f * fh + 1.1, -d / 2 - 0.04, w / 2 + 0.04, f * fh + 1.1 + (st > 1 ? fh * st - 2.2 : 1.3), d / 2 + 0.04, lit()); }
   b.box(-w / 4, H, -d / 4, w / 4, H + 2, d / 4, wall);
   if (!now && rng() < 0.3) b.box(-w / 2 + 1, H, -d / 2 + 1, -w / 2 + 2, H + 3, -d / 2 + 2, hex('#7a5a40'));
   if (now && floors < 8 && rng() < 0.3) b.box(-w / 2 + 0.5, 1.2, d / 2 + 0.05, w / 2 - 0.5, 2.6, d / 2 + 0.1, hex(['#d94040', '#2f7d4a', '#e8a020', '#3a6fd8'][Math.floor(rng() * 4)]));
@@ -303,7 +311,7 @@ function building(b, rng, w, d, floors, now) {
 function house58(b, rng, w, d) {
   const two = rng() < 0.4, h = two ? 5.6 : 2.9;
   b.box(-w / 2, 0, -d / 2, w / 2, h, d / 2, rng() < 0.5 ? hex('#8a6e52') : hex('#d8ceb8'));
-  b.box(-w / 2 - 0.02, 1.0, -d / 2 - 0.02, w / 2 + 0.02, 2.0, d / 2 + 0.02, hex('#4a3a2c'));
+  b.box(-w / 2 - 0.02, 1.0, -d / 2 - 0.02, w / 2 + 0.02, 2.0, d / 2 + 0.02, isNight() && rng() < 0.6 ? [1.85, 1.55, 1.0] : hex('#4a3a2c'));
   b.push(); b.ry(Math.PI / 2); b.gable(0, h, 0, d + 0.8, w + 0.8, 1.6, vary(C.tile, rng, 0.08)); b.pop();
 }
 function factoryBuilding(b, rng, w, d) {
