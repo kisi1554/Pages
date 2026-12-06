@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>うさぎの やまみち だいぼうけん</title>
+<meta name="description" content="かちかちやまの おはなしを 4つの ステージで たどる、よこスクロールの ジャンプアクション。">
+<meta name="theme-color" content="#c0582b">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐰</text></svg>">
+<link rel="stylesheet" href="style.css?v=86ca83e">
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div id="app">
+
+  <!-- ゲーム がめん -->
+  <div id="stage-wrap">
+    <canvas id="game" aria-label="ゲームがめん"></canvas>
+    <div id="hud" hidden>
+      <div id="hud-left"><span id="hearts"></span><span id="acorns"></span><span id="extra"></span></div>
+      <button type="button" id="pauseBtn" class="hud-btn" aria-label="ポーズ">⏸</button>
+    </div>
+    <div id="toast" aria-live="polite"></div>
+  </div>
+
+  <!-- そうさ ボタン -->
+  <div id="controls" hidden>
+    <div class="pad pad-l">
+      <button type="button" class="ctl" data-k="left" aria-label="ひだり">◀</button>
+      <button type="button" class="ctl" data-k="right" aria-label="みぎ">▶</button>
+    </div>
+    <div class="pad pad-r">
+      <button type="button" class="ctl kachi" data-k="kachi" aria-label="かちかち">✨</button>
+      <button type="button" class="ctl jump" data-k="jump" aria-label="ジャンプ">⤴</button>
+    </div>
+  </div>
+
+  <!-- タイトル -->
+  <section class="screen" id="s-title">
+    <div class="title-sky">
+      <div class="title-sun">☀️</div>
+      <div class="title-hill h1"></div><div class="title-hill h2"></div>
+      <div class="runner tanuki">🦝</div><div class="runner usagi">🐰</div>
+    </div>
+    <div class="title-box">
+      <h1>うさぎの<br>やまみち だいぼうけん</h1>
+      <p class="sub">はしって とんで たぬきを おいかけよう</p>
+      <button type="button" class="big" id="btnStart">▶ はじめる</button>
+      <div class="row">
+        <button type="button" class="mid" id="btnSettings1">⚙️ せってい</button>
+        <a class="mid" href="../">🏠 メニュー</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- あそびかた -->
+  <section class="screen" id="s-howto">
+    <div class="panel">
+      <h2>あそびかた</h2>
+      <ul class="howto">
+        <li><span class="kbtn">◀ ▶</span><span>はしる。おしっぱなしで だんだん はやく なるよ</span></li>
+        <li><span class="kbtn">⤴</span><span>ジャンプ。ながく おすと たかく とべるよ</span></li>
+        <li><span class="kbtn">✨</span><span>かちかち。よるの もりで あかりを つけるよ</span></li>
+      </ul>
+      <p class="small">🌰 どんぐり 50こで ❤️ ひとつ ふえる ／ 🎏 に さわると そこから やりなおせるよ</p>
+      <p class="small">ちいさい こは ⚙️ せってい の「かんたん そうさ」で、ジャンプ だけで あそべるよ</p>
+      <button type="button" class="big" id="btnHowtoOk">わかった！</button>
+    </div>
+  </section>
+
+  <!-- すごろく マップ -->
+  <section class="screen" id="s-map">
+    <div class="map-top">
+      <button type="button" class="mid" id="btnMapBack">◀ もどる</button>
+      <span class="map-title">どこへ いく？</span>
+      <span class="map-acorn" id="mapAcorn"></span>
+    </div>
+    <div class="map-board">
+      <svg class="path-tall" viewBox="0 0 300 400" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M84 340 C 150 330, 210 290, 210 248 S 90 190, 90 152 S 200 90, 216 56" fill="none" stroke="#c9a46a" stroke-width="16" stroke-linecap="round" stroke-dasharray="2 22"/>
+      </svg>
+      <svg class="path-wide" viewBox="0 0 400 260" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M40 210 C 120 250, 120 150, 150 150 S 230 90, 250 120 S 340 200, 360 70" fill="none" stroke="#c9a46a" stroke-width="16" stroke-linecap="round" stroke-dasharray="2 22"/>
+      </svg>
+      <div id="mapNodes"></div>
+    </div>
+    <div class="row">
+      <button type="button" class="mid" id="btnHowto2">❓ あそびかた</button>
+      <button type="button" class="mid" id="btnSettings2">⚙️ せってい</button>
+    </div>
+  </section>
+
+  <!-- かみしばい -->
+  <section class="screen" id="s-story">
+    <div class="panel story">
+      <div class="story-no" id="storyNo"></div>
+      <div class="story-scene" id="storyScene"></div>
+      <p id="storyText"></p>
+      <button type="button" class="big" id="btnGo">▶ スタート</button>
+    </div>
+  </section>
+
+  <!-- ポーズ -->
+  <section class="screen dim" id="s-pause">
+    <div class="panel">
+      <h2>ひとやすみ</h2>
+      <button type="button" class="big" id="btnResume">▶ つづける</button>
+      <div class="col">
+        <button type="button" class="mid" id="btnRestart">🔄 さいしょから</button>
+        <button type="button" class="mid" id="btnToMap">🗺️ マップへ</button>
+        <button type="button" class="mid tog" data-set="se"></button>
+        <button type="button" class="mid tog" data-set="bgm"></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- もういちど -->
+  <section class="screen dim" id="s-retry">
+    <div class="panel">
+      <div class="retry-face">🐰💦</div>
+      <h2>あらら！ だいじょうぶ？</h2>
+      <button type="button" class="big" id="btnRetry">🎏 もういちど！</button>
+    </div>
+  </section>
+
+  <!-- クリア -->
+  <section class="screen dim" id="s-clear">
+    <div class="panel">
+      <h2 class="sugoi">すごい！</h2>
+      <div class="clear-stars" id="clearStars"></div>
+      <p id="clearMsg"></p>
+      <div class="col">
+        <button type="button" class="big" id="btnNext">つぎへ ▶</button>
+        <button type="button" class="mid" id="btnClearMap">🗺️ マップへ</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- エンディング -->
+  <section class="screen" id="s-ending">
+    <div class="panel ending">
+      <div class="ending-art" id="endArt"></div>
+      <p id="endText"></p>
+      <div class="roll" id="endRoll" hidden></div>
+      <button type="button" class="big" id="btnEndNext">つぎへ ▶</button>
+    </div>
+  </section>
+
+  <!-- せってい -->
+  <section class="screen" id="s-settings">
+    <div class="panel">
+      <h2>せってい</h2>
+      <div class="col">
+        <button type="button" class="mid tog" data-set="se"></button>
+        <button type="button" class="mid tog" data-set="bgm"></button>
+        <button type="button" class="mid tog" data-set="easy"></button>
+      </div>
+      <p class="small">かんたん そうさ：じどうで みぎへ はしるよ。ジャンプ だけ おせば いいよ</p>
+      <button type="button" class="mid hold" id="btnParent">👪 おとなの かたへ（ながおし）<i></i></button>
+      <div id="parentBox" hidden>
+        <p class="small">おやモード（ほごしゃ むけ）</p>
+        <div class="col">
+          <button type="button" class="mid tog" data-set="invincible"></button>
+          <button type="button" class="mid tog" data-set="hearts"></button>
+          <button type="button" class="mid" id="btnReset">🗑️ きろくを けす</button>
+        </div>
+      </div>
+      <button type="button" class="big" id="btnSettingsOk">とじる</button>
+    </div>
+  </section>
+
+</div>
+<script src="stages.js?v=86ca83e"></script>
+<script src="audio.js?v=86ca83e"></script>
+<script src="game.js?v=86ca83e"></script>
+</body>
+</html>
