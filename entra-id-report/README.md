@@ -1,7 +1,7 @@
 # Microsoft Entra ID 入門レポート（entra-id-report）
 
 Microsoft Entra ID（旧 Azure AD）を はじめて学ぶ人むけの 大人向け 1 ページ。
-こども向けアプリではないので、あそびメニュー（`pages-root/index.html`）には カードを載せず、URL で直接ひらく。
+こども向けアプリではないので、しごとメニュー（`shigoto/index.html`）に カードを載せる。
 
 公開URL: https://kisi1554.github.io/Pages/entra-id-report/
 
