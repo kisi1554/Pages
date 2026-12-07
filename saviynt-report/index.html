@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Saviynt 機能・使い方 詳細レポート</title>
+<style>
+  body { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; line-height: 1.8; color: #1f2937; background: #f8fafc; margin: 0; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; background: #fff; }
+  h1 { font-size: 1.8rem; border-bottom: 4px solid #6d28d9; padding-bottom: 8px; }
+  h2 { font-size: 1.35rem; margin-top: 2.4em; border-left: 6px solid #6d28d9; padding-left: 10px; }
+  h3 { font-size: 1.1rem; margin-top: 1.6em; color: #4c1d95; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93rem; display: block; overflow-x: auto; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; vertical-align: top; text-align: left; }
+  th { background: #f3e8ff; white-space: nowrap; }
+  .summary { background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 8px; padding: 12px 18px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .flow { background: #f1f5f9; border-radius: 8px; padding: 12px 16px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.86rem; white-space: pre; overflow-x: auto; }
+  .meta { color: #64748b; font-size: 0.9rem; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  nav { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 20px; }
+  nav ol { margin: 0; padding-left: 1.4em; columns: 2; }
+  @media (max-width: 600px) { nav ol { columns: 1; } }
+  a { color: #6d28d9; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<main>
+<h1>Saviynt 機能・使い方 詳細レポート</h1>
+<p class="meta">対象：Saviynt の導入検討者・導入プロジェクトメンバー・運用担当 ／ 作成日：2026-12-07</p>
+
+<div class="summary">
+<strong>ひとことで言うと</strong>
+<ul>
+  <li>Saviynt（サビント）は、米国発の<strong>クラウドネイティブな ID セキュリティ基盤「Saviynt Identity Cloud」</strong>を提供するベンダー。</li>
+  <li>中核は <strong>IGA（Identity Governance &amp; Administration）</strong>：入社・異動・退職（JML）の自動化、アクセス申請・承認、棚卸し（アクセス認証）、職務分掌（SoD）。</li>
+  <li>同じ基盤の上に <strong>PAM（特権アクセス管理）</strong>、<strong>AAG（SAP 等のアプリ内アクセス統制）</strong>、<strong>第三者アクセス管理</strong>、<strong>非人間 ID・AI エージェントの管理</strong>、<strong>ISPM（ID セキュリティ態勢管理）</strong>を載せた「統合（コンバージド）型」が特徴。</li>
+  <li>設定の基本単位は <strong>Security System → Endpoint → Connection</strong>。これを理解すると画面と設計が一気に読めるようになる。</li>
+</ul>
+</div>
+
+<nav>
+<strong>目次</strong>
+<ol>
+  <li><a href="#s1">Saviynt とは（会社・製品の位置づけ）</a></li>
+  <li><a href="#s2">製品ラインナップ全体像</a></li>
+  <li><a href="#s3">アーキテクチャと基本オブジェクト</a></li>
+  <li><a href="#s4">アプリのつなぎ方（コネクタ）</a></li>
+  <li><a href="#s5">ID ライフサイクル（JML）とルール</a></li>
+  <li><a href="#s6">アクセス申請（ARS）とワークフロー</a></li>
+  <li><a href="#s7">アクセス認証（棚卸し・キャンペーン）</a></li>
+  <li><a href="#s8">ロール管理（RBAC・ロールマイニング）</a></li>
+  <li><a href="#s9">職務分掌（SoD）とリスク分析</a></li>
+  <li><a href="#s10">アプリケーションアクセスガバナンス（AAG）</a></li>
+  <li><a href="#s11">特権アクセス管理（PAM）</a></li>
+  <li><a href="#s12">第三者・非人間 ID・AI エージェント</a></li>
+  <li><a href="#s13">分析・レポート・AI 機能・ISPM</a></li>
+  <li><a href="#s14">管理機能（SAV ロール・ジョブ・グローバル設定）</a></li>
+  <li><a href="#s15">API・外部連携</a></li>
+  <li><a href="#s16">利用者別の使い方（画面操作）</a></li>
+  <li><a href="#s17">導入プロジェクトの進め方</a></li>
+  <li><a href="#s18">他製品との比較</a></li>
+  <li><a href="#s19">よくあるつまずきと対策</a></li>
+  <li><a href="#s20">学習・資格・情報源</a></li>
+</ol>
+</nav>
+
+<h2 id="s1">1. Saviynt とは（会社・製品の位置づけ）</h2>
+<ul>
+  <li>2010 年創業、米国カリフォルニア州エルセグンド本社。IGA 専業から出発し、SaaS 型（Identity Cloud / 旧称 Enterprise Identity Cloud＝<strong>EIC</strong>）で急成長した。</li>
+  <li>IGA 市場では SailPoint・Oracle・One Identity などと並ぶ主要ベンダー。2026 年 4 月には <strong>Gartner Peer Insights の IGA 部門「Customers' Choice」</strong>に選ばれている（4.8/5、249 件のレビュー）。</li>
+  <li>PAM 分野でも存在感を高め、<strong>2026 年の Gartner Magic Quadrant（PAM）で「Challenger」</strong>に位置付けられた（PAM の MQ 掲載は 3 年連続）。</li>
+  <li>2026 年 3 月に <strong>「Identity Security for AI」</strong>（AI エージェントの発見・ガバナンス・実行時認可）を発表。2026 年 2 月には Wiz と非人間 ID（NHI）で提携。CrowdStrike とはリスク情報を双方向で連携。</li>
+</ul>
+<div class="note">「IGA ＝ 誰が何の権限を持つべきかを決め、付与・剥奪・定期確認を仕組み化するもの」。認証（SSO・MFA）そのものは Okta や Entra ID などの IdP が担い、Saviynt は<strong>“権限の正しさ”を統制する側</strong>と覚えると位置付けが分かりやすい。</div>
+
+<h2 id="s2">2. 製品ラインナップ全体像</h2>
+<table>
+<tr><th>製品・モジュール</th><th>略称</th><th>主な役割</th></tr>
+<tr><td>Identity Governance &amp; Administration</td><td>IGA</td><td>JML 自動化、申請・承認、棚卸し、ロール、SoD、プロビジョニング。中核モジュール。</td></tr>
+<tr><td>Privileged Access Management</td><td>PAM（Cloud PAM）</td><td>特権の JIT 付与、ゼロスタンディング特権、資格情報の保管（Vault）、セッション記録、ブラウザ経由のリモート接続。</td></tr>
+<tr><td>Application Access Governance</td><td>AAG</td><td>SAP・Oracle EBS・Workday・Salesforce などアプリ内部の細かい権限、アプリ横断 SoD、緊急ID（Firefighter）、コンプライアンス統制。</td></tr>
+<tr><td>Third-Party Access Governance</td><td>TPAG</td><td>委託先・協力会社などの外部ユーザーと、その所属組織（ベンダー）を管理。スポンサー制・期限付きアクセス。</td></tr>
+<tr><td>Data Access Governance</td><td>DAG</td><td>ファイルサーバー・クラウドストレージ上のデータへのアクセス権の可視化と棚卸し。</td></tr>
+<tr><td>Identity Security Posture Management</td><td>ISPM</td><td>ID まわりの設定不備・過剰権限・休眠アカウントなどを可視化し、リスク順に是正。</td></tr>
+<tr><td>Non-Human Identity / Identity Security for AI</td><td>NHI / AI</td><td>サービスアカウント・API キー・ワークロード・AI エージェントの棚卸し、オーナー紐付け、実行時認可。</td></tr>
+<tr><td>Saviynt Intelligence（AI 機能群）</td><td>—</td><td>承認・棚卸しの推奨、ピア分析、自然言語での問い合わせ、外れ値検知など。</td></tr>
+</table>
+<p>すべて <strong>Identity Cloud という 1 つのマルチテナント SaaS 基盤</strong>の上でライセンスにより有効化する方式。データモデル（ID・アカウント・エンタイトルメント）を共有するので、例えば「PAM の特権セッションも IGA の棚卸し対象にする」といった横断統制がしやすい。</p>
+
+<h2 id="s3">3. アーキテクチャと基本オブジェクト</h2>
+<h3>3-1. 全体構成</h3>
+<div class="flow">[ HR（Workday / SuccessFactors / CSV など） ]  ← 信頼できる情報源（Authoritative Source）
+                │ ユーザー取込（User Import）
+                ▼
+┌──────────── Saviynt Identity Cloud（SaaS） ────────────┐
+│ Identity ─ Account ─ Entitlement ─ Role ─ SoD ─ Cert   │
+│ ルール / ワークフロー / ジョブ / 分析 / AI            │
+└────────────────────────────────────────────────────────┘
+      │ クラウドAPIで直接接続             │ オンプレ接続
+      ▼                                  ▼
+ [ SaaS / IaaS: Entra ID, AWS,    [ Saviynt Connect（エージェント）経由:
+   Salesforce, ServiceNow ... ]     AD, DB, SAP, Unix, ファイルサーバー ]</div>
+<ul>
+  <li>オンプレミスのシステムには、社内に置く軽量エージェント <strong>Saviynt Connect</strong>（旧来は VPN／Connector Gateway 構成）を経由して接続する。受信ポートを開けずに外向き通信のみで連携できる。</li>
+</ul>
+
+<h3>3-2. 押さえるべき用語（データモデル）</h3>
+<table>
+<tr><th>用語</th><th>意味</th><th>補足</th></tr>
+<tr><td>Identity（User）</td><td>人（社員・委託先）や非人間 ID の「本体」</td><td>HR から取り込む。社員番号・部署・上長・雇用状態などの属性を持つ。</td></tr>
+<tr><td><strong>Security System</strong></td><td>連携先システムの「論理的なまとまり」</td><td>例：「SAP 本番」「Active Directory」。承認者やオーナーなどの共通設定を持つ。</td></tr>
+<tr><td><strong>Endpoint</strong></td><td>Security System の中の「申請・管理の単位となるアプリ」</td><td>1 つの Security System に複数可（例：AD の中の「業務 A 用 OU」）。申請画面に並ぶのは Endpoint 単位。</td></tr>
+<tr><td><strong>Connection</strong></td><td>実際の接続設定（コネクタ種別・URL・資格情報・属性マッピング）</td><td>Security System に紐付け。取込・プロビジョニングはここを通る。</td></tr>
+<tr><td>Account</td><td>連携先システム上のアカウント</td><td>Identity と相関（Correlation）して紐付く。紐付かないものは「孤立アカウント（Orphan）」。</td></tr>
+<tr><td>Entitlement Type / Entitlement Value</td><td>権限の種類と、その具体値</td><td>例：種類＝「Group」、値＝「経理部_参照」。申請可否・リスク・オーナーは値ごとに持てる。</td></tr>
+<tr><td>Role</td><td>権限の束</td><td>Enterprise Role（業務ロール）と Application Role（アプリ内ロール）など。</td></tr>
+<tr><td>Organization</td><td>部署・会社・取引先などの組織</td><td>第三者管理やスコープ制御に使う。</td></tr>
+</table>
+<div class="tip"><strong>覚え方：</strong>「Security System＝箱、Endpoint＝窓口、Connection＝配線」。申請者が選ぶのは窓口（Endpoint）、裏で動くのは配線（Connection）。</div>
+
+<h2 id="s4">4. アプリのつなぎ方（コネクタ）</h2>
+<h3>4-1. 接続の種類</h3>
+<table>
+<tr><th>種類</th><th>内容</th><th>例</th></tr>
+<tr><td>標準コネクタ</td><td>製品同梱の専用コネクタ</td><td>Active Directory、Entra ID、AWS、GCP、Salesforce、ServiceNow、Workday、SAP（ABAP/HANA/S/4）、Oracle EBS、各種 DB（JDBC）、Unix/Linux など</td></tr>
+<tr><td>REST コネクタ</td><td>JSON で API 呼び出しを定義する汎用コネクタ</td><td>標準コネクタのない SaaS。認証方式・取込・作成・更新・削除のリクエストを JSON で記述。</td></tr>
+<tr><td>DB / SOAP / SCIM コネクタ</td><td>SQL や SOAP、SCIM 2.0 で汎用接続</td><td>自社開発アプリ、SCIM 対応 SaaS</td></tr>
+<tr><td>非接続（Disconnected）アプリ</td><td>API 連携しないアプリ</td><td>付与・剥奪は ServiceNow チケットや担当者タスクで手動実行し、完了を Saviynt に戻す。棚卸し対象には含められる。</td></tr>
+<tr><td>Saviynt Exchange / App Onboarding</td><td>テンプレート化されたアプリ追加の仕組み</td><td>アプリオーナーがウィザード形式で自分のアプリを登録できる（大量アプリの取込向け）。</td></tr>
+</table>
+
+<h3>4-2. アプリ連携の手順（典型）</h3>
+<ol>
+  <li><strong>Connection を作成</strong>：Admin → Identity Repository → Connections で種別を選び、接続情報と資格情報を入力。テスト接続で確認。</li>
+  <li><strong>Security System を作成</strong>し、Connection を「Provisioning / Import」に割り当てる。</li>
+  <li><strong>Endpoint を作成</strong>：表示名、申請可否、承認ワークフロー、アカウント名ルール、作成時の属性（Create Account JSON など）を設定。</li>
+  <li><strong>属性マッピング</strong>：取込 JSON（例：<code>ACCOUNTS_IMPORT_JSON</code>、<code>ENTITLEMENT_VALUE_IMPORT_JSON</code>）で、連携先の項目を Saviynt の項目に対応付ける。</li>
+  <li><strong>取込ジョブ</strong>（Application Data Import）を実行し、アカウント・権限を読み込む。</li>
+  <li><strong>相関（Account Correlation）</strong>：社員番号やメールでアカウントと Identity を紐付け、孤立アカウントを洗い出す。</li>
+  <li><strong>エンタイトルメントの整備</strong>：説明文・オーナー・リスク・申請可否・SoD 対象を設定。</li>
+  <li><strong>プロビジョニング</strong>：作成・権限付与・剥奪・無効化を有効化（最初は「タスクのみ作成」で試し、確認後に自動実行へ）。</li>
+</ol>
+<div class="note">取込は「<strong>フル取込</strong>」と「<strong>差分（増分）取込</strong>」がある。大規模環境では夜間フル＋日中差分の組み合わせが定番。属性マッピングの JSON は書式ミスが多い箇所なので、検証環境で必ず少量データから試す。</div>
+
+<h2 id="s5">5. ID ライフサイクル（JML）とルール</h2>
+<h3>5-1. ユーザー取込</h3>
+<ul>
+  <li>HR システムを<strong>信頼できる情報源（Authoritative Source）</strong>として、接続型（Workday 等）、ファイル（CSV／SFTP）、手動作成のいずれかで取り込む。</li>
+  <li>取込時に<strong>Preprocessor</strong>（前処理）で属性の整形・計算（例：氏名の連結、雇用状態の変換）ができる。</li>
+</ul>
+<h3>5-2. ルールの種類</h3>
+<table>
+<tr><th>ルール</th><th>動くタイミング</th><th>使い方の例</th></tr>
+<tr><td>User Update Rule</td><td>ユーザーの作成・属性変更時</td><td>部署が変わったら旧部署の権限を剥奪し新部署の基本ロールを付与（異動=Mover）。退職日到来で全アカウント無効化（Leaver）。</td></tr>
+<tr><td>Technical Rule</td><td>定期ジョブで条件評価</td><td>「全社員に AD アカウント＋メール」「営業部に CRM 標準ロール」などの<strong>誕生権（Birthright）</strong>付与。</td></tr>
+<tr><td>Rule（Advanced / Account Rule）</td><td>ジョブ・イベント</td><td>アカウント名の命名規則、一意性チェック、無効化後○日で削除など。</td></tr>
+</table>
+<div class="flow">入社（Joiner）  HR 登録 → 取込 → Technical Rule → AD/メール/基本ロールを自動作成 → 上長に通知
+異動（Mover）   部署変更 → User Update Rule → 旧権限の棚卸し or 剥奪 → 新部署の誕生権付与
+退職（Leaver）  退職日   → 全アカウント無効化 → 一定期間後に削除 → 監査ログに記録</div>
+
+<h2 id="s6">6. アクセス申請（ARS）とワークフロー</h2>
+<h3>6-1. ARS（Access Request System）</h3>
+<ul>
+  <li>利用者は<strong>ショッピングカート型</strong>の画面で「アプリ（Endpoint）→ 権限・ロール」を選び、理由と期限を入れて申請する。</li>
+  <li>本人用・他人用（上長が部下の分を申請）・新規アカウント作成・既存権限の削除・パスワードリセットなどの申請種別がある。</li>
+  <li><strong>動的属性（Dynamic Attribute）</strong>で申請フォームに入力項目を追加できる（例：利用目的、プロジェクトコード）。</li>
+  <li>期限付き申請（開始日・終了日）に対応し、期限到来で自動剥奪。</li>
+</ul>
+<h3>6-2. ワークフロー</h3>
+<ul>
+  <li>Admin → Workflows で、<strong>GUI（ドラッグ＆ドロップ）</strong>で承認フローを作る。上長承認 → アプリオーナー承認 → 権限オーナー承認、のような多段・並列・条件分岐が可能。</li>
+  <li>リスクが高い権限だけ追加承認、SoD 違反があればセキュリティ担当に回す、などの<strong>条件分岐</strong>を入れられる。</li>
+  <li>承認者不在に備え、<strong>代理（Delegation）</strong>、エスカレーション、期限切れ時の自動却下・自動承認を設定する。</li>
+  <li>ServiceNow 等の ITSM と連携し、申請をチケット側から起票・承認することもできる。</li>
+</ul>
+<div class="tip">AI の<strong>承認推奨（Peer Analysis）</strong>を有効にすると、「同じ部署・役職の人の 90% が持っている権限」などの根拠が承認画面に出て、承認者の判断が速くなる。</div>
+
+<h2 id="s7">7. アクセス認証（棚卸し・キャンペーン）</h2>
+<h3>7-1. キャンペーンの種類</h3>
+<table>
+<tr><th>種類</th><th>誰が確認するか</th><th>向いている用途</th></tr>
+<tr><td>User Manager（上長）</td><td>上長が部下の全権限を確認</td><td>全社の定期棚卸し（年 1〜2 回）</td></tr>
+<tr><td>Entitlement Owner</td><td>権限オーナーが保有者一覧を確認</td><td>重要権限・管理者権限の確認</td></tr>
+<tr><td>Application（Endpoint）Owner</td><td>アプリオーナーがアプリ利用者を確認</td><td>SOX 対象アプリ、委託先アプリ</td></tr>
+<tr><td>Role Owner</td><td>ロールの中身（構成権限）と保有者を確認</td><td>ロールの陳腐化防止</td></tr>
+<tr><td>Micro-certification（イベント起点）</td><td>異動・高リスク付与などの都度</td><td>異動直後の権限確認、特権付与の事後確認</td></tr>
+</table>
+<h3>7-2. キャンペーンの流れ</h3>
+<ol>
+  <li>Admin → Campaign で種類・対象範囲（部署、アプリ、リスク）・期間・確認者・リマインド・エスカレーションを設定。</li>
+  <li>プレビューで対象件数を確認して<strong>開始（Launch）</strong>。確認者にメール通知。</li>
+  <li>確認者は「Certify（継続）」「Revoke（剥奪）」「条件付き継続」などを選択し、コメントを入れる。一括操作、AI 推奨の表示が可能。</li>
+  <li>期限後に<strong>Revoke の結果がプロビジョニングで自動剥奪</strong>され（非接続アプリはタスク化）、実施証跡がレポートとして残る。</li>
+</ol>
+<div class="note"><strong>ゴム印承認（Rubber Stamping）対策：</strong>短時間での一括承認を検知してアラートを出す、リスクの高い項目だけを対象にする（リスクベース棚卸し）、変更のない項目は前回結果を引き継ぐ、などで確認の質を保つ。</div>
+
+<h2 id="s8">8. ロール管理（RBAC・ロールマイニング）</h2>
+<ul>
+  <li><strong>Enterprise Role</strong>（業務ロール：例「経理担当」）の中に、複数アプリの権限や <strong>Application Role</strong> を入れ子にできる。</li>
+  <li><strong>ロールマイニング</strong>：現在の権限保有状況と人事属性を分析し、「この部署・職位ならこの権限セット」という候補ロールを提案する。</li>
+  <li>ロールにはライフサイクル（作成申請 → 承認 → 公開 → 定期見直し → 廃止）があり、ロール自体の変更も申請・承認にできる。</li>
+  <li>ロールは誕生権付与（Technical Rule）や申請の単位として使う。<strong>全部をロール化しようとしない</strong>のがコツ（共通 7〜8 割をロール、残りは個別申請）。</li>
+</ul>
+
+<h2 id="s9">9. 職務分掌（SoD）とリスク分析</h2>
+<h3>9-1. SoD の構造</h3>
+<div class="flow">Ruleset（ルールセット：例「SOX 財務」）
+  └ Risk（リスク：例「仕入先登録 と 支払実行 の同時保有」）
+       └ Function A（機能：仕入先マスタ登録）  ← 権限（トランザクション・オブジェクト）の集合
+       └ Function B（機能：支払実行）
+  └ Mitigating Control（緩和統制：例「月次の支払レビュー」）</div>
+<ul>
+  <li>SAP 向けなどに<strong>出来合いのルールセット</strong>が用意されており（アプリ横断で 200 以上の SoD ルールとされる）、自社ルールを追加・インポートできる。</li>
+  <li><strong>予防的 SoD</strong>：申請時に違反をシミュレーションし、自動却下・警告・追加承認に回す。</li>
+  <li><strong>発見的 SoD</strong>：定期ジョブで現状の違反を検出し、是正（剥奪）か<strong>緩和統制の割り当て</strong>（期限つきで例外承認）を行う。</li>
+  <li><strong>アプリ横断 SoD</strong>：例「Workday で従業員マスタ更新」×「SAP で給与支払」のように、別システムの組合せも 1 つのリスクとして定義できる。</li>
+</ul>
+
+<h2 id="s10">10. アプリケーションアクセスガバナンス（AAG）</h2>
+<ul>
+  <li>SAP（ECC/S/4HANA、SuccessFactors、Ariba）、Oracle EBS / Cloud、Workday、Salesforce などの<strong>アプリ内部の細かい権限</strong>（トランザクションコード、権限オブジェクト）まで分析。</li>
+  <li>主な機能：SoD 分析、<strong>緊急アクセス（Emergency / Firefighter ID）</strong>の申請・利用ログ・事後レビュー、ロール設計、<strong>利用状況ベースの権限最適化</strong>（使っていない権限の剥奪提案）、統制テストの自動化（SOX 等）。</li>
+  <li>SAP GRC Access Control からの<strong>置き換え</strong>先として選ばれることが多い領域。ルールセットや緩和統制の移行計画が重要。</li>
+</ul>
+
+<h2 id="s11">11. 特権アクセス管理（PAM）</h2>
+<table>
+<tr><th>機能</th><th>内容</th></tr>
+<tr><td>JIT（Just-In-Time）アクセス</td><td>必要なときだけ申請し、承認後に時間限定で特権を付与。終了後に自動で剥奪。</td></tr>
+<tr><td>ゼロスタンディング特権（ZSP）</td><td>常時の特権保有をなくし、クラウド（AWS/Azure/GCP）のロールや一時アカウントを都度作成・削除。</td></tr>
+<tr><td>資格情報の保管（Vault）</td><td>特権アカウントのパスワード・鍵を保管し、自動ローテーション。利用者にはパスワードを見せない接続も可能。</td></tr>
+<tr><td>セッション管理</td><td>ブラウザから RDP/SSH/DB に接続（クライアントソフト不要）、操作を録画・キー入力を記録、危険コマンドの監視。</td></tr>
+<tr><td>特権アカウントの発見</td><td>クラウドやサーバーをスキャンして特権アカウント・ワークロードを洗い出す。</td></tr>
+<tr><td>IGA との統合</td><td>特権の申請・承認・棚卸し・SoD を IGA と同じ画面・同じルールで扱える。</td></tr>
+</table>
+<p><strong>使い方の例：</strong>運用者が「本番 DB 管理者 2 時間」を申請 → 上長とシステムオーナーが承認 → 時間になると「接続」ボタンが現れブラウザで接続 → 操作は録画 → 2 時間後に自動切断・権限剥奪 → 録画をレビューアが確認。</p>
+
+<h2 id="s12">12. 第三者・非人間 ID・AI エージェント</h2>
+<h3>12-1. 第三者アクセス（TPAG）</h3>
+<ul>
+  <li>委託先の<strong>組織（ベンダー）単位で管理</strong>。社内スポンサーが登録・延長・終了を承認し、委託先側の管理者に自社メンバーの登録を任せる（委任管理）こともできる。</li>
+  <li>契約終了日に連動した期限切れ、定期的な所属確認の棚卸しで、<strong>「辞めた委託先が残っている」問題</strong>を防ぐ。</li>
+</ul>
+<h3>12-2. 非人間 ID（NHI）と AI エージェント</h3>
+<ul>
+  <li>サービスアカウント、API キー、クラウドのワークロード ID、ボット（RPA）を発見し、<strong>必ず人間のオーナーを紐付ける</strong>のが基本思想。</li>
+  <li>オーナーの退職時に引き継ぎを強制、資格情報の期限・ローテーションを管理、使っていない NHI を棚卸し対象にする。</li>
+  <li>2026 年発表の <strong>Identity Security for AI</strong>：AI エージェントの発見、権限の可視化、ガバナンス（オーナー・目的・範囲）、<strong>実行時（ランタイム）の認可判断</strong>までを一貫して扱うとされる。</li>
+</ul>
+
+<h2 id="s13">13. 分析・レポート・AI 機能・ISPM</h2>
+<ul>
+  <li><strong>Analytics（Controls）</strong>：SQL ベースの分析定義で、孤立アカウント、休眠アカウント、退職者の有効アカウント、過剰権限などを抽出。結果から<strong>そのまま剥奪・棚卸しなどのアクションを起こせる</strong>のが特徴。数百の出来合いの統制（SOX、ISO 27001、PCI DSS、HIPAA など向け）が用意されている。</li>
+  <li><strong>ダッシュボード・レポート</strong>：申請状況、キャンペーン進捗、SoD 違反件数などを可視化。定期実行・メール配信が可能。</li>
+  <li><strong>AI / Intelligence</strong>：ピア分析による承認・棚卸しの推奨、外れ値（同僚と比べて異常な権限）の検知、自然言語での問い合わせ（「経理部で SAP 管理者権限を持つ人は？」など）。</li>
+  <li><strong>ISPM</strong>：ID 基盤全体の設定不備・リスクをスコア化し、優先順位をつけて是正。CrowdStrike 等のセキュリティ製品のシグナルを取り込み、リスクに応じたアクセス判断に使う。</li>
+</ul>
+
+<h2 id="s14">14. 管理機能（SAV ロール・ジョブ・グローバル設定）</h2>
+<table>
+<tr><th>機能</th><th>内容・使い方</th></tr>
+<tr><td>SAV ロール</td><td>Saviynt 自体の画面権限（管理者、ヘルプデスク、監査人、アプリオーナーなど）。<strong>最小権限</strong>で設計し、SAV ロール自体も申請・棚卸しの対象にできる。</td></tr>
+<tr><td>Job Control Panel</td><td>取込、ルール評価、プロビジョニング、キャンペーン、分析などのジョブをスケジュール実行・手動実行。失敗ジョブの監視が日々の運用の中心。</td></tr>
+<tr><td>Global Configurations</td><td>パスワードポリシー、メール設定、画面表示、申請・ワークフローの共通動作などテナント全体の設定。</td></tr>
+<tr><td>Email Templates</td><td>申請・承認・棚卸しなどの通知文面。変数埋め込み、多言語対応。</td></tr>
+<tr><td>Transport（移送）</td><td>検証環境で作った設定（Security System、ルール、ワークフローなど）をパッケージにして本番へ移す。</td></tr>
+<tr><td>Password Management</td><td>セルフサービスのパスワードリセット・同期（連携先へのパスワード反映）。</td></tr>
+<tr><td>監査ログ</td><td>管理操作・申請・承認・プロビジョニングの全履歴。SIEM への転送も可能。</td></tr>
+</table>
+
+<h2 id="s15">15. API・外部連携</h2>
+<ul>
+  <li><strong>REST API</strong>：ユーザー作成・更新、申請の起票、承認、キャンペーン情報の取得、アカウント・権限の検索など。トークン認証（ログイン API で Bearer トークン取得）。</li>
+  <li><strong>ITSM 連携</strong>：ServiceNow のサービスカタログから申請、非接続アプリのタスクをチケット化。</li>
+  <li><strong>IdP 連携</strong>：Okta・Entra ID などで Saviynt 自体に SSO（SAML / OIDC）。IdP のグループ・アプリ割り当てを Saviynt から統制。</li>
+  <li><strong>SIEM / XDR</strong>：Splunk、Sentinel などへログ転送。CrowdStrike とは双方向にリスク情報を共有。</li>
+  <li><strong>チャット</strong>：Slack・Teams から申請・承認。</li>
+</ul>
+
+<h2 id="s16">16. 利用者別の使い方（画面操作）</h2>
+<h3>一般利用者</h3>
+<ol>
+  <li>Saviynt にログイン（多くは社内 IdP の SSO）。</li>
+  <li>「Request Access」→ アプリを検索 → 必要な権限・ロールをカートに入れる → 理由・期限を入力して送信。</li>
+  <li>「My Requests」で進捗を確認。「My Access」で自分の持っている権限を一覧・削除申請。</li>
+</ol>
+<h3>上長・承認者</h3>
+<ol>
+  <li>通知メールのリンク、または「Pending Approvals」を開く。</li>
+  <li>リスク・SoD 違反・AI 推奨を確認して承認／却下（コメント必須にする運用が多い）。</li>
+  <li>棚卸し期間は「Certifications」から担当キャンペーンを開き、継続／剥奪を判断。</li>
+  <li>不在時は代理人（Delegate）を設定しておく。</li>
+</ol>
+<h3>アプリオーナー</h3>
+<ul>
+  <li>担当アプリの利用者一覧・権限一覧を確認、権限の説明やリスクを整備、オーナー型キャンペーンに回答。</li>
+</ul>
+<h3>管理者・運用者</h3>
+<ul>
+  <li>毎日：ジョブ失敗とプロビジョニングエラーの確認・再実行、問い合わせ対応（申請が進まない、権限が付かない等）。</li>
+  <li>毎月：分析（孤立・休眠アカウント）の結果確認、SoD 違反と緩和統制の期限確認。</li>
+  <li>四半期〜年次：キャンペーン実施、ロール・ルールセットの見直し、監査対応用のレポート出力。</li>
+</ul>
+
+<h2 id="s17">17. 導入プロジェクトの進め方</h2>
+<table>
+<tr><th>フェーズ</th><th>主な作業</th><th>注意点</th></tr>
+<tr><td>1. 計画・要件定義</td><td>対象アプリ選定、JML・申請・棚卸し・SoD の要件、現状業務の可視化</td><td>「全部を一度に」は失敗しやすい。重要アプリ・監査指摘から優先。</td></tr>
+<tr><td>2. 基盤・HR 連携</td><td>テナント準備、SSO、Saviynt Connect 設置、HR 取込と属性設計</td><td><strong>HR データの品質</strong>が成否の 8 割。上長・雇用区分・退職日の欠損を先に直す。</td></tr>
+<tr><td>3. アプリ連携（波で進める）</td><td>AD／Entra ID → 主要 SaaS → 基幹（SAP 等）→ 非接続アプリ</td><td>まず「取込と可視化」、次に「棚卸し」、最後に「自動プロビジョニング」と段階的に。</td></tr>
+<tr><td>4. ガバナンス機能</td><td>ワークフロー、誕生権ルール、キャンペーン、SoD ルールセット</td><td>初回棚卸しは剥奪が大量に出がち。結果を即時自動剥奪せずレビュー期間を設ける。</td></tr>
+<tr><td>5. テスト・移行</td><td>シナリオテスト（JML 全パターン）、移送、本番切替</td><td>退職・異動の境界ケース（同日異動、再雇用、兼務）を必ずテスト。</td></tr>
+<tr><td>6. 定着・改善</td><td>利用者教育、運用手順書、KPI（申請リードタイム、棚卸し完了率、孤立アカウント数）</td><td>アプリ追加を「運用の型」にして継続的に広げる。</td></tr>
+</table>
+
+<h2 id="s18">18. 他製品との比較（概観）</h2>
+<table>
+<tr><th>観点</th><th>Saviynt</th><th>SailPoint Identity Security Cloud</th><th>Microsoft Entra ID Governance</th></tr>
+<tr><td>提供形態</td><td>SaaS 中心</td><td>SaaS（IdentityIQ はオンプレ）</td><td>SaaS（Entra ID の上位ライセンス）</td></tr>
+<tr><td>強み</td><td>IGA＋PAM＋AAG の統合、SAP 等のアプリ内 SoD、分析からのアクション</td><td>IGA 専業の成熟度、ロール・AI 推奨、大規模実績</td><td>Microsoft 環境との一体性、追加基盤不要、コスト</td></tr>
+<tr><td>注意点</td><td>設定の自由度が高い分、設計・JSON 記述の難度が高い</td><td>PAM は他社製品と連携が前提</td><td>非 Microsoft アプリ・細かい SoD は弱め</td></tr>
+</table>
+<p class="meta">※ 比較は一般的な傾向。実際の選定は要件ごとの PoC で判断すること。</p>
+
+<h2 id="s19">19. よくあるつまずきと対策</h2>
+<table>
+<tr><th>症状</th><th>よくある原因</th><th>対策</th></tr>
+<tr><td>申請画面にアプリや権限が出ない</td><td>Endpoint の申請可否、エンタイトルメントタイプの「Requestable」設定、SAV ロール・スコープ</td><td>Endpoint と Entitlement Type の表示・申請設定を確認。</td></tr>
+<tr><td>アカウントがユーザーに紐付かない</td><td>相関キーの不一致（大文字小文字、前後空白、社員番号の桁）</td><td>相関ルールを見直し、Preprocessor で正規化。</td></tr>
+<tr><td>取込ジョブが失敗・遅い</td><td>属性マッピング JSON の誤り、ページング未設定、全件取込の多用</td><td>少量でテスト、差分取込を活用、ジョブ時間帯を分散。</td></tr>
+<tr><td>プロビジョニングが Pending のまま</td><td>プロビジョニングジョブ未スケジュール、接続資格情報の期限切れ</td><td>Job Control Panel と Connection を確認、エラー通知を設定。</td></tr>
+<tr><td>棚卸しが形骸化</td><td>対象が多すぎ、説明のない権限名</td><td>リスクベース化、権限説明の整備、AI 推奨の活用。</td></tr>
+<tr><td>バージョンアップで動作が変わる</td><td>SaaS の定期リリース</td><td>リリースノートを確認し、検証テナントで回帰テスト。</td></tr>
+</table>
+
+<h2 id="s20">20. 学習・資格・情報源</h2>
+<ul>
+  <li><strong>Saviynt Knowledge Exchange</strong>（exchange.saviynt.com）：公式ドキュメント、フォーラム、トレーニングを統合したポータル。</li>
+  <li><strong>認定資格</strong>：SCIP（Saviynt Certified IGA Professional）、SCAIP（Advanced IGA Professional）など。試験ガイドは「Security System／Endpoint／Connection の関係」「接続型・非接続型アプリのオンボード」「ARS」「SoD ルールセット」などを範囲にしており、学習の地図として使える。</li>
+  <li><strong>おすすめの学習順</strong>：データモデル（第 3 章）→ アプリ連携と取込 → ルール（JML）→ ARS とワークフロー → キャンペーン → SoD → 分析 → PAM・AAG。</li>
+</ul>
+
+<h2>参考</h2>
+<ul>
+  <li><a href="https://saviynt.com/">Saviynt 公式サイト</a> ／ <a href="https://exchange.saviynt.com/">Saviynt Knowledge Exchange</a></li>
+  <li><a href="https://saviynt.com/ja/press-release/2026-gartner-magic-quadrant-pam-challenger">2026 Gartner Magic Quadrant for PAM（Challenger）プレスリリース</a></li>
+  <li><a href="https://saviynt.com/press-release/saviynt-2026-gartner-peer-insights-customers-choice-iga">2026 Gartner Peer Insights Customers' Choice（IGA）プレスリリース</a></li>
+  <li><a href="https://saviynt.com/blog/identity-security-for-ai">Identity Security for AI（公式ブログ）</a> ／ <a href="https://saviynt.com/press-release/wiz-partnership-non-human-identity-security">Wiz との NHI 提携</a></li>
+  <li><a href="https://saviynt.com/products/privileged-access-management-pam-for-cloud-software-solutions?hsLang=en">Saviynt PAM 製品ページ</a></li>
+  <li><a href="https://www.kuppingercole.com/report/ev80325">KuppingerCole 製品レポート</a></li>
+  <li><a href="https://saviynt.com/hubfs/Saviynt%20Certified%20IGA%20Professional%20(SCIP)%20Exam%20Preparation%20Guide%20(1).pdf?hsLang=en">SCIP 試験準備ガイド（PDF）</a></li>
+  <li><a href="https://saviynt.com/hubfs/eBooks/eBook%20%7C%20Six%20Critical%20Capabilities%20of%20Saviynt%E2%80%99s%20Application%20Access%20Governance.pdf">AAG の 6 つの重要機能（eBook）</a></li>
+</ul>
+<p class="meta">※ 本レポートは学習用の概要です。画面名・メニュー位置・機能名・ライセンス体系はリリースごとに変わることがあります。実際の設計・設定時は Saviynt の公式ドキュメント（Knowledge Exchange）で確認してください。</p>
+</main>
+</body>
+</html>
