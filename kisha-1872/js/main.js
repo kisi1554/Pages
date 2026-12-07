@@ -1033,6 +1033,7 @@ function setupInput() {
   $('btnTrip4').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'atami'); });
   $('btnTrip5').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'haneda'); });
   $('btnTrip6').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'toyoko'); });
+  $('btnTrip7').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'azusa'); });
   document.querySelectorAll('[data-wx]').forEach((b) => b.addEventListener('click', () => { save.weather = b.dataset.wx; store(); renderTitleOptions(); }));
   $('btnAuto').addEventListener('click', () => startGame('auto'));
   $('btnManual').addEventListener('click', () => startGame('manual'));

@@ -652,7 +652,7 @@ function buildEMU(kind, role, seed, pass = true, camRow = false) {
   // うんてんせき
   if (role === 'head' && lv.nose) {
     // しんかんせんの ながい はな
-    const N = 10, SEG = 14, L = 5.2, zs = z1;
+    const N = 10, SEG = 14, L = lv.noseL || 5.2, zs = z1;
     const ring = (t) => {
       const top = lerp(roof + 0.3, fl + 0.55, Math.pow(t, 1.6)), bot = lerp(fl - 0.25, fl + 0.1, t);
       const rx = hw * Math.sqrt(Math.max(0.02, 1 - Math.pow(t, 2.4)));
