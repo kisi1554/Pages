@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Microsoft Entra ID 入門レポート（詳細版）</title>
+<style>
+  body { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; line-height: 1.8; color: #1f2937; background: #f8fafc; margin: 0; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; background: #fff; }
+  h1 { font-size: 1.8rem; border-bottom: 4px solid #2563eb; padding-bottom: 8px; }
+  h2 { font-size: 1.35rem; margin-top: 2.4em; border-left: 6px solid #2563eb; padding-left: 10px; }
+  h3 { font-size: 1.1rem; margin-top: 1.6em; color: #1e3a8a; }
+  h4 { font-size: 1rem; margin-top: 1.2em; color: #334155; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93rem; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; vertical-align: top; text-align: left; }
+  th { background: #eff6ff; }
+  .summary { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 18px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .flow { background: #f1f5f9; border-radius: 8px; padding: 12px 16px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.88rem; white-space: pre-wrap; overflow-x: auto; }
+  .meta { color: #64748b; font-size: 0.9rem; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  nav { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 20px; }
+  nav ol { margin: 0; padding-left: 1.4em; }
+  a { color: #2563eb; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<main>
+<h1>Microsoft Entra ID 入門レポート（詳細版）</h1>
+<p class="meta">対象：Entra ID をはじめて学ぶ人〜これから運用に関わる人 ／ 作成日：2026-12-06</p>
+
+<div class="summary">
+<strong>ひとことで言うと</strong>
+<ul>
+  <li>Entra ID は、Microsoft が提供する<strong>クラウドの ID（アイデンティティ）とアクセス管理サービス（IAM / IDaaS）</strong>。</li>
+  <li>「<strong>誰が</strong>（認証）」「<strong>何に・どんな条件で</strong>アクセスしてよいか（認可）」を一か所で管理する。</li>
+  <li>Microsoft 365・Azure・SaaS・自社アプリへの<strong>シングルサインオン（SSO）</strong>の土台であり、ゼロトラストの中核。</li>
+  <li>旧称は <strong>Azure Active Directory（Azure AD）</strong>。2023 年に名称変更。API や URL には古い名前の名残がある。</li>
+</ul>
+</div>
+
+<nav>
+<strong>目次</strong>
+<ol>
+  <li><a href="#s1">なぜ ID 管理が大事なのか</a></li>
+  <li><a href="#s2">全体像と基本の用語</a></li>
+  <li><a href="#s3">ユーザーとグループ</a></li>
+  <li><a href="#s4">認証方法（MFA・パスワードレス）</a></li>
+  <li><a href="#s5">サインインのしくみとトークン</a></li>
+  <li><a href="#s6">アプリの統合（アプリ登録・同意・権限）</a></li>
+  <li><a href="#s7">条件付きアクセス</a></li>
+  <li><a href="#s8">管理者ロールと特権管理（PIM）</a></li>
+  <li><a href="#s9">ID 保護（Identity Protection）</a></li>
+  <li><a href="#s10">ID ガバナンス</a></li>
+  <li><a href="#s11">オンプレミスの Active Directory との違い</a></li>
+  <li><a href="#s12">ハイブリッド ID（AD と連携する機能）</a></li>
+  <li><a href="#s13">デバイス管理との連携</a></li>
+  <li><a href="#s14">外部 ID（B2B・顧客向け）</a></li>
+  <li><a href="#s15">ワークロード ID（アプリ・サービスの ID）</a></li>
+  <li><a href="#s16">監視・ログ</a></li>
+  <li><a href="#s17">管理ツールと自動化</a></li>
+  <li><a href="#s18">エディション（ライセンス）</a></li>
+  <li><a href="#s19">Microsoft Entra ファミリー</a></li>
+  <li><a href="#s20">導入ステップとベストプラクティス</a></li>
+  <li><a href="#s21">よくある誤解・つまずき</a></li>
+  <li><a href="#s22">まとめと学習ロードマップ</a></li>
+</ol>
+</nav>
+
+<h2 id="s1">1. なぜ ID 管理が大事なのか</h2>
+<p>クラウドやテレワークが当たり前になり、「社内ネットワークの内側なら安全」という考え方（境界型セキュリティ）は通用しにくくなりました。データは SaaS に、社員は自宅やカフェに、端末は個人のスマホにある――という状況では、ネットワークの「内と外」で守ることができません。</p>
+<p>そこで重要になるのが <strong>ゼロトラスト</strong> の考え方です。</p>
+<ul>
+  <li><strong>明示的に検証する</strong>：ユーザー・端末・場所・リスクなど、使える情報をすべて使って毎回確認する。</li>
+  <li><strong>最小権限</strong>：必要な権限を、必要なときだけ与える。</li>
+  <li><strong>侵害を前提にする</strong>：破られても被害を広げない設計・監視をする。</li>
+</ul>
+<p>実際の攻撃の多くは「パスワードの盗難・使い回し・フィッシング」から始まります。だからこそ、<strong>ID が新しい境界（アイデンティティ境界）</strong>と言われ、その中心で判断を下すのが Entra ID です。</p>
+
+<h2 id="s2">2. 全体像と基本の用語</h2>
+<div class="flow">          ┌──────────── Entra ID テナント（組織ごとの区画） ────────────┐
+ ユーザー ─▶│ 認証（パスワード/MFA/パスキー）                            │
+ デバイス ─▶│   ↓                                                        │─▶ Microsoft 365
+ 場所/リスク▶│ 条件付きアクセス（ポリシーで許可・MFA要求・ブロック）       │─▶ Azure
+           │   ↓                                                        │─▶ SaaS（Salesforce等）
+           │ トークン発行（ID トークン/アクセス トークン）                │─▶ 自社アプリ・API
+           └────────────────────────────────────────────────────────────┘
+               ▲ 同期（Entra Connect / Cloud Sync）
+           オンプレミス Active Directory（あれば）</div>
+<table>
+  <tr><th>用語</th><th>意味</th></tr>
+  <tr><td>テナント</td><td>組織ごとの Entra ID の専用区画。テナント ID（GUID）で識別され、<code>contoso.onmicrosoft.com</code> のような初期ドメインを持つ。独自ドメイン（例：<code>contoso.co.jp</code>）を追加して使うのが一般的。</td></tr>
+  <tr><td>ディレクトリ</td><td>テナントの中にある、ユーザー・グループ・アプリ・デバイスなどの情報の入れ物。ほぼテナントと同じ意味で使われる。</td></tr>
+  <tr><td>オブジェクト</td><td>ディレクトリ内の 1 件 1 件（ユーザー、グループ、アプリ、デバイスなど）。それぞれにオブジェクト ID がある。</td></tr>
+  <tr><td>UPN（ユーザー プリンシパル名）</td><td>サインイン名。<code>taro@contoso.co.jp</code> のようにメールアドレス形式。</td></tr>
+  <tr><td>プリンシパル</td><td>アクセスする主体の総称。ユーザー、サービス プリンシパル、マネージド ID など。</td></tr>
+  <tr><td>IdP（ID プロバイダー）</td><td>認証を行い「この人は本人です」と証明する側。Entra ID は IdP として働く。</td></tr>
+  <tr><td>サブスクリプション</td><td>Azure の課金・リソースの単位。<strong>テナントとは別物</strong>で、サブスクリプションは 1 つのテナントを信頼して認証を任せる。</td></tr>
+</table>
+
+<h2 id="s3">3. ユーザーとグループ</h2>
+<h3>3-1. ユーザーの種類</h3>
+<table>
+  <tr><th>種類</th><th>説明</th></tr>
+  <tr><td>クラウド専用ユーザー</td><td>Entra ID 上で直接作成したユーザー。</td></tr>
+  <tr><td>同期ユーザー</td><td>オンプレ AD から同期されたユーザー。主な属性はオンプレ側で管理する（ソース オブ オーソリティがオンプレ）。</td></tr>
+  <tr><td>ゲスト ユーザー</td><td>B2B で招待した社外の人。UserType が Guest。既定では閲覧できるディレクトリ情報が制限される。</td></tr>
+</table>
+<h3>3-2. グループの種類</h3>
+<table>
+  <tr><th>種類</th><th>用途</th></tr>
+  <tr><td>セキュリティ グループ</td><td>アプリやリソースへのアクセス権、ライセンス、条件付きアクセスの対象指定などに使う。</td></tr>
+  <tr><td>Microsoft 365 グループ</td><td>メールボックス・Teams・SharePoint サイトなど共同作業用の機能が付いたグループ。</td></tr>
+</table>
+<p>メンバーの決め方には 2 種類あります。</p>
+<ul>
+  <li><strong>割り当て済み</strong>：管理者や所有者が手動でメンバーを追加。</li>
+  <li><strong>動的メンバーシップ</strong>：「部署＝営業」「国＝JP」など属性のルールで自動的にメンバーが決まる（P1 以上）。入社・異動に自動で追従できる。</li>
+</ul>
+<p class="tip">✅ アクセス権は個人に直接ではなく<strong>グループに割り当てる</strong>のが基本。人が入れ替わっても設定を変えずに済みます。</p>
+
+<h2 id="s4">4. 認証方法（MFA・パスワードレス）</h2>
+<h3>4-1. 多要素認証（MFA）とは</h3>
+<p>次の 3 種類の要素のうち、<strong>2 つ以上</strong>を組み合わせて本人確認する方法です。</p>
+<ul>
+  <li><strong>知識</strong>：知っているもの（パスワード、PIN）</li>
+  <li><strong>所持</strong>：持っているもの（スマホ、セキュリティ キー）</li>
+  <li><strong>生体</strong>：その人自身（指紋、顔）</li>
+</ul>
+<p>Microsoft は「MFA を使うだけでアカウント侵害の大半（99% 以上）を防げる」と説明しています。</p>
+
+<h3>4-2. 主な認証方法と強さ</h3>
+<table>
+  <tr><th>方法</th><th>概要</th><th>フィッシング耐性</th></tr>
+  <tr><td>パスワードのみ</td><td>最も弱い。漏えい・使い回し・推測の危険。</td><td>✕</td></tr>
+  <tr><td>SMS・音声通話</td><td>電話番号にコードを送る。SIM スワップなどの攻撃に弱く、推奨度は低い。</td><td>✕</td></tr>
+  <tr><td>Authenticator アプリ（プッシュ通知）</td><td>スマホで承認。番号の一致（画面の数字を入力）で「とりあえず承認」攻撃を防ぐ。</td><td>△</td></tr>
+  <tr><td>ワンタイム パスワード（TOTP）</td><td>アプリやハードウェア トークンに表示される 6 桁コード。</td><td>△</td></tr>
+  <tr><td>パスキー（FIDO2）</td><td>セキュリティ キーや Authenticator アプリに保存した鍵で認証。偽サイトでは働かない。</td><td>◎</td></tr>
+  <tr><td>Windows Hello for Business</td><td>PC の TPM に保存した鍵＋顔・指紋・PIN。</td><td>◎</td></tr>
+  <tr><td>証明書ベース認証（CBA）</td><td>スマートカードなどの証明書でサインイン。</td><td>◎</td></tr>
+</table>
+<p class="tip">✅ 目標は「パスワード＋MFA」から一歩進めて、<strong>フィッシングに強いパスワードレス</strong>（パスキー、Windows Hello）にすること。条件付きアクセスの「認証強度」で、重要なアプリにはフィッシング耐性のある方法だけを許可する、といった指定ができます。</p>
+
+<h3>4-3. 認証まわりの便利な機能</h3>
+<ul>
+  <li><strong>認証方法ポリシー</strong>：テナントでどの認証方法を許可するかを一元管理。</li>
+  <li><strong>一時アクセス パス（TAP）</strong>：期限付きのパスコード。新入社員がパスキーを初めて登録するときなどに使う。</li>
+  <li><strong>SSPR（セルフサービス パスワード リセット）</strong>：本人が MFA で確認してパスワードを再設定。ヘルプデスクの問い合わせを減らす。</li>
+  <li><strong>パスワード保護</strong>：よく使われる弱いパスワードや、会社名を含むパスワード（カスタム禁止リスト）を禁止。オンプレ AD にも適用できる。</li>
+  <li><strong>スマート ロックアウト</strong>：総当たり攻撃を検知して攻撃者だけをロックし、本人は使い続けられるようにする。</li>
+</ul>
+
+<h2 id="s5">5. サインインのしくみとトークン</h2>
+<h3>5-1. 流れ</h3>
+<div class="flow">① ユーザーがアプリ（例：社内の Web アプリ）を開く
+② アプリはユーザーを Entra ID のサインイン画面へリダイレクト
+③ Entra ID が本人確認（パスワード／MFA／パスキーなど）
+④ 条件付きアクセスで状況を評価（誰が・どのアプリに・どこから・どの端末で・リスクは）
+⑤ 問題なければトークンを発行してアプリへ返す
+⑥ アプリはトークンの署名・有効期限・発行者・宛先を検証し、ユーザーを中に入れる
+⑦ アプリが API を呼ぶときは、アクセス トークンを付けて送る</div>
+
+<h3>5-2. プロトコル</h3>
+<table>
+  <tr><th>プロトコル</th><th>役割</th><th>典型的な使い道</th></tr>
+  <tr><td>OpenID Connect（OIDC）</td><td>認証（誰か）</td><td>新しい Web・モバイル・SPA アプリのサインイン</td></tr>
+  <tr><td>OAuth 2.0</td><td>認可（何をしてよいか）</td><td>API へのアクセス（Microsoft Graph など）</td></tr>
+  <tr><td>SAML 2.0</td><td>認証</td><td>企業向け SaaS の SSO（古くからの標準）</td></tr>
+  <tr><td>WS-Federation</td><td>認証</td><td>古い .NET アプリや AD FS との連携</td></tr>
+  <tr><td>SCIM</td><td>プロビジョニング</td><td>SaaS へのユーザー自動作成・削除</td></tr>
+</table>
+
+<h3>5-3. トークンの種類</h3>
+<table>
+  <tr><th>トークン</th><th>役割</th><th>ポイント</th></tr>
+  <tr><td>ID トークン</td><td>「誰がサインインしたか」をアプリに伝える</td><td>OIDC で使う。名前・UPN・テナントなどの情報（クレーム）を含む。</td></tr>
+  <tr><td>アクセス トークン</td><td>API を呼ぶための許可証</td><td>有効期間は短い（既定で 1 時間前後）。どの権限（スコープ／ロール）があるかを含む。</td></tr>
+  <tr><td>リフレッシュ トークン</td><td>新しいアクセス トークンをもらうための引換券</td><td>有効期間が長い。パスワード変更やセッション取り消しで無効化できる。</td></tr>
+</table>
+<p>トークンは JWT（JSON Web Token）形式で、Entra ID の秘密鍵で署名されているため改ざんできません。中身の「クレーム」には、<code>oid</code>（ユーザーのオブジェクト ID）、<code>tid</code>（テナント ID）、<code>aud</code>（宛先アプリ）、<code>scp</code>／<code>roles</code>（権限）などが入ります。</p>
+<p class="note">💡 <strong>継続的アクセス評価（CAE）</strong>：対応アプリ（Exchange Online、SharePoint、Teams など）では、ユーザーの無効化や場所の変化を検知すると、トークンの期限前でも即座にアクセスを止められます。</p>
+
+<h2 id="s6">6. アプリの統合（アプリ登録・同意・権限）</h2>
+<h3>6-1. 2 つのオブジェクト</h3>
+<table>
+  <tr><th>オブジェクト</th><th>たとえ</th><th>内容</th></tr>
+  <tr><td>アプリケーション オブジェクト（アプリの登録）</td><td>設計図</td><td>作ったテナントに 1 つだけ。アプリ（クライアント）ID、リダイレクト URI、資格情報、公開する API などを定義。</td></tr>
+  <tr><td>サービス プリンシパル（エンタープライズ アプリケーション）</td><td>実体・社員証</td><td>アプリを使う各テナントに 1 つずつ作られる。誰が使えるか、どの権限に同意したか、SSO 設定などを持つ。</td></tr>
+</table>
+<p>例：自社開発アプリを登録すると両方が自分のテナントに作られます。ギャラリーから Salesforce を追加すると、自分のテナントにはサービス プリンシパル（エンタープライズ アプリ）だけが作られます。</p>
+
+<h3>6-2. アプリ登録の主な設定</h3>
+<ul>
+  <li><strong>サポートされるアカウントの種類</strong>：自分の組織のみ（シングルテナント）／任意の組織（マルチテナント）／個人の Microsoft アカウントも含む。</li>
+  <li><strong>リダイレクト URI</strong>：サインイン後にトークンを返す先。ここに登録した URL 以外には返さない（安全のための重要な設定）。</li>
+  <li><strong>資格情報</strong>：アプリ自身の身元を証明するもの。
+    <ul>
+      <li>クライアント シークレット：パスワードのような文字列。手軽だが漏えいリスクと期限切れ管理が課題。</li>
+      <li>証明書：シークレットより推奨。</li>
+      <li>フェデレーション資格情報：シークレット自体を持たない方法（後述のワークロード ID フェデレーション）。最も推奨。</li>
+    </ul>
+  </li>
+  <li><strong>API のアクセス許可</strong>：アプリがどの API の何を使いたいか。</li>
+  <li><strong>アプリ ロール</strong>：アプリ独自の役割（例：Reader／Approver）を定義し、ユーザーやグループに割り当てる。</li>
+</ul>
+
+<h3>6-3. 権限の 2 種類</h3>
+<table>
+  <tr><th>種類</th><th>意味</th><th>例</th></tr>
+  <tr><td>委任されたアクセス許可（Delegated）</td><td>サインインしたユーザーの代わりに、<strong>そのユーザーができる範囲で</strong>操作する</td><td><code>Mail.Read</code>：自分のメールを読む</td></tr>
+  <tr><td>アプリケーションのアクセス許可（Application）</td><td>ユーザーなしで<strong>アプリ自身の権限</strong>として動く（バッチ処理など）</td><td><code>Mail.Read</code>（アプリ）：<strong>全員の</strong>メールを読める</td></tr>
+</table>
+<h3>6-4. 同意（Consent）</h3>
+<ul>
+  <li><strong>ユーザーの同意</strong>：ユーザー本人が「このアプリにこの権限を与える」と承認。</li>
+  <li><strong>管理者の同意</strong>：管理者が組織全体のために承認。アプリケーション権限や影響の大きい権限は管理者の同意が必須。</li>
+</ul>
+<p class="note">⚠️ 攻撃者が偽アプリに権限を与えさせる「<strong>同意フィッシング</strong>」に注意。ユーザーの同意を「確認済み発行元の低リスク権限のみ」に制限し、<strong>管理者の同意ワークフロー</strong>（ユーザーが申請→管理者が審査）を有効にするのがおすすめです。</p>
+
+<h3>6-5. SaaS の SSO とプロビジョニング</h3>
+<ul>
+  <li>Entra アプリ ギャラリーには事前統合された多数の SaaS があり、SAML／OIDC の SSO を設定できる。</li>
+  <li>SCIM 対応アプリには、ユーザーを自動で作成・更新・無効化する<strong>自動プロビジョニング</strong>を設定できる。退職者のアカウント消し忘れを防げる。</li>
+  <li><strong>アプリ プロキシ</strong>（現在は Private Access の一部としても提供）：社内の Web アプリを VPN なしで安全に外部公開できる。</li>
+</ul>
+
+<h2 id="s7">7. 条件付きアクセス</h2>
+<p>Entra ID の<strong>ポリシー エンジン</strong>であり、ゼロトラストの中心機能です（P1 以上）。「<strong>この条件のとき（If）→ こうする（Then）</strong>」の形でルールを書きます。</p>
+<h3>7-1. ポリシーの構成要素</h3>
+<table>
+  <tr><th>区分</th><th>項目</th><th>例</th></tr>
+  <tr><td rowspan="2">割り当て（誰の・何への）</td><td>ユーザー／ワークロード ID</td><td>全ユーザー、管理者ロール、ゲスト。除外も指定できる。</td></tr>
+  <tr><td>対象リソース</td><td>全アプリ、Office 365、Azure 管理、特定のアプリ、ユーザー操作（MFA 登録など）</td></tr>
+  <tr><td>条件</td><td>場所・端末・アプリの種類・リスク</td><td>ネームド ロケーション（社内 IP、国）、デバイス プラットフォーム、クライアント アプリ（ブラウザ／レガシー認証）、サインイン リスク、ユーザー リスク、デバイスのフィルター</td></tr>
+  <tr><td>許可の制御</td><td>ブロック or 条件付き許可</td><td>MFA を要求、認証強度を要求、準拠デバイスを要求、ハイブリッド参加デバイスを要求、承認済みアプリ／アプリ保護ポリシーを要求、パスワード変更を要求、利用規約への同意</td></tr>
+  <tr><td>セッションの制御</td><td>許可後の振る舞い</td><td>サインイン頻度（何時間ごとに再認証）、ブラウザ セッションの永続化、アプリによる制限（ダウンロード禁止など）、Defender for Cloud Apps による監視</td></tr>
+</table>
+
+<h3>7-2. 評価のルール</h3>
+<ul>
+  <li>該当するポリシーは<strong>すべて同時に</strong>評価される（順番はない）。</li>
+  <li>どれか 1 つでも「ブロック」なら<strong>ブロックが優先</strong>。</li>
+  <li>複数の許可の制御がある場合、すべて満たす必要がある。</li>
+  <li>どのポリシーにも該当しなければ、そのまま許可される（＝既定は許可）。だから「全ユーザー・全アプリ」を対象にした土台のポリシーが大切。</li>
+</ul>
+
+<h3>7-3. 代表的なポリシーの例</h3>
+<ol>
+  <li>全ユーザーに MFA を要求する</li>
+  <li>管理者ロールにはフィッシング耐性のある MFA を要求する</li>
+  <li>レガシー認証（POP、IMAP、古い SMTP 認証など）をブロックする</li>
+  <li>Azure 管理（ポータル・CLI など）へのアクセスに MFA を要求する</li>
+  <li>サインイン リスクが中以上なら MFA、ユーザー リスクが高ならパスワード変更を要求する（P2）</li>
+  <li>業務で使わない国からのアクセスをブロックする</li>
+  <li>機密アプリは準拠デバイス（Intune 管理下）からのみ許可する</li>
+</ol>
+
+<h3>7-4. 安全な導入のコツ</h3>
+<ul>
+  <li>まず<strong>レポート専用モード</strong>で有効化し、サインイン ログで影響を確認してから「オン」にする。</li>
+  <li><strong>緊急用アカウント</strong>は必ず除外する（自分たちが締め出されないように）。</li>
+  <li><strong>What If ツール</strong>で「このユーザーがこの条件でサインインしたらどのポリシーが効くか」を事前に試せる。</li>
+  <li>Microsoft が自動で作る<strong>Microsoft マネージド ポリシー</strong>もあるので、内容を確認しておく。</li>
+</ul>
+<p class="note">💡 <strong>セキュリティの既定値群</strong>は、条件付きアクセスを使えない（Free の）テナント向けの「おまかせ設定」です。全員の MFA 登録、管理者への MFA 要求、レガシー認証のブロックなどを一括で有効にします。条件付きアクセスを使う場合は、既定値群をオフにしてポリシーで同等以上を設定します（併用はできません）。</p>
+
+<h2 id="s8">8. 管理者ロールと特権管理（PIM）</h2>
+<h3>8-1. 2 種類の「ロール」を区別する</h3>
+<table>
+  <tr><th>種類</th><th>何を管理するか</th><th>例</th></tr>
+  <tr><td>Entra ID のロール（ディレクトリ ロール）</td><td>Entra ID・Microsoft 365 の設定やユーザー</td><td>グローバル管理者、ユーザー管理者、条件付きアクセス管理者、ヘルプデスク管理者</td></tr>
+  <tr><td>Azure RBAC のロール</td><td>Azure のリソース（VM、ストレージなど）</td><td>所有者、共同作成者、閲覧者</td></tr>
+</table>
+<p>グローバル管理者でも、Azure のリソースを自動的に操作できるわけではありません（「アクセス管理の昇格」という特別な操作が必要）。</p>
+
+<h3>8-2. 代表的な組み込みロール</h3>
+<table>
+  <tr><th>ロール</th><th>できること</th></tr>
+  <tr><td>グローバル管理者</td><td>ほぼすべて。最も強力なので人数を最小限に。</td></tr>
+  <tr><td>特権ロール管理者</td><td>ロールの割り当てや PIM の管理。グローバル管理者に次いで危険度が高い。</td></tr>
+  <tr><td>セキュリティ管理者</td><td>セキュリティ関連の設定・レポート。</td></tr>
+  <tr><td>条件付きアクセス管理者</td><td>条件付きアクセス ポリシーの管理。</td></tr>
+  <tr><td>ユーザー管理者</td><td>ユーザー・グループの作成や管理、一部のパスワード リセット。</td></tr>
+  <tr><td>ヘルプデスク管理者</td><td>一般ユーザーのパスワード リセットなど限られた操作。</td></tr>
+  <tr><td>アプリケーション管理者</td><td>アプリの登録・エンタープライズ アプリの管理。</td></tr>
+  <tr><td>グローバル閲覧者</td><td>グローバル管理者が見られる設定を「見るだけ」。監査や確認に便利。</td></tr>
+</table>
+<ul>
+  <li><strong>カスタム ロール</strong>：必要な権限だけを組み合わせた独自ロールを作れる（P1 以上）。</li>
+  <li><strong>管理単位（Administrative Unit）</strong>：「大阪支社のユーザーだけ管理できる」のように、管理範囲を区切れる。オンプレ AD の OU 委任に近い発想。</li>
+</ul>
+
+<h3>8-3. Privileged Identity Management（PIM）</h3>
+<p>管理者権限を<strong>常時付与しない</strong>ための仕組みです（P2 または ID Governance）。</p>
+<ul>
+  <li><strong>資格のある割り当て</strong>：普段は権限なし。必要なときに「アクティブ化」して一定時間だけ使える（Just-In-Time）。</li>
+  <li>アクティブ化のときに MFA・理由の入力・チケット番号・承認者の承認を求められる。</li>
+  <li>期限付きの割り当て、アクティブ化の通知、定期的なアクセス レビュー、監査履歴。</li>
+  <li>Entra のロールだけでなく、Azure のロールや、グループのメンバーシップ（PIM for Groups）にも使える。</li>
+</ul>
+
+<h2 id="s9">9. ID 保護（Identity Protection）</h2>
+<p>Microsoft が持つ膨大なシグナル（1 日に数兆件規模）を使って、怪しいサインインや乗っ取られたアカウントを検知します（完全な機能は P2）。</p>
+<table>
+  <tr><th>リスクの種類</th><th>意味</th><th>検知の例</th></tr>
+  <tr><td>サインイン リスク</td><td>「この 1 回のサインインが本人ではない可能性」</td><td>匿名 IP（Tor など）、ありえない移動（東京で認証した 10 分後に海外から）、なじみのない場所、パスワード スプレー、トークンの異常</td></tr>
+  <tr><td>ユーザー リスク</td><td>「このアカウント自体が侵害されている可能性」</td><td>資格情報の漏えい（ダーク ウェブなどで ID・パスワードが見つかった）、脅威インテリジェンス</td></tr>
+</table>
+<p>リスクのレベル（低・中・高）に応じて、条件付きアクセスで次のように自動対応できます。</p>
+<ul>
+  <li>サインイン リスク 中以上 → MFA を要求（本人なら通過し、リスクが解消される）</li>
+  <li>ユーザー リスク 高 → 安全なパスワード変更を要求、またはブロック</li>
+</ul>
+<p>管理者は「危険なユーザー」「危険なサインイン」のレポートで調査し、侵害の確認・却下ができます。</p>
+
+<h2 id="s10">10. ID ガバナンス</h2>
+<p>ID ガバナンス（IGA：Identity Governance and Administration）は、「<strong>正しい人が、正しいアクセスを、正しい期間だけ</strong>持っている状態」を保ち、それを<strong>証明できる</strong>ようにするための仕組みです。認証（入口の鍵）が「本人かどうか」を確かめるのに対し、ガバナンスは「そもそもその人にその権限を与えておいてよいのか」を管理します。</p>
+
+<h3>10-1. なぜガバナンスが必要か</h3>
+<table>
+  <tr><th>よくある問題</th><th>起きること</th></tr>
+  <tr><td>退職者のアカウントが残る</td><td>元社員や攻撃者に悪用される。SaaS 側のアカウントが消し忘れられやすい。</td></tr>
+  <tr><td>異動しても前の権限が残る（権限の積み重なり）</td><td>勤続年数が長い人ほど不要な権限を大量に持つ。乗っ取られたときの被害が大きい。</td></tr>
+  <tr><td>ゲストが増え続ける</td><td>プロジェクトが終わった取引先がいつまでもアクセスできる。</td></tr>
+  <tr><td>管理者権限が常時付与されている</td><td>1 つのアカウントの侵害がテナント全体の侵害につながる。</td></tr>
+  <tr><td>権限付与がメールや口頭で行われる</td><td>誰が承認したのか記録がなく、監査（内部統制、ISMS、SOX など）で説明できない。</td></tr>
+  <tr><td>職務の分離ができていない</td><td>「発注」と「支払承認」を同じ人が持つなど、不正の温床になる。</td></tr>
+</table>
+
+<h3>10-2. ガバナンスの全体像</h3>
+<div class="flow">  人事システム（HR）＝ 正しい情報の源（Source of Truth）
+        │ 入社・異動・退職の情報
+        ▼
+  ┌─────────────── Entra ID Governance ───────────────┐
+  │ ① ID ライフサイクル：HR 連携プロビジョニング            │
+  │                      ライフサイクル ワークフロー        │
+  │ ② アクセス ライフサイクル：動的グループ                 │
+  │                      エンタイトルメント管理（申請・承認）│
+  │                      アクセス レビュー（定期棚卸し）      │
+  │ ③ 特権アクセス：PIM（必要なときだけ・期限付き）          │
+  │ ④ 監査・レポート：ログ、レビュー履歴、ワークブック       │
+  └─────────────────────────────────────────────┘
+        │ アカウント・権限の自動作成／削除
+        ▼
+  Entra ID・オンプレ AD・SaaS（SCIM）・オンプレ アプリ（LDAP / SQL）</div>
+
+<h3>10-3. ID ライフサイクル（JML：入社・異動・退職）</h3>
+<table>
+  <tr><th>場面</th><th>やること</th><th>使う機能</th></tr>
+  <tr><td>入社（Joiner）</td><td>入社前にアカウント作成、初日に TAP 発行・ウェルカム メール、必要なグループ・ライセンス・アプリの付与</td><td>HR 連携プロビジョニング、ライフサイクル ワークフロー、動的グループ、自動割り当てポリシー</td></tr>
+  <tr><td>異動（Mover）</td><td>前の部署の権限を外し、新しい部署の権限を付与。上司に通知</td><td>動的グループ、ライフサイクル ワークフロー（属性変更トリガー）、アクセス レビュー</td></tr>
+  <tr><td>退職（Leaver）</td><td>最終日にサインイン無効化・セッション取り消し、グループ・ライセンス削除、一定期間後にアカウント削除</td><td>HR 連携プロビジョニング、ライフサイクル ワークフロー、SaaS への自動プロビジョニング</td></tr>
+</table>
+
+<h4>（1）HR 連携プロビジョニング（受信プロビジョニング）</h4>
+<ul>
+  <li>人事システムを「正」として、ユーザーを <strong>Entra ID またはオンプレ AD</strong> に自動作成・更新・無効化する。</li>
+  <li>標準コネクタ：<strong>Workday</strong>、<strong>SAP SuccessFactors</strong>。</li>
+  <li><strong>API 駆動の受信プロビジョニング</strong>：上記以外の人事システムや CSV からでも、SCIM 形式で API に送れば取り込める（国内の人事システムとの連携に使える）。</li>
+  <li>オンプレ AD に作る場合は、社内にプロビジョニング エージェントを置く（外向き HTTPS 通信のみ）。作られた AD ユーザーは Entra Connect／Cloud Sync で Entra ID に同期される。</li>
+  <li>属性マッピングで、社員番号・部署・役職・上司・入社日（<code>employeeHireDate</code>）・退職日（<code>employeeLeaveDateTime</code>）などを連携する。これらの日付がライフサイクル ワークフローの起点になる。</li>
+</ul>
+
+<h4>（2）ライフサイクル ワークフロー</h4>
+<p>入社日・退職日などをきっかけに、決まった作業を<strong>自動で実行</strong>する機能です（Entra ID Governance ライセンス）。</p>
+<table>
+  <tr><th>要素</th><th>内容</th></tr>
+  <tr><td>トリガー</td><td>入社日の N 日前／当日／N 日後、退職日の N 日前／当日／N 日後、属性の変化（部署変更など）、グループへの追加・削除、手動（オンデマンド）実行</td></tr>
+  <tr><td>対象範囲</td><td>「部署＝営業」「雇用形態＝正社員」などのルールで対象ユーザーを絞る</td></tr>
+  <tr><td>タスク（例）</td><td>TAP を生成して上司に送る、ウェルカム メールを送る、グループ・Teams に追加、ライセンス付与、アカウントの有効化／無効化、全グループ・全 Teams・全ライセンスから削除、アクセス パッケージの割り当て削除、ユーザー削除、上司への通知</td></tr>
+  <tr><td>カスタム タスク拡張</td><td>Azure Logic Apps を呼び出し、社内システムへの連絡・チケット発行・PC 手配など独自処理を追加できる</td></tr>
+  <tr><td>テンプレート</td><td>入社前準備、新入社員の初日、入社後フォロー、異動、最終日の退職処理、退職後の削除 など</td></tr>
+</table>
+<div class="flow">例）退職のワークフロー
+  退職日の 7 日前：上司に「引き継ぎ確認」メール
+  退職日 当日     ：アカウント無効化 → 全セッション取り消し → 全グループ・Teams から削除
+  退職日 30 日後  ：ライセンス削除 → ユーザー削除</div>
+
+<h4>（3）アプリへのプロビジョニング（送信プロビジョニング）</h4>
+<ul>
+  <li><strong>SaaS（SCIM 対応）</strong>：ギャラリー アプリや SCIM 2.0 対応アプリに、ユーザー・グループを自動作成・更新・無効化する。</li>
+  <li><strong>オンプレのアプリ</strong>：ECMA コネクタ ホストというエージェントを使い、<strong>SQL データベース</strong>や <strong>LDAP ディレクトリ</strong>を使う社内アプリにもユーザーを作れる。</li>
+  <li><strong>オンプレ AD へのグループ書き込み</strong>：Cloud Sync を使って、クラウドで作ったセキュリティ グループを AD に書き込み、AD のアクセス権（ファイル サーバーなど）をクラウドで管理できる。</li>
+  <li>プロビジョニング ログで成功・失敗を確認できる。「オンデマンド プロビジョニング」で 1 人だけ試すことも可能。</li>
+</ul>
+
+<h3>10-4. エンタイトルメント管理（アクセスの申請・承認・期限）</h3>
+<p>「何を・誰が・どの承認で・いつまで使えるか」を<strong>パッケージ化</strong>し、セルフサービスで申請できるようにする仕組みです。</p>
+<table>
+  <tr><th>用語</th><th>意味</th><th>例</th></tr>
+  <tr><td>カタログ</td><td>リソースと、その管理者（カタログ所有者）をまとめた入れ物。部門ごとに管理を委任できる。</td><td>「営業部カタログ」</td></tr>
+  <tr><td>リソース</td><td>カタログに入れられるもの：グループ・Teams、アプリ、SharePoint サイト（ほか、カスタム データ プロバイダーなど）</td><td>営業 Teams、Salesforce、営業資料サイト</td></tr>
+  <tr><td>アクセス パッケージ</td><td>業務に必要なリソースとロールのセット</td><td>「営業担当の基本セット」</td></tr>
+  <tr><td>ポリシー</td><td>誰が申請できるか、承認の流れ、期限、レビューのルール。1 つのパッケージに複数のポリシーを付けられる（社内用・社外用など）</td><td>社員は上司承認で 1 年、取引先は 2 段階承認で 90 日</td></tr>
+  <tr><td>接続済み組織</td><td>申請を受け付ける取引先の組織（テナントやドメイン）</td><td>「A 社」「B 社」</td></tr>
+</table>
+<h4>ポリシーで設定できること</h4>
+<ul>
+  <li><strong>申請できる人</strong>：特定のユーザー・グループ／全社員／接続済み組織のユーザー／（設定すれば）すべての外部ユーザー。</li>
+  <li><strong>承認</strong>：承認なし、上司、指定した人、スポンサー。最大 3 段階の多段階承認、代替承認者（期限内に応答がなければ回す）、理由の入力必須化。</li>
+  <li><strong>申請時の質問</strong>：「プロジェクト名」「利用目的」などを入力させ、承認者に見せる。</li>
+  <li><strong>期限</strong>：日数または日付で期限切れ。延長申請の可否。</li>
+  <li><strong>アクセス レビュー</strong>：割り当てを定期的に見直す設定。</li>
+  <li><strong>職務の分離（SoD）</strong>：「互換性のないアクセス パッケージ／グループ」を指定すると、両方を同時に持つ申請をブロックできる。</li>
+  <li><strong>Verified ID の要求</strong>：申請時に検証可能な資格情報（例：資格証明、社員証）の提示を求める。</li>
+  <li><strong>カスタム拡張</strong>：申請・承認・付与・削除のタイミングで Logic Apps を呼び出し、外部システムと連携。</li>
+  <li><strong>自動割り当てポリシー</strong>：「部署＝営業」などの属性に合う人に、申請なしで自動付与し、条件から外れたら自動で外す。</li>
+</ul>
+<h4>申請の流れ</h4>
+<div class="flow">① 利用者が「マイ アクセス」ポータル（myaccess.microsoft.com）でパッケージを探して申請
+② 承認者にメール・通知 → 承認（多段階なら順番に）
+③ グループ・アプリ・サイトへの割り当てが自動で行われる
+④ 期限が近づくと本人に通知（延長申請できる設定も）
+⑤ 期限切れ・レビューで拒否 → 自動で削除</div>
+<h4>外部ユーザー（ゲスト）のライフサイクル</h4>
+<ul>
+  <li>接続済み組織のユーザーが申請・承認されると、<strong>自動でゲストとして招待</strong>される（管理者が個別に招待しなくてよい）。</li>
+  <li>最後のアクセス パッケージが外れたら、「サインインをブロック → N 日後にゲストを削除」と自動で片付けられる。</li>
+</ul>
+
+<h3>10-5. アクセス レビュー（定期的な棚卸し）</h3>
+<p>「この人は、まだこの権限が必要か？」を定期的に確認し、不要なものを外す仕組みです。</p>
+<table>
+  <tr><th>設定項目</th><th>選べる内容</th></tr>
+  <tr><td>レビュー対象</td><td>グループ・Teams のメンバー、アプリに割り当てられたユーザー、アクセス パッケージの割り当て、Entra ロール・Azure ロール（PIM 経由）、すべての Microsoft 365 グループの<strong>非アクティブなゲスト</strong></td></tr>
+  <tr><td>レビュー担当者</td><td>グループ所有者、指定したユーザー、ユーザーの上司、本人（自己レビュー）。<strong>多段階レビュー</strong>（例：1 段目 上司 → 2 段目 リソース所有者）も可能</td></tr>
+  <tr><td>頻度と期間</td><td>1 回のみ、毎週、毎月、四半期、半年、毎年。レビュー期間（日数）</td></tr>
+  <tr><td>判断の助け（推奨事項）</td><td>最終サインインからの日数（例：30 日以上未使用なら「拒否」を推奨）、ユーザーとグループの関連度（同じ部署の人が持っているか）</td></tr>
+  <tr><td>完了後の動作</td><td>結果を<strong>自動適用</strong>（拒否された人を削除）、レビュー担当者が応答しなかった場合の扱い（変更なし／アクセス削除／承認／推奨事項に従う）</td></tr>
+  <tr><td>その他</td><td>理由の入力必須、リマインダー、Teams やメールでの通知、レビュー履歴レポートのダウンロード</td></tr>
+</table>
+<p class="tip">✅ よく使われるレビュー：①特権ロール保持者（四半期ごと）②機密データを扱うアプリの利用者（半年ごと）③非アクティブなゲスト（毎月）④部門グループ（年 1 回、上司レビュー）。<br>
+「応答がなければ推奨事項に従う」＋「自動適用」にすると、放置されても未使用の権限が自動で外れます。</p>
+
+<h3>10-6. 特権アクセスのガバナンス（PIM との関係）</h3>
+<ul>
+  <li>PIM（第 8 章）は「特権の付与」をガバナンスする機能。<strong>常時付与 → 資格のある割り当て（必要時にアクティブ化）</strong>へ切り替える。</li>
+  <li>アクティブ化には MFA・理由・承認を要求し、時間が来たら自動で権限が消える。</li>
+  <li>PIM for Groups を使うと、グループのメンバーシップ自体を Just-In-Time 化でき、グループ経由で付与しているアプリの管理者権限なども期限付きにできる。</li>
+  <li>特権ロールのアクセス レビューと、PIM のアラート（「使われていない特権ロールがある」「グローバル管理者が多すぎる」など）を組み合わせる。</li>
+</ul>
+
+<h3>10-7. そのほかのガバナンス機能</h3>
+<table>
+  <tr><th>機能</th><th>内容</th></tr>
+  <tr><td>利用規約（Terms of Use）</td><td>アプリ利用前に規約（PDF）への同意を求め、誰がいつ同意したかを記録。条件付きアクセスで強制。</td></tr>
+  <tr><td>Microsoft 365 グループの有効期限ポリシー</td><td>一定期間ごとに所有者へ更新確認。使われていないグループを自動削除（復元期間あり）。</td></tr>
+  <tr><td>グループの名前付けポリシー</td><td>グループ名に「GRP-部署-」などの接頭辞を強制し、禁止語を設定。</td></tr>
+  <tr><td>ゲスト招待の制御</td><td>招待できる人の制限、招待を許可／拒否するドメインのリスト、ゲストのディレクトリ閲覧範囲の制限。</td></tr>
+  <tr><td>カスタム セキュリティ属性</td><td>「機密区分」「コスト センター」など独自の属性を付け、閲覧・編集できる人を制限。アクセス制御の条件にも使える。</td></tr>
+  <tr><td>ガバナンス ダッシュボード／レポート</td><td>アクセス パッケージの割り当て状況、レビューの進捗・結果、ワークフローの実行履歴。ログを Log Analytics に送り、ワークブックで可視化。</td></tr>
+</table>
+
+<h3>10-8. ライセンスと機能の対応（目安）</h3>
+<table>
+  <tr><th>機能</th><th>P1</th><th>P2</th><th>ID Governance</th></tr>
+  <tr><td>HR 連携・アプリへのプロビジョニング、動的グループ</td><td>○</td><td>○</td><td>○</td></tr>
+  <tr><td>PIM</td><td>－</td><td>○</td><td>○</td></tr>
+  <tr><td>アクセス レビュー（基本）</td><td>－</td><td>○</td><td>○</td></tr>
+  <tr><td>エンタイトルメント管理（基本）</td><td>－</td><td>○</td><td>○</td></tr>
+  <tr><td>多段階レビュー、非アクティブ ユーザーの推奨、自動割り当てポリシー、カスタム拡張、Verified ID 連携など高度な機能</td><td>－</td><td>－</td><td>○</td></tr>
+  <tr><td>ライフサイクル ワークフロー</td><td>－</td><td>－</td><td>○</td></tr>
+</table>
+<p class="note">⚠️ 機能とライセンスの対応は頻繁に見直されます（ゲストのガバナンスは月間アクティブ ユーザー課金になるなど）。導入時は公式の「Microsoft Entra ID Governance のライセンスの基礎」を確認してください。</p>
+
+<h3>10-9. ガバナンス導入の進め方</h3>
+<ol>
+  <li><strong>正しい情報の源を決める</strong>：社員情報は人事システム、外部の人はスポンサー（担当の社員）を必須にする。</li>
+  <li><strong>JML を自動化</strong>：HR 連携 → 退職処理のワークフローから始める（効果が大きく、リスク低減が明確）。</li>
+  <li><strong>権限はグループ経由に統一</strong>：個人への直接割り当てを減らし、動的グループで「誕生権（全員・部署ごとに必ず持つ権限）」を自動化。</li>
+  <li><strong>例外的なアクセスは申請制に</strong>：アクセス パッケージ化し、期限付きで付与。</li>
+  <li><strong>特権を PIM へ</strong>：常時割り当てのグローバル管理者を減らす。</li>
+  <li><strong>定期レビュー</strong>：特権・機密アプリ・ゲストから始め、範囲を広げる。</li>
+  <li><strong>測定と改善</strong>：レビューの拒否率、期限切れで外れた件数、退職から無効化までの時間などを指標にする。</li>
+</ol>
+
+<h2 id="s11">11. オンプレミスの Active Directory との違い</h2>
+<p>名前は似ていますが、<strong>別の製品</strong>です。Entra ID は「AD をクラウドに置いたもの」ではなく、<strong>インターネットのアプリのために作られた別の ID サービス</strong>です。多くの企業では両方を併用し、役割分担させています。</p>
+
+<h3>11-1. 「AD」と名のつく製品の整理</h3>
+<table>
+  <tr><th>製品</th><th>種類</th><th>役割</th></tr>
+  <tr><td>Active Directory Domain Services（AD DS）</td><td>オンプレ（Windows Server）</td><td>いわゆる「AD」。ドメイン、ユーザー・PC の管理、Kerberos 認証、グループ ポリシー。</td></tr>
+  <tr><td>Active Directory Federation Services（AD FS）</td><td>オンプレ</td><td>SAML・WS-Fed・OIDC で外部サービスに SSO を提供するフェデレーション サーバー。</td></tr>
+  <tr><td>Active Directory Certificate Services（AD CS）</td><td>オンプレ</td><td>社内の証明書（PKI）を発行する認証局。</td></tr>
+  <tr><td>Active Directory Lightweight Directory Services（AD LDS）</td><td>オンプレ</td><td>ドメインを作らない軽量な LDAP ディレクトリ（アプリ用）。</td></tr>
+  <tr><td>Microsoft Entra ID（旧 Azure AD）</td><td>クラウド</td><td>クラウド・SaaS 向けの ID とアクセス管理。</td></tr>
+  <tr><td>Microsoft Entra Domain Services（旧 Azure AD DS）</td><td>クラウド（マネージド）</td><td>Azure 上に Microsoft が運用する「ドメイン」を提供。LDAP・Kerberos・ドメイン参加が必要な古いアプリ用。</td></tr>
+</table>
+
+<h3>11-2. 詳細な比較</h3>
+<table>
+  <tr><th>観点</th><th>AD DS</th><th>Entra ID</th></tr>
+  <tr><td>設計の前提</td><td>社内 LAN の中で、Windows のコンピューターとユーザーを管理する（1999 年〜）</td><td>インターネット越しに、Web・モバイル・SaaS・API へのアクセスを管理する</td></tr>
+  <tr><td>提供形態・運用</td><td>ドメイン コントローラー（DC）を自社で構築。OS 更新、バックアップ、冗長化、複製の監視が必要</td><td>Microsoft が運用する SaaS。サーバーの管理は不要。世界中で冗長化され SLA が提供される</td></tr>
+  <tr><td>認証プロトコル</td><td>Kerberos、NTLM</td><td>OpenID Connect、OAuth 2.0、SAML、WS-Fed（HTTPS）</td></tr>
+  <tr><td>ディレクトリへの問い合わせ</td><td>LDAP（389／636）</td><td>Microsoft Graph（REST API）。LDAP は使えない</td></tr>
+  <tr><td>通信の前提</td><td>DC と直接通信できること（社内ネットワークまたは VPN）。DNS に強く依存</td><td>インターネットに出られればどこからでも可</td></tr>
+  <tr><td>構造</td><td>フォレスト → ドメイン → OU（組織単位）の階層。サイトで複製を制御</td><td>テナントの中はフラット。OU はなく、範囲を区切るときは管理単位を使う</td></tr>
+  <tr><td>組織間の連携</td><td>フォレスト／ドメイン間の<strong>信頼関係</strong>（ネットワーク接続が必要）</td><td><strong>B2B 招待</strong>、テナント間アクセス設定、テナント間同期（インターネット越し）</td></tr>
+  <tr><td>コンピューターの管理</td><td>ドメイン参加。<strong>グループ ポリシー（GPO）</strong>で設定を配布</td><td>Entra 参加・登録。設定は <strong>Intune</strong>（構成プロファイル・コンプライアンス ポリシー）で配布</td></tr>
+  <tr><td>アクセス制御の考え方</td><td>ネットワークの内側にいて、ドメインに認証されていれば信頼する（境界型）</td><td>サインインごとに状況（場所・端末・リスク）を評価する（ゼロトラスト、条件付きアクセス）</td></tr>
+  <tr><td>ファイル・フォルダーの権限</td><td>NTFS／共有のアクセス権（ACL）に AD のグループを指定</td><td>Entra ID 自体にはファイル共有の ACL はない。SharePoint・OneDrive、Azure Files（Entra Kerberos）などで扱う</td></tr>
+  <tr><td>ユーザーの識別子</td><td>sAMAccountName（DOMAIN\taro）、UPN、SID、objectGUID</td><td>UPN（taro@contoso.co.jp）、オブジェクト ID。同期ユーザーは onPremisesImmutableId（ソース アンカー）で AD と対応づけ</td></tr>
+  <tr><td>スキーマ（属性）の拡張</td><td>スキーマ拡張（フォレスト全体に影響、元に戻せない）</td><td>ディレクトリ拡張属性、カスタム セキュリティ属性（影響範囲が小さい）</td></tr>
+  <tr><td>サービス用アカウント</td><td>サービス アカウント、gMSA（グループ管理サービス アカウント）</td><td>サービス プリンシパル、マネージド ID、ワークロード ID フェデレーション</td></tr>
+  <tr><td>委任・代理アクセス</td><td>Kerberos の制約付き委任（KCD）</td><td>OAuth 2.0 の On-Behalf-Of フロー、委任されたアクセス許可</td></tr>
+  <tr><td>管理者の権限モデル</td><td>Domain Admins、Enterprise Admins、Schema Admins などのグループ。OU 単位の権限委任</td><td>Entra のロール（グローバル管理者など、きめ細かい組み込みロール）＋管理単位。PIM で期限付き</td></tr>
+  <tr><td>パスワード ポリシー</td><td>ドメインの既定ポリシー、細かい設定のパスワード ポリシー（FGPP）、アカウント ロックアウト</td><td>Entra パスワード保護（禁止パスワード）、スマート ロックアウト。MFA・パスワードレスが前提</td></tr>
+  <tr><td>MFA</td><td>標準では持たない（スマートカードや他社製品で追加）</td><td>標準機能（Authenticator、パスキー、Windows Hello など）</td></tr>
+  <tr><td>ログ・監査</td><td>各 DC のイベント ログ（セキュリティ ログ）を収集・分析する必要がある</td><td>サインイン ログ・監査ログを一元的に提供。Log Analytics・Sentinel へ簡単に送れる</td></tr>
+  <tr><td>脅威の検知</td><td>Microsoft Defender for Identity（DC にセンサーを入れる）など別製品</td><td>ID 保護（リスク検知）が組み込み</td></tr>
+  <tr><td>典型的な攻撃</td><td>Pass-the-Hash、Kerberoasting、Golden Ticket、DCSync など</td><td>パスワード スプレー、フィッシング（AiTM）、MFA 疲労攻撃、同意フィッシング、トークン窃取</td></tr>
+</table>
+
+<h3>11-3. 「同じ用語」の対応表（考え方の置き換え）</h3>
+<table>
+  <tr><th>AD でやっていたこと</th><th>Entra ID・クラウドでのやり方</th></tr>
+  <tr><td>OU を作って管理を委任</td><td>管理単位＋ロール割り当て</td></tr>
+  <tr><td>GPO で PC の設定を配布</td><td>Intune の構成プロファイル（設定カタログ）</td></tr>
+  <tr><td>ドメイン参加</td><td>Entra 参加（Windows Autopilot で自動化）</td></tr>
+  <tr><td>ログオン スクリプトでドライブ割り当て</td><td>OneDrive／SharePoint、Intune のスクリプト、または Azure Files</td></tr>
+  <tr><td>セキュリティ グループで権限付与</td><td>セキュリティ グループ（動的グループで自動化）</td></tr>
+  <tr><td>AD FS で SaaS に SSO</td><td>Entra ID のエンタープライズ アプリで直接 SSO</td></tr>
+  <tr><td>VPN で社内アプリへ</td><td>アプリ プロキシ／Entra Private Access</td></tr>
+  <tr><td>RADIUS（NPS）で VPN・Wi-Fi の認証</td><td>NPS 拡張機能で Entra MFA を追加、または証明書ベースの Wi-Fi 認証へ移行</td></tr>
+  <tr><td>LAPS（ローカル管理者パスワード）を AD に保存</td><td>Windows LAPS を Entra ID に保存</td></tr>
+  <tr><td>BitLocker 回復キーを AD に保存</td><td>Entra ID に保存（Intune から参照）</td></tr>
+  <tr><td>サービス アカウント・gMSA</td><td>マネージド ID、サービス プリンシパル</td></tr>
+  <tr><td>イベント ログの監視</td><td>サインイン ログ・監査ログ＋Sentinel</td></tr>
+</table>
+
+<h3>11-4. どちらを使うべきか</h3>
+<ul>
+  <li><strong>Entra ID だけで済む（クラウド オンリー）</strong>：新しい会社、SaaS 中心、ファイルは SharePoint/OneDrive、PC は Entra 参加＋Intune。サーバー不要で運用が軽い。</li>
+  <li><strong>AD も必要（ハイブリッド）</strong>：Kerberos・NTLM・LDAP を使う業務システム、ファイル サーバー、AD 前提のネットワーク機器・RADIUS、既存の大量の GPO がある場合。</li>
+  <li>多くの組織は「<strong>ハイブリッドで始めて、AD への依存を少しずつ減らす（クラウド ファースト）</strong>」方針をとっています。新しいアプリは Entra ID で認証させ、PC を Entra 参加に切り替え、AD に残るものを減らしていきます。</li>
+</ul>
+<p class="note">💡 クラウド上で Kerberos・LDAP・ドメイン参加が必要な古いアプリには、<strong>Microsoft Entra Domain Services</strong> を使う方法があります（12-8 参照）。</p>
+
+<h2 id="s12">12. ハイブリッド ID（AD と連携する機能）</h2>
+<p>オンプレ AD と Entra ID を連携させ、<strong>1 つの ID（同じユーザー名・パスワード）で社内とクラウドの両方を使えるようにする</strong>のがハイブリッド ID です。連携機能は大きく次のように分けられます。</p>
+<table>
+  <tr><th>分類</th><th>機能</th><th>何ができるか</th></tr>
+  <tr><td>① ID の同期</td><td>Entra Connect Sync／Cloud Sync</td><td>AD のユーザー・グループ・（デバイス）を Entra ID にコピー</td></tr>
+  <tr><td>② 認証の連携</td><td>PHS／PTA／フェデレーション、シームレス SSO</td><td>同じパスワードでクラウドにサインイン</td></tr>
+  <tr><td>③ 書き戻し</td><td>パスワード ライトバック、グループ書き込み、デバイス書き戻し、Exchange ハイブリッド</td><td>クラウドでの変更を AD に反映</td></tr>
+  <tr><td>④ デバイスの連携</td><td>ハイブリッド Entra 参加、Windows Hello for Business（クラウド Kerberos 信頼）</td><td>ドメイン参加 PC をクラウドでも認識。クラウドからオンプレへの SSO</td></tr>
+  <tr><td>⑤ オンプレ資源へのアクセス</td><td>アプリ プロキシ／Private Access、Entra Kerberos、NPS 拡張</td><td>社内アプリ・ファイルを VPN なしで、MFA 付きで使う</td></tr>
+  <tr><td>⑥ セキュリティ</td><td>パスワード保護（DC エージェント）、Defender for Identity、Connect Health</td><td>AD 側も強化・監視</td></tr>
+  <tr><td>⑦ プロビジョニング</td><td>HR → AD、クラウド → AD のグループ、オンプレ アプリ</td><td>クラウドを中心に AD やアプリを自動管理</td></tr>
+  <tr><td>⑧ クラウド上のドメイン</td><td>Entra Domain Services</td><td>Azure 上の古いアプリ向けにマネージドなドメインを提供</td></tr>
+</table>
+
+<h3>12-1. ID の同期（Entra Connect Sync と Cloud Sync）</h3>
+<div class="flow">  オンプレ AD ──（同期エンジン）──▶ Entra ID
+   ユーザー／グループ／連絡先／（デバイス）
+   ・同期は基本的に「AD → Entra ID」の一方向（AD が正）
+   ・パスワード ハッシュは約 2 分ごと、その他の変更は既定で約 30 分ごと（Connect Sync）</div>
+<table>
+  <tr><th>観点</th><th>Entra Connect Sync</th><th>Entra Cloud Sync</th></tr>
+  <tr><td>構成</td><td>オンプレのサーバーに同期エンジン（SQL を含む）をインストール</td><td>軽量なプロビジョニング エージェントを入れるだけ。設定はクラウド側で管理</td></tr>
+  <tr><td>可用性</td><td>アクティブは 1 台。ステージング モードのサーバーを待機させて切り替える</td><td>エージェントを複数置けば自動で冗長化</td></tr>
+  <tr><td>複数フォレスト</td><td>対応（サーバーからすべてのフォレストに接続できる必要あり）</td><td>対応。ネットワーク的に分断されたフォレスト（M&amp;A 後の別会社など）も簡単</td></tr>
+  <tr><td>カスタマイズ</td><td>同期ルール エディターで高度な変換・結合が可能</td><td>属性マッピングと式で設定（シンプル）</td></tr>
+  <tr><td>デバイス オブジェクトの同期（ハイブリッド参加に必要）</td><td>対応</td><td>Connect Sync が必要な機能が一部ある（公式の比較表で確認）</td></tr>
+  <tr><td>Entra ID → AD へのグループ書き込み</td><td>－</td><td>対応（クラウドで作ったセキュリティ グループを AD に作成）</td></tr>
+  <tr><td>Microsoft の方針</td><td>引き続き提供</td><td>新規導入・移行先として推奨。機能差が順次埋められている</td></tr>
+</table>
+<h4>同期の主な設定と仕組み</h4>
+<ul>
+  <li><strong>フィルタリング</strong>：同期する範囲を OU・属性・グループで絞る。サービス アカウントや退職者用 OU は同期しないのが一般的。</li>
+  <li><strong>ソース アンカー</strong>：AD のオブジェクトと Entra ID のオブジェクトを一生対応づける ID。既定では <code>ms-DS-ConsistencyGuid</code>（objectGUID 由来）を使い、Entra ID 側では <code>onPremisesImmutableId</code> として保存される。</li>
+  <li><strong>照合（マッチング）</strong>：すでにクラウドにいるユーザーと AD のユーザーを結び付けるとき、
+    <ul>
+      <li><strong>ソフト マッチ</strong>：UPN またはメール（proxyAddresses）が一致すれば結び付ける。</li>
+      <li><strong>ハード マッチ</strong>：ImmutableId（ソース アンカー）を事前に設定して結び付ける。</li>
+    </ul>
+  </li>
+  <li><strong>UPN サフィックス</strong>：AD のドメインが <code>contoso.local</code> のようにインターネットで使えない名前の場合、AD に <code>contoso.co.jp</code> の UPN サフィックスを追加し、ユーザーの UPN を変更してから同期する（よくある準備作業）。</li>
+  <li><strong>重複属性の回復性</strong>：UPN やメールが重複しても同期全体は止まらず、該当オブジェクトだけがエラーになる。</li>
+  <li><strong>誤削除防止</strong>：一度に大量（既定 500 件以上）の削除が発生すると同期を止める。</li>
+  <li><strong>同期ユーザーの管理場所</strong>：同期されたユーザーの名前・部署などは <strong>AD 側で変更する</strong>（クラウドでは編集できない）。新しい機能として、同期ユーザー・グループの管理元（Source of Authority）をクラウドに移す機能も提供が進んでいる。</li>
+</ul>
+
+<h3>12-2. 認証の連携</h3>
+<table>
+  <tr><th>方式</th><th>しくみ</th><th>長所</th><th>注意点</th></tr>
+  <tr><td>パスワード ハッシュ同期（PHS）</td><td>AD のパスワード ハッシュを、さらにソルト付きで何千回もハッシュ化して同期。認証はクラウドだけで完結。</td><td>最も簡単・高可用。オンプレが全部止まってもサインインできる。<strong>漏えい資格情報の検知</strong>（ID 保護）に必要。</td><td>AD でアカウントを無効化しても、次の同期までクラウドでサインインできる時間差がある（短い）。</td></tr>
+  <tr><td>パススルー認証（PTA）</td><td>サインイン時、クラウドが社内の PTA エージェントに問い合わせ、エージェントが AD でパスワードを検証。エージェントは外向き 443 通信のみ。</td><td>パスワードがクラウドに保存されない。AD のアカウントの状態（無効・ロック・時間制限）が即時反映。</td><td>エージェント・DC が止まるとクラウドにサインインできない。エージェントは 3 台以上推奨。</td></tr>
+  <tr><td>フェデレーション（AD FS など）</td><td>サインインを AD FS にリダイレクトし、AD FS が AD で認証して SAML などのトークンを発行。</td><td>スマートカード認証など特殊な要件に対応できた。</td><td>AD FS・WAP サーバーの構築・証明書更新が重い。攻撃対象（Golden SAML など）が増える。Microsoft は<strong>クラウド認証（PHS）への移行を推奨</strong>。</td></tr>
+</table>
+<p class="tip">✅ 迷ったら <strong>PHS</strong>。PTA やフェデレーションを使う場合も、障害時のバックアップと漏えい検知のために PHS を併せて有効にしておくことが推奨されます。</p>
+<h4>関連機能</h4>
+<ul>
+  <li><strong>シームレス SSO</strong>：ドメイン参加 PC で社内ネットワークにいるとき、Kerberos を使ってパスワード入力なしでクラウドにサインイン。AD に <code>AZUREADSSOACC</code> というコンピューター アカウントが作られ、その Kerberos 復号キーは定期的（30 日ごと目安）に更新するのが推奨。Windows 10/11 の Entra 参加・ハイブリッド参加 PC では PRT による SSO が使われるため、主に古い OS 向け。</li>
+  <li><strong>ステージング ロールアウト</strong>：フェデレーションから PHS/PTA へ、一部のグループから順に切り替えて検証できる。</li>
+  <li><strong>AD FS からの移行</strong>：AD FS に登録しているアプリ（証明書利用者信頼）を Entra ID のエンタープライズ アプリに移す。AD FS アプリケーション アクティビティ レポートで移行準備状況を確認できる。</li>
+</ul>
+
+<h3>12-3. 書き戻し（クラウド → AD）</h3>
+<table>
+  <tr><th>機能</th><th>内容</th></tr>
+  <tr><td>パスワード ライトバック</td><td>クラウドの SSPR（セルフサービス パスワード リセット）や管理者によるリセット、パスワード変更を、<strong>リアルタイムで AD に書き戻す</strong>。アカウントのロック解除も可能。Connect Sync・Cloud Sync のどちらでも使える。外向き通信のみでファイアウォールの穴あけ不要。</td></tr>
+  <tr><td>Entra ID → AD のグループ プロビジョニング</td><td>Cloud Sync で、クラウドで作ったセキュリティ グループ（エンタイトルメント管理やアクセス レビューで管理）を AD に作成・更新。ファイル サーバーなど AD のアクセス権をクラウドのガバナンスで管理できる。</td></tr>
+  <tr><td>デバイスの書き戻し</td><td>Entra 登録デバイスを AD に書き戻し、AD FS の条件付きアクセスや Windows Hello（鍵の信頼）で使う。現在は用途が限られる。</td></tr>
+  <tr><td>Exchange ハイブリッドの書き戻し</td><td>Exchange Online のメールボックス情報などを AD に書き戻し、オンプレ Exchange と共存する。</td></tr>
+</table>
+
+<h3>12-4. デバイスの連携</h3>
+<h4>（1）ハイブリッド Entra 参加</h4>
+<div class="flow">① PC が AD ドメインに参加している
+② AD に「サービス接続ポイント（SCP）」を設定（テナント情報を PC に教える）
+③ PC が Entra ID にデバイス登録を行う（ユーザーのサインイン時などに自動）
+④ Connect Sync がコンピューター オブジェクトを Entra ID に同期し、登録が完了
+⑤ PC は PRT を取得 → クラウド アプリへ SSO、条件付きアクセスの「ハイブリッド参加デバイス」条件を満たす</div>
+<ul>
+  <li>既存のドメイン参加 PC を、GPO などを残したままクラウドでも「会社の端末」として扱える。</li>
+  <li>新しく配る PC は、可能なら<strong>Entra 参加＋Intune</strong>を推奨（ハイブリッド参加は DC への接続が必要で構成が複雑）。</li>
+</ul>
+<h4>（2）Entra 参加 PC からオンプレ資源へのアクセス</h4>
+<ul>
+  <li>Entra 参加 PC でも、社内ネットワークや VPN 経由で DC に届けば、<strong>ファイル サーバーなどオンプレ資源に SSO</strong>できる（同期ユーザーの場合）。PRT を使って AD の Kerberos チケットを取得する。</li>
+  <li><strong>Windows Hello for Business のクラウド Kerberos 信頼</strong>：Entra ID（Entra Kerberos）が部分的な Kerberos チケット（TGT）を発行し、AD の DC がそれを完全なチケットに交換する。証明書基盤（PKI）を用意しなくても、Windows Hello でオンプレ資源に SSO できる、現在推奨の展開方式。</li>
+</ul>
+
+<h3>12-5. オンプレ資源へのアクセス（VPN の置き換え・MFA の追加）</h3>
+<table>
+  <tr><th>機能</th><th>内容</th></tr>
+  <tr><td>アプリケーション プロキシ</td><td>社内の Web アプリを、社内に置いたコネクタ（外向き通信のみ）経由で外部公開。条件付きアクセス・MFA をかけられる。<strong>統合 Windows 認証（IWA）</strong>のアプリには、コネクタが <strong>Kerberos の制約付き委任（KCD）</strong>でユーザーになりかわってチケットを取得し SSO する。ヘッダー ベース認証のアプリにも対応。</td></tr>
+  <tr><td>Microsoft Entra Private Access</td><td>Web 以外も含め、TCP/UDP の任意のアプリ（ファイル共有 SMB、RDP、SSH など）へ VPN なしでアクセス（ZTNA）。アプリごとに条件付きアクセスをかけられる。DC への Kerberos 認証に MFA を要求する機能など、オンプレ AD そのものの保護にも広がっている。</td></tr>
+  <tr><td>NPS 拡張機能</td><td>オンプレの RADIUS サーバー（NPS）に入れ、VPN やリモート デスクトップ ゲートウェイの認証に Entra の MFA を追加する。</td></tr>
+  <tr><td>Entra Kerberos（Azure Files など）</td><td>Azure Files の共有に、ハイブリッド ユーザーが Entra ID 認証で（DC へ直接届かなくても）Kerberos アクセスできる。AVD（Azure Virtual Desktop）のプロファイル保存などで利用。</td></tr>
+</table>
+
+<h3>12-6. AD 側のセキュリティ強化と監視</h3>
+<table>
+  <tr><th>機能</th><th>内容</th></tr>
+  <tr><td>Entra パスワード保護（オンプレ版）</td><td>DC に DC エージェント、別サーバーにプロキシを置き、Entra ID のグローバル禁止パスワード リストと組織独自の禁止リストを <strong>AD のパスワード変更時にも適用</strong>。まず監査モードで影響を確認してから強制モードへ。</td></tr>
+  <tr><td>Microsoft Defender for Identity</td><td>DC（および AD FS、AD CS、Entra Connect サーバー）にセンサーを入れ、Pass-the-Hash、Kerberoasting、Golden Ticket、DCSync、横展開などの攻撃を検知。Entra ID 側のリスク判定とも連携する。</td></tr>
+  <tr><td>Entra Connect Health</td><td>同期サーバー、AD FS、AD DS の健全性・同期エラー・パフォーマンスを監視しアラート。</td></tr>
+  <tr><td>同期エラーの確認</td><td>Entra 管理センターで重複属性・無効な文字などの同期エラーを一覧・修正。</td></tr>
+</table>
+<p class="note">⚠️ <strong>Entra Connect／Cloud Sync のサーバー、AD FS、PTA エージェントのサーバーは、ドメイン コントローラーと同じ「Tier 0（最重要資産）」</strong>です。乗っ取られるとクラウドとオンプレの両方が危険になるため、管理者の限定、OS の最新化、インターネット閲覧の禁止などを徹底します。逆に、クラウドの特権アカウント（グローバル管理者など）は AD から同期せず<strong>クラウド専用アカウント</strong>にして、オンプレ侵害がクラウドに波及しないようにします。</p>
+
+<h3>12-7. プロビジョニングによる連携</h3>
+<ul>
+  <li><strong>HR → AD</strong>：Workday・SuccessFactors・API 駆動の受信プロビジョニングから、AD にユーザーを直接作成（その後 Entra ID に同期）。</li>
+  <li><strong>Entra ID → AD のグループ</strong>：12-3 参照。クラウドで申請・承認・レビューしたグループが、AD の ACL にそのまま効く。</li>
+  <li><strong>Entra ID → オンプレ アプリ</strong>：ECMA コネクタ ホストで、LDAP ディレクトリ（AD LDS など）や SQL データベースを使うアプリにユーザーを作成。</li>
+  <li>これにより、<strong>ガバナンス（第 10 章）の仕組みをオンプレの資源にも広げる</strong>ことができる。</li>
+</ul>
+
+<h3>12-8. Microsoft Entra Domain Services</h3>
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>何か</td><td>Azure の仮想ネットワーク上に、Microsoft が運用する AD 互換のドメイン（マネージド ドメイン）を作るサービス。DC の構築・パッチ・バックアップは不要。</td></tr>
+  <tr><td>できること</td><td>ドメイン参加、LDAP（LDAPS）、Kerberos・NTLM 認証、グループ ポリシー（組み込み GPO の編集とカスタム OU の作成）</td></tr>
+  <tr><td>データの流れ</td><td>Entra ID → マネージド ドメインへの一方向同期。ハイブリッドの場合は「AD → Entra ID → Domain Services」の順で届く。</td></tr>
+  <tr><td>パスワード</td><td>Kerberos・NTLM 用のハッシュが必要。クラウド ユーザーは有効化後にパスワード変更が必要。同期ユーザーは PHS で必要なハッシュを同期する。</td></tr>
+  <tr><td>制限</td><td>Domain Admins・Enterprise Admins の権限はもらえない（AAD DC Administrators グループで限定的に管理）。スキーマ拡張は不可。オンプレ AD とは一方向のフォレスト信頼などに限られる。</td></tr>
+  <tr><td>向いている用途</td><td>オンプレから Azure に移した古い業務アプリ（LDAP・Kerberos 前提）を、DC を自前で建てずに動かしたい場合</td></tr>
+  <tr><td>向いていない用途</td><td>オンプレ AD の単純な置き換え、社内 PC の管理基盤（それは Entra 参加＋Intune の役割）</td></tr>
+</table>
+
+<h3>12-9. ハイブリッド構成の選び方・進め方</h3>
+<table>
+  <tr><th>状況</th><th>おすすめの構成</th></tr>
+  <tr><td>AD がない・小規模・SaaS 中心</td><td>クラウド オンリー（同期なし）＋Entra 参加＋Intune</td></tr>
+  <tr><td>AD があり、これから Microsoft 365 を使う</td><td>Cloud Sync（要件次第で Connect Sync）＋PHS＋パスワード ライトバック＋シームレス SSO／PRT</td></tr>
+  <tr><td>AD FS を使っている</td><td>ステージング ロールアウトで PHS へ移行し、アプリを Entra ID に移して AD FS を廃止</td></tr>
+  <tr><td>グループ会社で AD フォレストが分かれている</td><td>Cloud Sync で複数フォレストを 1 テナントへ（またはマルチテナント組織）</td></tr>
+  <tr><td>オンプレの業務アプリが残る</td><td>アプリ プロキシ／Private Access で VPN を減らし、可能なアプリから OIDC/SAML へ改修</td></tr>
+</table>
+<h4>導入手順の例（ハイブリッド）</h4>
+<ol>
+  <li><strong>AD の棚卸し・整理</strong>：不要アカウント削除、UPN サフィックス追加・UPN の統一、重複するメール・UPN の解消（IdFix ツールで事前チェック）。</li>
+  <li><strong>独自ドメインを Entra ID で検証</strong>。</li>
+  <li><strong>同期ツールを導入</strong>：同期範囲（OU フィルタ）を決め、まず一部の OU で試す。</li>
+  <li><strong>認証方式を選択</strong>：PHS を有効化（PTA・フェデレーションの場合もバックアップとして）。</li>
+  <li><strong>パスワード ライトバック＋SSPR</strong>、<strong>パスワード保護（オンプレ）</strong>を有効化。</li>
+  <li><strong>デバイス</strong>：既存 PC はハイブリッド参加、新規 PC は Entra 参加＋Windows Hello（クラウド Kerberos 信頼）。</li>
+  <li><strong>条件付きアクセス・MFA</strong> を適用。</li>
+  <li><strong>監視</strong>：Connect Health、Defender for Identity、同期エラーの定期確認。</li>
+  <li><strong>AD 依存の削減</strong>：AD FS 廃止、アプリの近代化、GPO から Intune への移行、ファイル サーバーから SharePoint/Azure Files へ。</li>
+</ol>
+
+<h2 id="s13">13. デバイス管理との連携</h2>
+<table>
+  <tr><th>方式</th><th>向いている端末</th><th>サインインに使うアカウント</th></tr>
+  <tr><td>Entra 参加（Entra joined）</td><td>会社支給の Windows PC をクラウドだけで管理したい場合（新規導入のおすすめ）</td><td>会社の Entra ID アカウント</td></tr>
+  <tr><td>ハイブリッド参加（Hybrid joined）</td><td>オンプレ AD にも参加している既存の Windows PC</td><td>オンプレ AD のアカウント</td></tr>
+  <tr><td>Entra 登録（Entra registered）</td><td>個人所有のスマホ・PC（BYOD）</td><td>個人のアカウント（仕事用アカウントを追加）</td></tr>
+</table>
+<ul>
+  <li><strong>Microsoft Intune</strong>（エンドポイント管理）と組み合わせると、OS の更新・暗号化・ウイルス対策などの状態を「<strong>準拠</strong>」として判定できる。</li>
+  <li>条件付きアクセスで「準拠デバイスのみ許可」とすれば、管理されていない端末から機密データに触れさせない運用ができる。</li>
+  <li><strong>プライマリ リフレッシュ トークン（PRT）</strong>：Entra 参加・登録済みの端末が持つ特別なトークン。これのおかげで、端末にサインインするだけで各アプリへ SSO できる。</li>
+  <li>Windows Autopilot と組み合わせると、新品の PC を箱から出して社員がサインインするだけで、自動的に会社の設定が入る。</li>
+  <li>BitLocker の回復キーや Windows LAPS（ローカル管理者パスワード）を Entra ID に保管できる。</li>
+</ul>
+
+<h2 id="s14">14. 外部 ID（社外の人・顧客）</h2>
+<h3>14-1. 社員以外と協業する（B2B）</h3>
+<ul>
+  <li><strong>B2B コラボレーション</strong>：取引先の人を<strong>ゲスト</strong>として招待。相手は自分の会社の Entra ID、Microsoft アカウント、Google、メールのワンタイム パスコードなどでサインインする。パスワードを自社で管理しなくてよい。</li>
+  <li><strong>B2B 直接接続</strong>：ゲストを作らずに Teams の共有チャネルで協業する。</li>
+  <li><strong>テナント間アクセス設定</strong>：相手の組織ごとに「受け入れる／送り出す」を細かく制御。相手テナントで済ませた MFA や準拠デバイスの判定を信頼する設定もできる。</li>
+  <li><strong>テナント間同期・マルチテナント組織</strong>：グループ会社など複数テナントを持つ組織で、ユーザーを相互に同期して一体的に使う。</li>
+</ul>
+<h3>14-2. 顧客向け（CIAM）</h3>
+<ul>
+  <li><strong>Microsoft Entra External ID（外部テナント）</strong>：自社のサービスやアプリの一般利用者（消費者）向けに、サインアップ・サインイン画面やソーシャル ログイン（Google、Facebook など）を提供する。</li>
+  <li>旧 <strong>Azure AD B2C</strong> の後継にあたり、新規には External ID が推奨されている。</li>
+  <li>画面のブランド変更、ユーザー属性の収集、カスタム認証拡張（外部 API との連携）などができる。</li>
+</ul>
+
+<h2 id="s15">15. ワークロード ID（アプリ・サービスの ID）</h2>
+<p>人だけでなく、<strong>プログラムやサービスにも ID が必要</strong>です。これらを「ワークロード ID」と呼びます。</p>
+<table>
+  <tr><th>種類</th><th>使いどころ</th><th>資格情報の管理</th></tr>
+  <tr><td>サービス プリンシパル（アプリ登録）</td><td>一般的なアプリ・スクリプト・外部システム</td><td>シークレットや証明書を自分で管理（期限切れ・漏えいに注意）</td></tr>
+  <tr><td>マネージド ID（システム割り当て）</td><td>Azure の VM・App Service・Functions など 1 つのリソース専用</td><td>Azure が自動管理（シークレット不要）。リソースを消すと ID も消える。</td></tr>
+  <tr><td>マネージド ID（ユーザー割り当て）</td><td>複数のリソースで共有したい場合</td><td>Azure が自動管理。独立したリソースとして作る。</td></tr>
+  <tr><td>ワークロード ID フェデレーション</td><td>GitHub Actions、Kubernetes、他クラウド（AWS、Google Cloud）など Azure の外</td><td>外部のトークンを信頼してシークレットなしで認証</td></tr>
+</table>
+<p class="tip">✅ コードや設定ファイルにシークレットを書かないことが大原則。Azure 内ならマネージド ID、外ならワークロード ID フェデレーションを優先しましょう。</p>
+<p>ワークロード ID にも条件付きアクセスや ID 保護（Workload ID Premium）を適用できます。</p>
+
+<h2 id="s16">16. 監視・ログ</h2>
+<table>
+  <tr><th>ログ</th><th>内容</th></tr>
+  <tr><td>サインイン ログ</td><td>誰が・いつ・どこから・どのアプリに・どの方法でサインインし、どの条件付きアクセスが効いたか。対話型／非対話型／サービス プリンシパル／マネージド ID で分かれる。</td></tr>
+  <tr><td>監査ログ</td><td>ユーザー作成、グループ変更、ロール割り当て、ポリシー変更などの管理操作の記録。</td></tr>
+  <tr><td>プロビジョニング ログ</td><td>SaaS への自動プロビジョニングの結果。</td></tr>
+</table>
+<ul>
+  <li>ポータル上の保持期間は限られる（Free は 7 日、P1/P2 は 30 日が目安）。長期保存・分析には<strong>診断設定</strong>で次へ送る：
+    <ul>
+      <li>Log Analytics ワークスペース（KQL で分析、ブック＝ダッシュボード）</li>
+      <li>Microsoft Sentinel（SIEM：脅威検知・調査）</li>
+      <li>ストレージ アカウント（長期保管）、Event Hubs（他社 SIEM 連携）</li>
+    </ul>
+  </li>
+  <li><strong>推奨事項・セキュリティ スコア</strong>：テナントの設定改善点を提案してくれる。</li>
+  <li>Microsoft Defender XDR／Defender for Identity と連携し、ID への攻撃を横断的に調査できる。</li>
+</ul>
+
+<h2 id="s17">17. 管理ツールと自動化</h2>
+<table>
+  <tr><th>ツール</th><th>用途</th></tr>
+  <tr><td>Microsoft Entra 管理センター（entra.microsoft.com）</td><td>Entra ID の管理用 Web 画面。Azure ポータルからも同じ機能を操作できる。</td></tr>
+  <tr><td>Microsoft Graph API</td><td>Entra ID を含む Microsoft 365 全体の REST API。プログラムからユーザー作成などを行う。</td></tr>
+  <tr><td>Microsoft Graph PowerShell SDK</td><td>PowerShell での管理（例：<code>Get-MgUser</code>）。</td></tr>
+  <tr><td>Azure CLI</td><td>アプリ登録やサービス プリンシパルの操作など。</td></tr>
+  <tr><td>MSAL（Microsoft Authentication Library）</td><td>アプリ開発者がサインイン機能を組み込むためのライブラリ（.NET、JavaScript、Python、Java など）。</td></tr>
+  <tr><td>Microsoft.Identity.Web など</td><td>Web アプリ・API 向けの上位ライブラリ。</td></tr>
+  <tr><td>Terraform／Bicep など</td><td>設定をコードで管理（IaC）。</td></tr>
+</table>
+<p class="note">⚠️ 古い <code>AzureAD</code>／<code>MSOnline</code> PowerShell モジュールは廃止されました。スクリプトは Microsoft Graph PowerShell へ移行してください。また、Azure ポータル・Entra 管理センターなどへのサインインには Microsoft により MFA が必須化されています。</p>
+
+<h2 id="s18">18. エディション（ライセンス）</h2>
+<table>
+  <tr><th>エディション</th><th>主な内容</th><th>含まれることが多い製品</th></tr>
+  <tr><td>Free</td><td>ユーザー・グループ管理、SSO、基本的な MFA、セキュリティの既定値群、Entra Connect による同期</td><td>Microsoft 365・Azure などのサブスクリプション</td></tr>
+  <tr><td>P1</td><td>条件付きアクセス、動的グループ、グループ単位のライセンス割り当て、オンプレ書き戻しを含む SSPR、カスタム ロール、アプリ プロキシ、詳細なレポート</td><td>Microsoft 365 E3、Business Premium、EMS E3</td></tr>
+  <tr><td>P2</td><td>P1 ＋ ID 保護（リスク ベースの条件付きアクセス）、PIM、基本的なアクセス レビュー・エンタイトルメント管理</td><td>Microsoft 365 E5、EMS E5</td></tr>
+  <tr><td>Entra ID Governance</td><td>ライフサイクル ワークフロー、高度なアクセス レビュー、エンタイトルメント管理の拡張機能など</td><td>アドオン／Entra Suite</td></tr>
+  <tr><td>External ID</td><td>外部ユーザーの月間アクティブ ユーザー（MAU）数に応じた従量課金（一定数まで無料）</td><td>Azure サブスクリプションに紐づけ</td></tr>
+</table>
+<p class="note">⚠️ 各エディションに含まれる機能、価格、バンドルは改定されることがあります。導入時は Microsoft の公式の価格・機能比較ページで最新情報を確認してください。</p>
+
+<h2 id="s19">19. Microsoft Entra ファミリー</h2>
+<p>「Microsoft Entra」は ID とネットワーク アクセスの製品群の総称で、Entra ID はその中核です。</p>
+<table>
+  <tr><th>製品</th><th>概要</th></tr>
+  <tr><td>Microsoft Entra ID</td><td>本レポートの主題。ID とアクセス管理の中核。</td></tr>
+  <tr><td>Microsoft Entra ID Governance</td><td>ID のライフサイクルとアクセス権の統制。</td></tr>
+  <tr><td>Microsoft Entra External ID</td><td>社外（取引先・顧客）の ID 管理。</td></tr>
+  <tr><td>Microsoft Entra Verified ID</td><td>検証可能な資格情報（デジタル社員証・身分証明）の発行と確認。顔照合による本人確認なども。</td></tr>
+  <tr><td>Microsoft Entra Internet Access</td><td>インターネット・SaaS へのアクセスを守るセキュア Web ゲートウェイ（SWG）。</td></tr>
+  <tr><td>Microsoft Entra Private Access</td><td>VPN に代わる、社内アプリへのゼロトラスト型アクセス（ZTNA）。Internet Access と合わせて Global Secure Access と呼ばれる。</td></tr>
+  <tr><td>Microsoft Entra Permissions Management</td><td>マルチクラウドの権限管理（CIEM）。新規販売は終了しているため、今後の扱いは公式情報を確認。</td></tr>
+  <tr><td>Microsoft Entra Suite</td><td>Private Access・Internet Access・ID Governance・ID Protection・Verified ID などをまとめたパッケージ。</td></tr>
+</table>
+
+<h2 id="s20">20. 導入ステップとベストプラクティス</h2>
+<h3>20-1. 導入の流れ（例）</h3>
+<ol>
+  <li><strong>テナントの準備</strong>：独自ドメインを追加・検証（DNS に TXT レコード）。テナントの名前・地域を確認。</li>
+  <li><strong>管理体制</strong>：緊急用アカウントを 2 つ作成、管理者を最小限に、PIM で常時付与をなくす。</li>
+  <li><strong>ID の取り込み</strong>：オンプレ AD があれば Cloud Sync／Connect で同期（PHS を推奨）。なければクラウドで作成・HR 連携。</li>
+  <li><strong>認証の強化</strong>：認証方法ポリシーを設定し、全員に MFA を登録してもらう。SSPR を有効化。</li>
+  <li><strong>条件付きアクセス</strong>：レポート専用モードで試し、MFA 必須・レガシー認証ブロックから順に本番化。</li>
+  <li><strong>アプリの統合</strong>：利用中の SaaS を SSO・プロビジョニングにつなぐ。ユーザー同意を制限。</li>
+  <li><strong>デバイス</strong>：Intune と連携し、準拠デバイスを条件に加える。</li>
+  <li><strong>ガバナンス</strong>：動的グループ、アクセス パッケージ、アクセス レビューで権限を整理。</li>
+  <li><strong>監視</strong>：ログを Log Analytics／Sentinel へ送り、アラートを設定。</li>
+  <li><strong>パスワードレス</strong>：パスキー・Windows Hello に段階的に移行。</li>
+</ol>
+
+<h3>20-2. セキュリティのチェックリスト</h3>
+<table>
+  <tr><th>項目</th><th>推奨</th></tr>
+  <tr><td>MFA</td><td>全ユーザーに必須。管理者はフィッシング耐性のある方法。</td></tr>
+  <tr><td>グローバル管理者</td><td>2〜4 人程度。クラウド専用アカウントで、普段使いのアカウントとは分ける。</td></tr>
+  <tr><td>緊急用アカウント</td><td>2 つ用意。条件付きアクセスから除外し、FIDO2 キーなどで保護。サインインしたらアラート。</td></tr>
+  <tr><td>レガシー認証</td><td>ブロック。</td></tr>
+  <tr><td>ユーザーの同意</td><td>制限し、管理者の同意ワークフローを使う。</td></tr>
+  <tr><td>ゲスト</td><td>招待できる人を制限、定期的にレビュー、不要になったら削除。</td></tr>
+  <tr><td>アプリの資格情報</td><td>シークレットの期限を監視。可能ならマネージド ID・フェデレーションへ。</td></tr>
+  <tr><td>オンプレ連携サーバー</td><td>Entra Connect サーバーはドメイン コントローラーと同等（Tier 0）として厳重に守る。</td></tr>
+  <tr><td>ログ</td><td>長期保存し、定期的に確認。</td></tr>
+</table>
+
+<h2 id="s21">21. よくある誤解・つまずき</h2>
+<table>
+  <tr><th>誤解・つまずき</th><th>実際は</th></tr>
+  <tr><td>「Entra ID はクラウド版の AD だから、GPO や LDAP が使える」</td><td>使えない。端末設定は Intune、LDAP が必要なら Entra Domain Services。</td></tr>
+  <tr><td>「テナント＝Azure サブスクリプション」</td><td>別物。1 つのテナントに複数のサブスクリプションがぶら下がる。</td></tr>
+  <tr><td>「グローバル管理者なら Azure の VM も操作できる」</td><td>Entra のロールと Azure RBAC は別。昇格操作が必要。</td></tr>
+  <tr><td>「条件付きアクセスで MFA を設定したのに、効かない人がいる」</td><td>対象外になっている、除外グループに入っている、レガシー認証を使っている、などが多い。サインイン ログと What If で確認。</td></tr>
+  <tr><td>「ポリシーを作ったら管理者が締め出された」</td><td>緊急用アカウントの除外と、レポート専用モードでの事前確認で防ぐ。</td></tr>
+  <tr><td>「アプリのシークレットが突然切れてシステムが止まった」</td><td>シークレットには期限がある。期限の監視、または期限のない方式（マネージド ID）を使う。</td></tr>
+  <tr><td>「同期ユーザーのパスワードや属性をクラウドで変えられない」</td><td>同期ユーザーはオンプレが正。パスワードはライトバックで対応。</td></tr>
+  <tr><td>「アプリ登録を消したのにアプリが使える／使えない」</td><td>アプリ オブジェクトとサービス プリンシパルは別。どちらを操作したか確認。</td></tr>
+</table>
+
+<h2 id="s22">22. まとめと学習ロードマップ</h2>
+<h3>まとめ</h3>
+<ul>
+  <li>Entra ID は、クラウド時代の「<strong>誰が・何に・どんな条件で</strong>アクセスできるか」を管理するサービスで、ゼロトラストの中心。</li>
+  <li>中心となる機能は <strong>SSO・MFA（パスワードレス）・条件付きアクセス</strong>。これに <strong>PIM・ID 保護・ガバナンス</strong>が加わる。</li>
+  <li>人だけでなく、デバイス、外部ユーザー、アプリ（ワークロード）の ID もまとめて扱う。</li>
+  <li>オンプレの AD とは別物だが、同期することで併用（ハイブリッド）できる。</li>
+  <li>最初にやるべきは <strong>MFA の徹底、管理者権限の最小化、レガシー認証のブロック</strong>。</li>
+</ul>
+<h3>学習ロードマップ</h3>
+<ol>
+  <li><strong>基礎</strong>：Microsoft Learn「SC-900: Microsoft セキュリティ、コンプライアンス、ID の基礎」で全体像をつかむ。</li>
+  <li><strong>ハンズオン</strong>：試用テナントを作り、ユーザー作成 → MFA 設定 → 条件付きアクセス（レポート専用）→ SaaS の SSO 設定を一通り試す。</li>
+  <li><strong>運用・設計</strong>：「SC-300: Microsoft ID およびアクセス管理者」の学習パスで、ハイブリッド、PIM、ガバナンス、アプリ統合を学ぶ。</li>
+  <li><strong>開発</strong>：Microsoft ID プラットフォームのドキュメントと MSAL のクイックスタートで、自作アプリにサインインを組み込む。</li>
+  <li><strong>セキュリティ</strong>：ID 保護、Sentinel でのログ分析、Defender for Identity による攻撃の検知を学ぶ。</li>
+</ol>
+
+<h2>参考</h2>
+<ul>
+  <li>Microsoft Learn「Microsoft Entra のドキュメント」（learn.microsoft.com/entra/）</li>
+  <li>Microsoft Learn「Microsoft ID プラットフォーム」（開発者向け）</li>
+  <li>Microsoft Learn「条件付きアクセスの展開を計画する」「ゼロトラスト導入ガイド」</li>
+  <li>Microsoft Entra の価格・機能比較ページ（最新のライセンス情報）</li>
+</ul>
+<p class="meta">※ 本レポートは学習用の概要です。機能名・ライセンス・提供状況は変更されることがあるため、実際の導入・設定時は公式ドキュメントを確認してください。</p>
+</main>
+</body>
+</html>
