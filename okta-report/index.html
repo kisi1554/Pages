@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Okta 機能レポート（詳細版）</title>
+<style>
+  body { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; line-height: 1.8; color: #1f2937; background: #f8fafc; margin: 0; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; background: #fff; }
+  h1 { font-size: 1.8rem; border-bottom: 4px solid #1d4ed8; padding-bottom: 8px; }
+  h2 { font-size: 1.35rem; margin-top: 2.4em; border-left: 6px solid #1d4ed8; padding-left: 10px; }
+  h3 { font-size: 1.1rem; margin-top: 1.6em; color: #1e3a8a; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93rem; }
+  .tw { overflow-x: auto; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; vertical-align: top; text-align: left; }
+  th { background: #eff6ff; }
+  .summary { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 18px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .flow { background: #f1f5f9; border-radius: 8px; padding: 12px 16px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; white-space: pre; overflow-x: auto; }
+  .meta { color: #64748b; font-size: 0.9rem; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  nav { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 20px; }
+  nav ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 32px; }
+  @media (max-width: 600px) { nav ol { columns: 1; } }
+  a { color: #1d4ed8; }
+  .badge { display: inline-block; font-size: 0.75rem; padding: 0 8px; border-radius: 999px; background: #e0e7ff; color: #3730a3; margin-left: 4px; vertical-align: middle; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<main>
+<h1>Okta 機能レポート（詳細版）</h1>
+<p class="meta">対象：Okta をこれから導入・比較・運用する人 ／ 作成日：2026-12-07</p>
+
+<div class="summary">
+<strong>ひとことで言うと</strong>
+<ul>
+  <li>Okta は、クラウドで提供される <strong>独立系（ベンダー中立）の ID 管理基盤（IDaaS / IAM）</strong>。特定の OS やクラウドに縛られず、数千の SaaS とつながる。</li>
+  <li>大きく <strong>従業員向け（Workforce Identity ＝ Okta Platform）</strong> と <strong>顧客向け（Customer Identity ＝ Auth0）</strong> の 2 本柱。</li>
+  <li>土台は <strong>Universal Directory・SSO・MFA</strong>。その上に <strong>ライフサイクル管理、ガバナンス（OIG）、特権アクセス（OPA）、脅威検知（ITP / ISPM）</strong> が積み上がる。</li>
+  <li>2025〜2026 年は <strong>AI エージェントの ID 管理（Okta for AI Agents / Auth0 for AI Agents、Cross App Access、MCP 対応）</strong> が最大のテーマ。</li>
+</ul>
+</div>
+
+<nav>
+<strong>目次</strong>
+<ol>
+  <li><a href="#s1">Okta とは（会社と位置づけ）</a></li>
+  <li><a href="#s2">製品の全体像</a></li>
+  <li><a href="#s3">基本の用語</a></li>
+  <li><a href="#s4">Universal Directory</a></li>
+  <li><a href="#s5">シングルサインオン（SSO）と OIN</a></li>
+  <li><a href="#s6">MFA・パスワードレス・Okta Verify</a></li>
+  <li><a href="#s7">Identity Engine とポリシー</a></li>
+  <li><a href="#s8">デバイス連携・Device Access</a></li>
+  <li><a href="#s9">ライフサイクル管理（LCM）</a></li>
+  <li><a href="#s10">Okta Workflows とフック</a></li>
+  <li><a href="#s11">Identity Governance（OIG）</a></li>
+  <li><a href="#s12">Privileged Access（OPA）</a></li>
+  <li><a href="#s13">Identity Threat Protection・ISPM</a></li>
+  <li><a href="#s14">API Access Management</a></li>
+  <li><a href="#s15">オンプレミス・レガシー連携</a></li>
+  <li><a href="#s16">顧客向け ID（Auth0）</a></li>
+  <li><a href="#s17">AI エージェントの ID 管理</a></li>
+  <li><a href="#s18">ログ・監視・管理者セキュリティ</a></li>
+  <li><a href="#s19">管理ツール・開発者向け機能</a></li>
+  <li><a href="#s20">ライセンスと提供形態</a></li>
+  <li><a href="#s21">Microsoft Entra ID との比較</a></li>
+  <li><a href="#s22">導入ステップとベストプラクティス</a></li>
+  <li><a href="#s23">よくある誤解・つまずき</a></li>
+  <li><a href="#s24">まとめ</a></li>
+</ol>
+</nav>
+
+<div class="note">
+<strong>注意</strong>：本レポートは学習・比較用の概要です。Okta は毎月リリースがあり、製品名・パッケージ・提供状況（EA ＝早期提供 / GA ＝一般提供）がよく変わります。特に第 17 章の 2026 年の新機能は Okta の発表ベースで、日付や名称は暫定的に扱ってください。導入・契約時は Okta 公式ドキュメント（help.okta.com / developer.okta.com）と営業資料で確認してください。
+</div>
+
+<h2 id="s1">1. Okta とは（会社と位置づけ）</h2>
+<ul>
+  <li><strong>Okta, Inc.</strong>：2009 年創業、米国サンフランシスコ本社。NASDAQ 上場（OKTA）。クラウド ID 管理の専業ベンダー。</li>
+  <li><strong>独立・中立</strong>が最大の特徴。Microsoft・Google・AWS などのどれか 1 社に寄らず、「どのクラウド・どの SaaS・どの端末でも同じように ID を管理する」ことを売りにしている。</li>
+  <li>2021 年に開発者向け認証基盤の <strong>Auth0</strong> を買収（約 65 億ドル）し、顧客向け ID の柱にした。</li>
+  <li>2023〜2024 年にかけて、<strong>Spera Security</strong>（ID セキュリティ態勢管理）、<strong>Dazz</strong> などのセキュリティ企業も取り込み、「ID の管理」から「ID の防御」へ領域を広げている。</li>
+  <li>2023 年にサポートシステムへの侵害を受けたことを機に <strong>Secure Identity Commitment</strong>（自社と顧客の ID セキュリティ強化の公約）を掲げ、管理者保護の機能を多数追加した（第 18 章）。</li>
+</ul>
+
+<h2 id="s2">2. 製品の全体像</h2>
+<div class="flow">┌───────────────────────── Okta の製品群 ─────────────────────────┐
+│ 【従業員・委託先むけ】 Okta Platform（旧 Workforce Identity Cloud）│
+│   アクセス管理 : SSO / Adaptive MFA / Universal Directory           │
+│                  Device Access / API Access Management / Access GW  │
+│   ガバナンス   : Lifecycle Management / Workflows / Identity Gov.   │
+│   特権         : Okta Privileged Access                             │
+│   セキュリティ : Identity Threat Protection / ISPM                  │
+│ 【顧客・パートナーむけ】 Auth0（Customer Identity Cloud）           │
+│   Universal Login / Social / MFA / Organizations(B2B) / FGA        │
+│   Okta Customer Identity（Okta 基盤上の顧客 ID）                     │
+│ 【AI エージェント】 Okta for AI Agents / Auth0 for AI Agents         │
+│   エージェント登録・発見 / Cross App Access / MCP / Agent Gateway   │
+└────────────────────────────────────────────────────────────────────┘</div>
+<div class="tw"><table>
+<tr><th>領域</th><th>主な製品・機能</th><th>何を解決するか</th></tr>
+<tr><td>アクセス管理（AM）</td><td>SSO、Adaptive MFA、Universal Directory、Okta Verify / FastPass、Device Access</td><td>「本人か」を確かめ、アプリに安全に入れる</td></tr>
+<tr><td>ID ガバナンス（IGA）</td><td>Lifecycle Management、Workflows、Identity Governance（申請・棚卸し・SoD）</td><td>「誰が何を持つべきか」を自動で正しく保つ</td></tr>
+<tr><td>特権アクセス（PAM）</td><td>Okta Privileged Access</td><td>サーバー・管理者アカウント・秘密情報を守る</td></tr>
+<tr><td>ID 脅威検知（ITDR / ISPM）</td><td>Identity Threat Protection with Okta AI、Identity Security Posture Management</td><td>ログイン後の乗っ取り・設定の穴を見つけて止める</td></tr>
+<tr><td>顧客 ID（CIAM）</td><td>Auth0、Okta Customer Identity</td><td>自社サービスの会員登録・ログインを作る</td></tr>
+<tr><td>AI エージェント</td><td>Okta for AI Agents、Auth0 for AI Agents</td><td>AI エージェントを ID として登録・権限管理・監査する</td></tr>
+</table></div>
+
+<h2 id="s3">3. 基本の用語</h2>
+<div class="tw"><table>
+<tr><th>用語</th><th>意味</th></tr>
+<tr><td>Org（オーグ）</td><td>Okta のテナント。<code>xxx.okta.com</code> のような URL を持つ。本番用と <strong>Preview（検証用）</strong> を分けて持つのが一般的。</td></tr>
+<tr><td>Admin Console / End-User Dashboard</td><td>管理者の画面と、利用者がアプリのタイル一覧から SSO する画面。</td></tr>
+<tr><td>Universal Directory（UD）</td><td>ユーザー・グループ・属性を持つ Okta のディレクトリ。</td></tr>
+<tr><td>Application（App）</td><td>Okta に登録した連携先。SAML / OIDC / SWA などの方式で接続する。</td></tr>
+<tr><td>OIN</td><td>Okta Integration Network。事前に連携設定が用意された SaaS のカタログ（7,000 件以上）。</td></tr>
+<tr><td>Authenticator（認証器）</td><td>パスワード、Okta Verify、FIDO2 / パスキー、メール、SMS など本人確認の手段。</td></tr>
+<tr><td>Policy（ポリシー）</td><td>サインイン条件・パスワード・認証器登録などを決めるルール。</td></tr>
+<tr><td>Identity Engine（OIE）/ Classic Engine</td><td>Okta の認証エンジン。現在の標準は OIE。古い org は Classic から移行が進んだ。</td></tr>
+<tr><td>Agent</td><td>AD / LDAP / RADIUS など、オンプレミスとつなぐための小さな常駐プログラム。</td></tr>
+<tr><td>EA / GA</td><td>Early Access（任意で有効化できる早期提供）と General Availability（一般提供）。</td></tr>
+</table></div>
+
+<h2 id="s4">4. Universal Directory</h2>
+<p>Okta の中心となるディレクトリです。ユーザー・グループ・デバイスの情報を 1 か所にまとめ、そこから各アプリへ配ります。</p>
+<ul>
+  <li><strong>柔軟な属性（スキーマ）</strong>：標準属性に加え、カスタム属性を自由に追加できる。アプリごとのプロファイルも持つ。</li>
+  <li><strong>プロファイル マッピング</strong>：「HR の社員番号 → Okta の employeeNumber → Salesforce の FederationId」のように、属性を変換しながら流す。式（Okta Expression Language）で加工可能。</li>
+  <li><strong>複数の情報源（Profile Sourcing）</strong>：Active Directory、LDAP、HR システム（Workday、SAP SuccessFactors、BambooHR など）を「正」として取り込める。属性ごとに情報源を選ぶことも可能。</li>
+  <li><strong>グループ</strong>：Okta グループ、AD 由来グループ、アプリ由来グループ。<strong>グループ ルール</strong>で「部署＝営業なら営業グループ」のように自動所属させる。</li>
+  <li><strong>Okta Realms</strong>：1 つの org の中でユーザーを区画に分け、委任管理（グループ会社ごと・委託先ごと）をしやすくする。</li>
+  <li><strong>LDAP Interface</strong>：Okta 自体を LDAP サーバーのように見せ、LDAP しか話せない古いアプリからも認証させる。</li>
+</ul>
+
+<h2 id="s5">5. シングルサインオン（SSO）と OIN</h2>
+<div class="tw"><table>
+<tr><th>方式</th><th>説明</th><th>使いどころ</th></tr>
+<tr><td>SAML 2.0</td><td>XML ベースの企業向け SSO 標準</td><td>多くの業務 SaaS</td></tr>
+<tr><td>OpenID Connect（OIDC）</td><td>OAuth 2.0 の上に作られた現代的な認証標準</td><td>新しい SaaS、自社 Web・モバイルアプリ</td></tr>
+<tr><td>WS-Federation</td><td>Microsoft 系の連携方式</td><td>Microsoft 365 を Okta でフェデレーションする場合など</td></tr>
+<tr><td>SWA（Secure Web Authentication）</td><td>ID・パスワードを Okta が保管し、ブラウザ拡張で代理入力</td><td>SSO 標準に対応していない古い Web サイト</td></tr>
+<tr><td>ヘッダー認証（Access Gateway）</td><td>リバースプロキシで HTTP ヘッダーに ID を付与</td><td>オンプレミスのレガシー Web アプリ</td></tr>
+</table></div>
+<ul>
+  <li><strong>OIN</strong>：Salesforce、Microsoft 365、Google Workspace、Slack、Zoom、AWS、Box など数千の連携が「選んで設定するだけ」で使える。SSO だけでなくプロビジョニング（SCIM）対応のものも多い。</li>
+  <li><strong>End-User Dashboard</strong>：利用者はポータルからアプリを開ける。タブ分け、通知、アプリ申請（OIG 利用時）も表示。</li>
+  <li><strong>Okta Browser Plugin</strong>：SWA の自動入力や、ログイン画面の検出に使う。</li>
+  <li><strong>Microsoft 365 との連携</strong>：Okta を IdP にして Entra ID とフェデレーションできる。Okta 側の MFA 結果を Entra に伝える設定もある。</li>
+  <li><strong>Org2Org / ハブ＆スポーク</strong>：複数の Okta org を親子でつなぐ（M&amp;A、グループ会社）。</li>
+  <li><strong>IdP ディスカバリ / 外部 IdP</strong>：取引先の Entra ID や Google、別の SAML IdP でログインさせる（B2B のフェデレーション）。</li>
+</ul>
+
+<h2 id="s6">6. MFA・パスワードレス・Okta Verify</h2>
+<h3>認証器（Authenticator）の種類と強さ</h3>
+<div class="tw"><table>
+<tr><th>認証器</th><th>フィッシング耐性</th><th>備考</th></tr>
+<tr><td><strong>Okta FastPass</strong></td><td>◎</td><td>Okta Verify に組み込まれた端末バインド型のパスワードレス認証。生体認証と端末の状態確認を同時に行う。</td></tr>
+<tr><td>FIDO2 / WebAuthn・パスキー・セキュリティキー（YubiKey など）</td><td>◎</td><td>Windows Hello、Touch ID、同期パスキーなど。</td></tr>
+<tr><td>スマートカード / PIV</td><td>◎</td><td>政府・規制業種向け。</td></tr>
+<tr><td>Okta Verify プッシュ（番号照合あり）</td><td>○</td><td>プッシュ疲れ攻撃対策として番号照合（Number Challenge）を推奨。</td></tr>
+<tr><td>Okta Verify / Google Authenticator の TOTP</td><td>△</td><td>6 桁コード。フィッシングには弱い。</td></tr>
+<tr><td>メール・SMS・音声</td><td>✕</td><td>回復用などに限定するのが推奨。</td></tr>
+<tr><td>外部 MFA（Duo、RSA SecurID、カスタム IdP 認証器）</td><td>製品次第</td><td>既存投資を活かせる。</td></tr>
+</table></div>
+<h3>Adaptive MFA（リスクに応じた追加認証）</h3>
+<ul>
+  <li><strong>コンテキスト</strong>：場所（ネットワーク ゾーン、国、匿名プロキシ / Tor）、端末（管理対象か・OS の状態）、時間、普段と違う振る舞い（新しい国・新しい端末・あり得ない移動）。</li>
+  <li><strong>リスク スコア</strong>：Okta が各ログインを低・中・高で評価し、ポリシー条件に使える。</li>
+  <li><strong>ダイナミック ゾーン</strong>：IP リストではなく「国」「ASN」「匿名化サービス経由か」でブロック・追加認証。</li>
+  <li><strong>Okta ThreatInsight</strong>：Okta 全顧客の情報から、パスワードスプレーなどを仕掛ける悪性 IP を事前にブロック。</li>
+  <li><strong>パスワード ポリシー</strong>：既知漏えいパスワード（Breached password）のチェック、履歴、ロックアウト。</li>
+  <li><strong>セルフサービス</strong>：パスワードリセット（SSPR）、アカウントロック解除、認証器の登録・再登録。</li>
+</ul>
+<div class="tip">ベストプラクティス：<strong>管理者と高リスクアプリはフィッシング耐性必須（FastPass / FIDO2）</strong>、一般利用者も段階的にパスワードレスへ。SMS・メールは回復手段に絞る。</div>
+
+<h2 id="s7">7. Identity Engine（OIE）とポリシー</h2>
+<p>Okta Identity Engine は、認証の流れを「ポリシーの組み合わせ」で柔軟に組めるようにした現在のエンジンです。</p>
+<div class="flow">ユーザー ─▶ [グローバル セッション ポリシー]  Okta へのログインそのもの・セッション長
+          ─▶ [認証ポリシー（アプリ単位）]    このアプリに入るのに何要素・どの認証器が必要か
+          ─▶ [Device Assurance]               OS バージョン・ディスク暗号化・画面ロックなど
+          ─▶ [認証器登録ポリシー]             どの認証器を登録させる / 必須にするか
+          ─▶ [プロファイル登録ポリシー]       セルフ登録・段階的な属性収集（Progressive Profiling）
+          ─▶ [パスワード ポリシー]            強度・期限・回復方法</div>
+<ul>
+  <li><strong>アプリごとの認証ポリシー</strong>：「人事システムは管理端末＋フィッシング耐性必須」「社内 Wiki はパスワードレスなら OK」のように、アプリ単位で強度を変えられる。</li>
+  <li><strong>Identifier First</strong>：先に ID を入力させ、その人に合った認証手段を出し分ける（パスワードを一度も聞かない構成も可能）。</li>
+  <li><strong>再認証の頻度</strong>：アプリごとに「毎回」「〇時間ごと」と設定できる。</li>
+  <li><strong>Sign-in Widget のカスタマイズ</strong>：ログイン画面のブランド・カスタムドメイン・メールテンプレートを変更できる。</li>
+</ul>
+
+<h2 id="s8">8. デバイス連携・Device Access</h2>
+<ul>
+  <li><strong>Okta Verify（PC 版・モバイル版）</strong>：端末を Okta に登録し、FastPass と端末状態の判定に使う。</li>
+  <li><strong>Device Assurance ポリシー</strong>：OS の最小バージョン、ディスク暗号化、生体認証の有無、脱獄 / root 化の検出などを条件にする。</li>
+  <li><strong>管理対象端末の判定</strong>：Intune、Jamf Pro、Workspace ONE などの MDM と連携し、「会社の管理端末か」をポリシーに使う。EDR（CrowdStrike など）のシグナルも利用可能。</li>
+  <li><strong>Okta Device Access</strong>：
+    <ul>
+      <li><strong>Desktop MFA</strong>：Windows / macOS のログオン時にも Okta の MFA を要求。</li>
+      <li><strong>Desktop Password Sync（macOS）</strong>：Mac のローカルパスワードを Okta のパスワードとそろえる。</li>
+      <li><strong>パスワードレスのデスクトップ ログイン</strong>（対応 OS・提供状況は要確認）。</li>
+    </ul>
+  </li>
+  <li><strong>Universal Directory でのデバイス管理</strong>：登録デバイスを一覧し、紛失時に無効化・セッション停止できる。</li>
+</ul>
+
+<h2 id="s9">9. ライフサイクル管理（LCM）</h2>
+<p>入社（Joiner）・異動（Mover）・退職（Leaver）、いわゆる <strong>JML</strong> を自動化します。</p>
+<div class="flow">HR（Workday など） ──▶ Okta Universal Directory ──▶ SaaS（SCIM で作成・更新・停止）
+   入社: アカウント作成      グループ ルールで所属決定      Slack / M365 / Salesforce ...
+   異動: 属性更新            グループ変更 → 権限の付け替え
+   退職: 無効化              全アプリのアカウント停止・セッション終了</div>
+<ul>
+  <li><strong>インバウンド プロビジョニング</strong>：HR システム・AD・CSV から Okta へ。採用前の事前作成（Pre-hire）にも対応。</li>
+  <li><strong>アウトバウンド プロビジョニング</strong>：Okta から SaaS へ、<strong>SCIM 2.0</strong> や各社 API で作成・更新・無効化・削除。</li>
+  <li><strong>グループ プッシュ</strong>：Okta のグループを、そのままアプリ側のグループとして作成・同期。</li>
+  <li><strong>Entitlement（権限）の管理</strong>：アプリ内のロールやライセンス種別を、グループに応じて自動で割り当て。</li>
+  <li><strong>インポートと照合</strong>：既存の SaaS アカウントを取り込み、Okta ユーザーと突き合わせ（孤立アカウントの発見）。</li>
+  <li><strong>On-Premises Provisioning（OPP）</strong>：エージェント経由でオンプレミスのアプリにもプロビジョニング。</li>
+</ul>
+
+<h2 id="s10">10. Okta Workflows とフック</h2>
+<h3>Okta Workflows</h3>
+<ul>
+  <li><strong>ノーコードの自動化エンジン</strong>。「もし（イベント）→ なら（処理）」をカード（フローの部品）を並べて作る。</li>
+  <li>トリガー：ユーザー作成・属性変更・グループ追加・スケジュール・API 呼び出しなど。</li>
+  <li>コネクタ：Slack、Google Workspace、Microsoft 365、ServiceNow、Jira、Zoom、Box などの事前作成済みコネクタと、汎用の HTTP / API コネクタ。</li>
+  <li>典型例：入社前日にアカウント作成＋上司へ Slack 通知 ／ 退職時にファイルを上司へ移管してからアカウント削除 ／ 長期未使用ユーザーを自動停止 ／ 毎週の権限レポートを送信。</li>
+  <li>テンプレート集が用意されており、よくある JML 処理をすぐ組める。</li>
+</ul>
+<h3>フック（開発者向けの拡張点）</h3>
+<div class="tw"><table>
+<tr><th>種類</th><th>動き</th><th>例</th></tr>
+<tr><td>Event Hooks</td><td>イベント発生後に外部 URL へ非同期通知</td><td>ユーザー無効化を SIEM・社内システムへ通知</td></tr>
+<tr><td>Inline Hooks</td><td>処理の途中で外部サービスを呼び、結果を反映（同期）</td><td>トークンに独自クレームを追加 ／ 登録時に入力を検証 ／ パスワード移行</td></tr>
+</table></div>
+
+<h2 id="s11">11. Okta Identity Governance（OIG）</h2>
+<p>「誰が・どのアプリの・どの権限を・なぜ持っているか」を申請・承認・定期見直しで正しく保つ IGA 製品です。Okta の AM と同じ基盤上にあるため、SSO・プロビジョニングと一体で動くのが強みです。</p>
+<div class="tw"><table>
+<tr><th>機能</th><th>内容</th></tr>
+<tr><td><strong>Access Requests（アクセス申請）</strong></td><td>利用者がアプリ・グループ・権限を申請。承認フロー（上長 → アプリ管理者 など多段）、期限付き付与、Slack / Microsoft Teams からの申請・承認に対応。</td></tr>
+<tr><td><strong>Access Certifications（アクセス棚卸し）</strong></td><td>定期キャンペーンで上長・アプリ担当者に「この権限は必要か」を確認させ、不要なら自動で剥奪。イベント起点（異動時など）の棚卸しも可能。</td></tr>
+<tr><td><strong>Entitlement Management</strong></td><td>アプリ内のロールや権限（エンタイトルメント）を Okta で管理し、バンドル化して申請可能にする。</td></tr>
+<tr><td><strong>Separation of Duties（SoD）</strong></td><td>「発注と承認を同じ人に与えない」などの職務分掌ルールを定義し、違反を検知・申請時に警告。</td></tr>
+<tr><td><strong>Governance Reports</strong></td><td>過去の権限付与・承認の履歴、誰がいつ何にアクセスできたかを監査用に出力。</td></tr>
+<tr><td><strong>Okta AI による推奨</strong></td><td>棚卸し時に「同じ部署の人は持っていない」など判断材料を提示し、承認・却下を支援。</td></tr>
+<tr><td><strong>Resource Owners / Collections</strong></td><td>リソースの責任者を定義し、関連する権限をまとめて扱う。</td></tr>
+</table></div>
+<div class="note">SOX・ISMS・FISC などの監査で求められる「定期的な権限見直しの証跡」を、Excel 運用からシステム運用に置き換えるのが典型的な導入目的です。</div>
+
+<h2 id="s12">12. Okta Privileged Access（OPA）</h2>
+<p>サーバーや管理者アカウントなどの <strong>特権アクセス</strong>を守る PAM 製品です（前身は Advanced Server Access）。</p>
+<ul>
+  <li><strong>サーバーアクセス</strong>：Linux（SSH）・Windows（RDP）へのアクセスを Okta 認証で制御。短命の証明書（エフェメラル証明書）を使い、固定の鍵・パスワードを配らない。</li>
+  <li><strong>Just-in-Time（JIT）</strong>：必要なときだけ権限を付与し、時間が来たら自動で剥奪。申請・承認は OIG と連携。</li>
+  <li><strong>ボールト（Vault）</strong>：共有アカウントやサービスアカウントのパスワード・秘密情報を保管し、チェックアウト／自動ローテーション。</li>
+  <li><strong>Active Directory アカウント</strong>：AD の特権アカウントをチェックアウト式で使わせる。</li>
+  <li><strong>SaaS のサービスアカウント</strong>：SaaS の管理者アカウント・共有アカウントを管理。</li>
+  <li><strong>セッション記録・監査</strong>：誰がいつどのサーバーで何をしたかを記録。</li>
+  <li><strong>ゲートウェイ</strong>：踏み台を経由させ、ネットワーク的にも特権アクセスを集約。</li>
+</ul>
+
+<h2 id="s13">13. Identity Threat Protection・ISPM</h2>
+<h3>Identity Threat Protection with Okta AI（ITP）</h3>
+<p>ログインの瞬間だけでなく、<strong>ログイン後もずっと</strong>リスクを評価し続ける ITDR 製品です。</p>
+<ul>
+  <li><strong>継続的評価</strong>：セッションの途中で IP が急に変わった、端末状態が悪化した、などを検知。</li>
+  <li><strong>セッション乗っ取り（Cookie 盗難）検知</strong>：同じセッションが別の場所・端末から使われたら検知。</li>
+  <li><strong>Entity Risk Policy</strong>：ユーザーのリスクが「高」になったら、再認証・セッション終了・Workflows 起動などを自動実行。</li>
+  <li><strong>Universal Logout</strong>：Okta から、連携 SaaS（対応アプリ）のセッションも一斉に終了させる。</li>
+  <li><strong>シグナル共有（Shared Signals Framework / CAEP）</strong>：CrowdStrike、Zscaler、Palo Alto Networks、Netskope などのセキュリティ製品とリスク情報を相互にやり取り。</li>
+</ul>
+<h3>Identity Security Posture Management（ISPM）</h3>
+<ul>
+  <li>Okta だけでなく、Entra ID・Google Workspace・Salesforce・AWS などをまたいで <strong>ID の「設定の穴」</strong> を見つける。</li>
+  <li>例：MFA 未設定の管理者、長期間使われていない特権アカウント、パスワードが古いサービスアカウント、SSO を迂回できるローカルアカウント、過剰な権限。</li>
+  <li><strong>非人間 ID（NHI）</strong>：API キー・サービスアカウント・OAuth トークンなども棚卸し対象にする。</li>
+  <li>見つかった問題を優先度付きで表示し、修正手順を提示。</li>
+</ul>
+
+<h2 id="s14">14. API Access Management</h2>
+<ul>
+  <li>Okta を <strong>OAuth 2.0 認可サーバー</strong>として使い、自社 API を保護する。</li>
+  <li><strong>カスタム認可サーバー</strong>：API ごとにスコープ・クレーム・アクセスポリシー・トークン有効期限を定義。</li>
+  <li><strong>Client Credentials</strong>：マシン間（サービス間）通信のトークン発行。</li>
+  <li><strong>DPoP、トークン交換（Token Exchange）、Private Key JWT</strong> などの新しい標準にも対応。</li>
+  <li>API Gateway（Apigee、AWS API Gateway、Kong など）と組み合わせて使うことが多い。</li>
+</ul>
+
+<h2 id="s15">15. オンプレミス・レガシー連携</h2>
+<div class="tw"><table>
+<tr><th>機能</th><th>役割</th></tr>
+<tr><td>AD Agent</td><td>AD のユーザー・グループを Okta に取り込む。<strong>委任認証</strong>（パスワード確認を AD に任せる）、パスワード書き戻しにも対応。複数ドメイン・複数フォレスト可。</td></tr>
+<tr><td>Desktop SSO（Agentless DSSO）</td><td>ドメイン参加 PC から Kerberos でサイレントに Okta へログイン。</td></tr>
+<tr><td>LDAP Agent</td><td>OpenLDAP などの LDAP ディレクトリと連携。</td></tr>
+<tr><td>RADIUS Agent</td><td>VPN・ネットワーク機器のログインに Okta の MFA を追加。</td></tr>
+<tr><td>Okta Access Gateway</td><td>ヘッダー認証や Kerberos で動く古いオンプレ Web アプリに、コードを変えずに SSO・MFA を追加。</td></tr>
+<tr><td>On-Premises MFA Agent / Windows ログオン</td><td>オンプレのサーバーや Windows へのログインに MFA を追加（Device Access と組み合わせ）。</td></tr>
+</table></div>
+<div class="tip">Okta は「AD を置き換える」のではなく、多くの場合 <strong>AD を情報源として取り込み、クラウド側の入口を Okta に寄せる</strong> 形で導入されます。最終的に AD を縮小する「AD-less」構成を目指す企業もあります。</div>
+
+<h2 id="s16">16. 顧客向け ID（Auth0）</h2>
+<p>自社サービス・アプリの<strong>会員登録・ログイン</strong>を作るための CIAM 基盤です。開発者の使いやすさに定評があります。</p>
+<div class="tw"><table>
+<tr><th>機能</th><th>内容</th></tr>
+<tr><td>Universal Login</td><td>Auth0 がホストするログイン画面。ブランドに合わせてカスタマイズ。</td></tr>
+<tr><td>ソーシャル / エンタープライズ接続</td><td>Google、Apple、LINE、Facebook などのソーシャルログイン、法人顧客の SAML / OIDC IdP 連携。</td></tr>
+<tr><td>パスワードレス・パスキー</td><td>メールのマジックリンク、SMS コード、パスキーでのログイン。</td></tr>
+<tr><td>MFA</td><td>プッシュ（Guardian）、TOTP、WebAuthn、SMS など。リスクに応じた適用。</td></tr>
+<tr><td>Actions</td><td>ログイン・登録などの流れに Node.js のコードを差し込む拡張（旧 Rules / Hooks の後継）。</td></tr>
+<tr><td>Organizations</td><td>B2B SaaS 向け。法人顧客ごとにメンバー・ログイン方法・ブランドを分ける。</td></tr>
+<tr><td>Fine Grained Authorization（FGA）</td><td>Google Zanzibar 型の細かな認可（「このドキュメントを編集できるのは誰か」）。OSS 版は OpenFGA。</td></tr>
+<tr><td>Attack Protection</td><td>ボット検知、総当たり防御、漏えいパスワード検知、不審 IP の遮断。</td></tr>
+<tr><td>ユーザー管理・移行</td><td>既存会員 DB からの段階的移行（Lazy Migration）、プロフィール・同意の管理。</td></tr>
+<tr><td>SDK・クイックスタート</td><td>主要言語・フレームワーク（React、Next.js、iOS、Android、Java、.NET など）向け SDK。</td></tr>
+</table></div>
+<p>なお、Okta 基盤上で顧客 ID を扱う <strong>Okta Customer Identity</strong> もあり、「従業員と同じ Okta で取引先・顧客も管理したい」場合に選ばれます。</p>
+
+<h2 id="s17">17. AI エージェントの ID 管理 <span class="badge">2025〜2026 の重点</span></h2>
+<p>AI エージェントが社員の代わりに SaaS や API を操作するようになり、「エージェントは誰の権限で、何にアクセスしてよいのか」を管理する必要が出てきました。Okta はここを最重点領域にしています。</p>
+<h3>Okta for AI Agents（従業員側）</h3>
+<ul>
+  <li><strong>エージェントを ID として登録</strong>：Universal Directory に AI エージェントを登録し、オーナー（責任者）・権限・ライフサイクルを管理。</li>
+  <li><strong>シャドー AI の発見</strong>：社内で勝手に使われている AI エージェントや、OAuth で SaaS に接続された AI を検出。2026 年にはブラウザ（Microsoft Edge）や、CrowdStrike Falcon と連携したエンドポイントでの検出が発表された。</li>
+  <li><strong>AI Agent Import</strong>：Amazon Bedrock、Claude、Gemini、Salesforce、ServiceNow などのプラットフォームからエージェント情報を取り込む連携が発表された。</li>
+  <li><strong>Cross App Access（XAA）</strong>：エージェントがアプリ A からアプリ B にアクセスするとき、利用者の同意画面を何度も出さず、<strong>IdP（Okta）がポリシーで仲介・可視化</strong>するしくみ。Okta が仕様（Identity Assertion Authorization Grant）を標準化団体に提案し、MCP の認可でも採用が進んでいる。</li>
+  <li><strong>MCP（Model Context Protocol）対応</strong>：MCP サーバーの認可を Okta の認可サーバーで行う。<strong>Multi-MCP Custom Auth Servers</strong>（1 つの認可サーバーで複数 MCP サーバーを扱い、トークンは各サーバー専用）が発表された。</li>
+  <li><strong>Agent Gateway</strong>：エージェントが社内ツールに、Okta で保護された単一の入口からアクセスする機能（Oktane 2026 で発表、2026 年 10 月 GA とされる）。</li>
+  <li><strong>ガバナンス</strong>：エージェントの権限の棚卸し（Resource Access Certifications）、ITP によるエージェントの異常検知。</li>
+</ul>
+<h3>Auth0 for AI Agents（顧客向けアプリ側）</h3>
+<ul>
+  <li><strong>User Authentication</strong>：AI アプリ・チャットボットに利用者ログインを付ける。</li>
+  <li><strong>Token Vault</strong>：利用者が許可した外部サービス（Google、Slack、GitHub など）のトークンを安全に保管し、エージェントが利用者の代わりに API を呼ぶ。</li>
+  <li><strong>Async Authorization（CIBA）</strong>：送金・購入など重要な操作の前に、エージェントが利用者のスマホへ承認を求める（Human-in-the-loop）。</li>
+  <li><strong>FGA for RAG</strong>：RAG で検索する文書を、その利用者が見てよいものだけに絞る。</li>
+</ul>
+<div class="note">第 17 章の 2026 年の項目は、Oktane 2026（2026 年 9 月、ラスベガス）前後の Okta の発表に基づきます。地域別ページで日付が異なる記載もあるため、正確な提供状況は Okta の Release Notes / Product Innovation ページで確認してください。</div>
+
+<h2 id="s18">18. ログ・監視・管理者セキュリティ</h2>
+<h3>ログと監視</h3>
+<ul>
+  <li><strong>System Log</strong>：ログイン、ポリシー評価、管理操作、プロビジョニングなど全イベント。管理画面で検索でき、API でも取得可能（保持期間は通常 90 日）。</li>
+  <li><strong>Log Streaming</strong>：Splunk Cloud、Amazon EventBridge などへリアルタイムに送信。SIEM（Microsoft Sentinel、Google SecOps など）とは API / コネクタで連携。</li>
+  <li><strong>レポート</strong>：MFA 利用状況、アプリ利用状況、休眠ユーザー、パスワード状況など。</li>
+  <li><strong>HealthInsight / セキュリティ推奨</strong>：org の設定を点検し、推奨設定を提示。</li>
+  <li><strong>status.okta.com</strong>：サービス稼働状況の公開。</li>
+</ul>
+<h3>管理者を守る機能（Secure Identity Commitment 以降に強化）</h3>
+<ul>
+  <li>管理コンソールへの <strong>MFA 必須化</strong>、フィッシング耐性認証器の要求。</li>
+  <li><strong>管理者セッションの IP / ASN バインド</strong>：セッションが途中で別のネットワークに移ったら失効（セッション乗っ取り対策）。</li>
+  <li><strong>Protected Actions</strong>：認証ポリシーの変更など重要操作の前に再認証を要求。</li>
+  <li><strong>カスタム管理者ロール・リソースセット</strong>：「このグループのユーザーだけパスワードリセット可」など最小権限の委任。</li>
+  <li><strong>ヘルプデスク向け本人確認</strong>：サポート窓口でのなりすまし対策として、Okta Verify などで利用者本人を確認するしくみ。</li>
+</ul>
+
+<h2 id="s19">19. 管理ツール・開発者向け機能</h2>
+<div class="tw"><table>
+<tr><th>ツール</th><th>用途</th></tr>
+<tr><td>Admin Console</td><td>GUI での管理。</td></tr>
+<tr><td>Okta Management API</td><td>ユーザー・グループ・アプリ・ポリシーなどを REST API で操作。OAuth スコープで権限を絞った API アクセスが推奨（API トークンより安全）。</td></tr>
+<tr><td>Terraform Provider</td><td>Okta の設定をコード化（IaC）し、Preview → 本番へ同じ設定を展開。</td></tr>
+<tr><td>SDK（Java、.NET、Node.js、Python、Go など）</td><td>アプリへのサインイン組み込み、管理 API の利用。</td></tr>
+<tr><td>Okta Sign-In Widget</td><td>自社アプリに埋め込めるログイン部品。</td></tr>
+<tr><td>Okta Aerial</td><td>複数 org をまとめて管理（大企業・パートナー向け）。</td></tr>
+<tr><td>Okta Personal / 個人アカウント分離</td><td>私用アカウントを業務 Okta から切り離すための機能・アプリ（提供状況は要確認）。</td></tr>
+</table></div>
+<p><strong>リリースサイクル</strong>：毎月リリース。新機能は Preview org に先に届き、EA（管理者が任意で有効化）→ GA の順で展開されます。</p>
+
+<h2 id="s20">20. ライセンスと提供形態</h2>
+<ul>
+  <li>基本は <strong>ユーザー数 × 月額（年契約）</strong>。製品（SSO、Adaptive MFA、LCM、Workflows、OIG、OPA、ITP など）ごと、または <strong>スイート（バンドル）</strong> 単位で契約します。最低契約金額が設定されています。</li>
+  <li>Workflows は「フロー数・実行数」の枠があるエディションがある。</li>
+  <li>Auth0 は <strong>月間アクティブユーザー（MAU）</strong> ベース。無料枠・セルフサービスプラン・エンタープライズ契約がある。</li>
+  <li>データセンター（セル）は地域を選べる（米国、EU、日本を含むアジア太平洋など）。データ所在地の要件がある場合は契約前に確認。</li>
+</ul>
+<div class="note">価格・パッケージ名は改定が多いため、具体的な金額は Okta の価格ページ・見積りで確認してください。</div>
+
+<h2 id="s21">21. Microsoft Entra ID との比較</h2>
+<div class="tw"><table>
+<tr><th>観点</th><th>Okta</th><th>Microsoft Entra ID</th></tr>
+<tr><td>立ち位置</td><td>独立・中立。マルチクラウド・マルチ SaaS が得意</td><td>Microsoft 365 / Azure と一体。Windows・Intune との統合が深い</td></tr>
+<tr><td>SaaS 連携カタログ</td><td>OIN が豊富で、プロビジョニング対応も多い</td><td>ギャラリーも豊富。Microsoft 製品とは設定不要で連携</td></tr>
+<tr><td>自動化</td><td>Okta Workflows（ノーコード）が強力</td><td>Lifecycle Workflows、Logic Apps</td></tr>
+<tr><td>ポリシー</td><td>アプリ単位の認証ポリシー＋Device Assurance</td><td>条件付きアクセス（非常に柔軟）</td></tr>
+<tr><td>パスワードレス</td><td>FastPass、FIDO2 / パスキー</td><td>Windows Hello for Business、Authenticator、パスキー</td></tr>
+<tr><td>IGA / PAM</td><td>OIG、OPA（サーバー・Vault を含む）</td><td>ID Governance、PIM（ロールの JIT が中心）</td></tr>
+<tr><td>顧客向け ID</td><td>Auth0（開発者体験に定評）</td><td>Entra External ID</td></tr>
+<tr><td>コスト</td><td>機能ごとに追加ライセンス</td><td>M365 E3 / E5 に含まれることが多く、追加コストが小さく見えやすい</td></tr>
+</table></div>
+<p>よくある構成は「<strong>Okta を全社の IdP とし、Microsoft 365 は Okta でフェデレーション</strong>」または「<strong>Entra ID に寄せて Okta を廃止</strong>」の二択で、M365 E5 の有無や、Microsoft 以外の SaaS の多さが判断の分かれ目になります。詳しくは同じしごとメニューの「Microsoft Entra ID 入門レポート」も参照してください。</p>
+
+<h2 id="s22">22. 導入ステップとベストプラクティス</h2>
+<ol>
+  <li><strong>現状把握</strong>：ID の情報源（HR・AD）、アプリ一覧（SSO 方式・SCIM 対応）、認証手段、管理者アカウントを棚卸し。</li>
+  <li><strong>設計</strong>：org 構成（本番 / Preview）、属性設計・マッピング、グループ設計、命名規則、管理者ロールの委任。</li>
+  <li><strong>ディレクトリ連携</strong>：AD Agent を冗長構成で導入、または HR 連携から開始。</li>
+  <li><strong>MFA と認証ポリシー</strong>：まず管理者、次に全社。FastPass / FIDO2 を優先し、SMS は限定。</li>
+  <li><strong>アプリの SSO 化</strong>：影響が大きく利用者の多いアプリ（M365、Google、Slack など）から段階的に。</li>
+  <li><strong>プロビジョニング</strong>：SCIM 対応アプリから JML を自動化し、退職者アカウントの残存をなくす。</li>
+  <li><strong>ガバナンス・特権</strong>：OIG で申請・棚卸し、OPA で特権アクセスを整理。</li>
+  <li><strong>監視</strong>：System Log を SIEM に送り、ITP / ISPM でログイン後のリスクと設定の穴を継続監視。</li>
+</ol>
+<div class="tip">
+<strong>ベストプラクティス</strong>
+<ul>
+  <li>Super Admin は最小人数にし、緊急用（ブレークグラス）アカウントを用意して厳重に保管。</li>
+  <li>管理者セッション保護・Protected Actions・フィッシング耐性 MFA を必ず有効化。</li>
+  <li>設定変更は Preview org でテストし、Terraform などでコード管理する。</li>
+  <li>API トークンより OAuth のスコープ付き API アクセスを使い、サービスアカウントにも棚卸しを行う。</li>
+  <li>ヘルプデスクでの本人確認手順を決める（ソーシャルエンジニアリング対策）。</li>
+</ul>
+</div>
+
+<h2 id="s23">23. よくある誤解・つまずき</h2>
+<div class="tw"><table>
+<tr><th>誤解・つまずき</th><th>実際</th></tr>
+<tr><td>Okta を入れれば AD はすぐ不要</td><td>ファイルサーバー・GPO・ドメイン参加 PC が残るなら AD は残る。段階的に縮小するのが現実的。</td></tr>
+<tr><td>SSO すれば退職者対策も完了</td><td>SSO を止めても SaaS 側のアカウントや API トークンは残る。プロビジョニングで無効化まで自動化が必要。</td></tr>
+<tr><td>MFA を入れたので安全</td><td>SMS・TOTP・承認だけのプッシュはフィッシングやプッシュ疲れ攻撃に弱い。フィッシング耐性認証器へ。</td></tr>
+<tr><td>SWA で全部 SSO できる</td><td>SWA はパスワード代理入力で、パスワード自体は残る。可能な限り SAML / OIDC を使う。</td></tr>
+<tr><td>グローバル セッション ポリシーだけ見ればよい</td><td>OIE ではアプリごとの認証ポリシーが最終的な要件を決める。両方を確認する。</td></tr>
+<tr><td>System Log はずっと残る</td><td>保持期間に上限がある。監査用には SIEM などへ転送して長期保管。</td></tr>
+<tr><td>AI エージェントは人のアカウントを使えばよい</td><td>責任の所在・権限の範囲・監査が曖昧になる。エージェント専用の ID と最小権限のトークンで管理する。</td></tr>
+</table></div>
+
+<h2 id="s24">24. まとめ</h2>
+<ul>
+  <li>Okta は <strong>「どの会社のクラウドにも寄らない ID の玄関口」</strong>。Universal Directory・SSO・MFA が土台。</li>
+  <li>その上に <strong>LCM / Workflows（自動化）→ OIG（ガバナンス）→ OPA（特権）→ ITP / ISPM（脅威検知と態勢管理）</strong> を重ねて、ID のライフサイクル全体を守る。</li>
+  <li>顧客向けには <strong>Auth0</strong>、そして <strong>AI エージェント</strong>向けには Cross App Access・MCP 対応・Agent Gateway などで「人以外の ID」まで管理対象を広げている。</li>
+  <li>選定では、<strong>Microsoft 以外の SaaS の多さ、自動化の必要度、既存ライセンス（M365 E3 / E5）、ガバナンス・特権管理まで一社で揃えたいか</strong>が判断軸になる。</li>
+</ul>
+<p class="meta">参考：Okta 公式サイト（okta.com の製品ページ・Product Innovation / Release Overview）、Oktane 2026 の発表（okta.com Newsroom「Setting the standard for the secure agentic future」、Oktane 2026 Announcements）。機能・名称は 2026 年 12 月時点の公開情報と一般的な知見に基づく概要です。</p>
+</main>
+</body>
+</html>
