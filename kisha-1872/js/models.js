@@ -94,10 +94,19 @@ function treeSugi(b, rng, h = 11) {
   b.cylY(0, h * 0.5, 0, h * 0.15, 0, h * 0.5, 6, vary(c, rng, 0.06), false);
   b.noSway();
 }
+// きせつ（はる・なつ・あき・ふゆ）
+function season() { return (typeof save !== 'undefined' && save.season) || 'aki'; }
+function seasonLeaf(rng) {
+  const q = rng(), s = season();
+  if (s === 'haru') return q < 0.45 ? hex(['#f4c2d0', '#f7d4de', '#eeb0c4'][Math.floor(rng() * 3)]) : q < 0.75 ? C.leafL : C.leaf;
+  if (s === 'natsu') return q < 0.5 ? hex('#3f7a2a') : hex('#4f8f30');
+  if (s === 'fuyu') return q < 0.6 ? hex('#7a6a55') : hex('#8a7a62');
+  return q < 0.3 ? hex('#d9682a') : q < 0.5 ? hex('#e3a92a') : q < 0.65 ? hex('#b8322a') : q < 0.82 ? C.leafL : C.leaf;
+}
 function treeLeaf(b, rng, h = 8) {
   b.setSway(rng() - 0.5, rng() - 0.5, 0, 0.012, rng(), 0);
   b.cylY(0, 0, 0, 0.25, 0.18, h * 0.5, 4, C.trunk, false);
-  const c = vary(rng() < 0.5 ? C.leaf : C.leafL, rng, 0.12);
+  const c = vary(seasonLeaf(rng), rng, 0.12);
   const r = h * 0.38;
   b.ellip(0, h * 0.68, 0, r, r * 0.8, r, c, 6, 3, 0.3, rng);
   if (rng() < 0.4) b.ellip(r * 0.5, h * 0.55, r * 0.3, r * 0.6, r * 0.5, r * 0.6, vary(c, rng, 0.1), 5, 2);

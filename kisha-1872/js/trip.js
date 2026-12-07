@@ -240,10 +240,15 @@ Object.assign(World.prototype, {
     if (stationAt(s, 20) && d > -60 && d < 30 && h > 2.0) return vary(hex('#8f8c86'), () => r, 0.03);
     if (Math.abs(d) < 14) return vary(hex('#7d8a55'), () => r, 0.06);
     const u = LAND.urban(s);
+    if (LAND.airportKm && s > kmToS(LAND.airportKm)) return Noise.n2(x * 0.004, z * 0.004) > 0.62 ? vary(hex('#9a9a96'), () => r, 0.03) : vary(hex('#7f9a52'), () => r, 0.05);
     if (h > 7) {
       // やまの もり（すこし こうよう）
       const n = Noise.fbm(x * 0.01, z * 0.01, 3);
-      return n > 0.62 ? lerp3(hex('#8a6a2a'), hex('#a5522c'), Noise.n2(x * 0.03, z * 0.03)) : lerp3(hex('#2f4f26'), hex('#466a2e'), n);
+      const se = season(), patch = n > 0.62;
+      if (patch && se === 'aki') return lerp3(hex('#8a6a2a'), hex('#a5522c'), Noise.n2(x * 0.03, z * 0.03));
+      if (patch && se === 'haru') return lerp3(hex('#5f7a3a'), hex('#c99aa8'), Noise.n2(x * 0.03, z * 0.03));
+      if (se === 'fuyu') return lerp3(hex('#5a5a48'), hex('#6e6250'), n);
+      return lerp3(hex('#2f4f26'), hex('#466a2e'), n);
     }
     const gi = Math.floor(x / 20), gj = Math.floor(z / 20);
     const street = ((gi % 5) + 5) % 5 === 0 || ((gj % 6) + 6) % 6 === 0;

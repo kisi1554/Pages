@@ -118,7 +118,11 @@ class World {
     const hsh = ((a * 73856093) ^ (bq * 19349663)) >>> 0;
     const v = (hsh % 1000) / 1000;
     let col;
-    if (v < 0.48) col = hex('#c9a640');       // きんいろの いね
+    const se = season();
+    if (se === 'haru') col = v < 0.45 ? hex('#7c9aa0') : v < 0.68 ? hex('#a08452') : v < 0.84 ? hex('#8ab04a') : hex('#d8c84a'); // たうえまえの たんぼ・なのはな
+    else if (se === 'natsu') col = v < 0.55 ? hex('#5fa23a') : v < 0.8 ? hex('#6f9638') : hex('#89a24b');
+    else if (se === 'fuyu') col = v < 0.6 ? hex('#9a8460') : v < 0.84 ? hex('#7f8a52') : hex('#8a7a5a');
+    else if (v < 0.48) col = hex('#c9a640');       // きんいろの いね
     else if (v < 0.68) col = hex('#a08452');  // かりおわった
     else if (v < 0.84) col = hex('#6f9638');  // やさい
     else col = hex('#89a24b');                // くさはら

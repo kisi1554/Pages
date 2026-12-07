@@ -45,7 +45,7 @@ const game = {
   nextIdx: 1, order: [], visited: [], ffwd: 1, spotsShown: new Set(), coalCD: 0, lastKm: 0,
   ctrl: { reg: 0, brake: 0, emergency: false }, brakeHeld: false, regNotch: 0, hintT: 0,
 };
-let mapView = null, townMovers = [], gemMesh = null, otherTrain = null;
+let mapView = null, townMovers = [], gemMesh = null, otherTrain = null, planeMesh = null;
 let R, world, tiles = [], farMesh, wireMesh, signMesh, signTex, train, smoke, birdB, birdMesh;
 const snd = new Sound();
 snd.on = save.sound;
@@ -154,6 +154,7 @@ function renderTitleOptions() {
   document.querySelectorAll('[data-dir]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.dir === game.dir)));
   document.querySelectorAll('[data-tod]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tod === game.tod)));
   document.querySelectorAll('[data-wx]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wx === (save.weather || 'hare'))));
+  document.querySelectorAll('[data-season]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === (save.season || 'aki'))));
   $('btnSoundT').textContent = snd.on ? '🔊 おと あり' : '🔇 おと なし';
   $('btnSound').textContent = snd.on ? '🔊' : '🔇';
   $('wSound').textContent = snd.on ? '🔊' : '🔇';
@@ -871,6 +872,10 @@ function frame(now) {
   train.draw(cam, env, game.time);
   if (otherTrain && otherTrain.active) otherTrain.t.draw(cam, env, game.time);
   drawTownExtras(eye);
+  if (LAND.runways) {
+    if (!planeMesh) { const pb = new MeshBuilder(4096); airplane(pb, makeRng(7)); planeMesh = R.mesh(pb); }
+    LAND.runways.forEach((rw, i) => { for (const ph of [0, 0.5]) R.draw(planeMesh, planeMatrix(rw, game.time, ph + i * 0.25, i === 1)); });
+  }
   buildBirds();
   R.draw(birdMesh);
   R.lines(wireMesh, cam, env, env.wire);
@@ -1017,11 +1022,16 @@ function setupInput() {
     // よるは まどの あかりを つけるので せかいを つくりなおす
     if (was !== (game.tod === 'yoru')) loadEra(ERA.id);
   }));
+  document.querySelectorAll('[data-season]').forEach((b) => b.addEventListener('click', () => {
+    if (game.state !== 'title' || (save.season || 'aki') === b.dataset.season) return;
+    save.season = b.dataset.season; store(); renderTitleOptions(); loadEra(ERA.id);
+  }));
   document.querySelectorAll('[data-era]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.era !== ERA.id && game.state === 'title') { snd.init(); snd.pop(); loadEra(b.dataset.era); } }));
   $('btnTrip').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'kawaguchiko'); });
   $('btnTrip2').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'enoshima'); });
   $('btnTrip3').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'hakone'); });
   $('btnTrip4').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'atami'); });
+  $('btnTrip5').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'haneda'); });
   document.querySelectorAll('[data-wx]').forEach((b) => b.addEventListener('click', () => { save.weather = b.dataset.wx; store(); renderTitleOptions(); }));
   $('btnAuto').addEventListener('click', () => startGame('auto'));
   $('btnManual').addEventListener('click', () => startGame('manual'));
