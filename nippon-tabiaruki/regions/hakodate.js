@@ -1,7 +1,7 @@
 'use strict';
 /* ちいき: はこだて（ほっかいどう） */
 TABI.region({
-  id: 'hakodate', title: '{函館|はこだて}', emoji: '⭐', pref: '{北海道|ほっかいどう}', station: 'hakodate',
+  id: 'hakodate', title: '{函館|はこだて}', emoji: '⭐', pref: '{北海道|ほっかいどう}', station: 'hakodate', lat: 41.7750, lon: 140.7300, radius: 6500,
   climate: 'cold', walk: 1.8, sakura: true, people: 14,
   spawnYaw: 120,
   intro: 'はこだて は ほっかいどう の みなみ の みなと まち。もと は しま だった はこだてやま と、すな が たまって できた ほそい だいち の うえ に まち が ある。えど じだい の おわり に がいこく と の みなと に なり、ほし の かたち の おしろ「ごりょうかく」も できた。',

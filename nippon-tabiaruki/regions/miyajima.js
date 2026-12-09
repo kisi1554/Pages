@@ -1,7 +1,7 @@
 'use strict';
 /* ちいき: みやじま（ひろしまけん）。しお の みちひき で うみ の たかさ が かわる。 */
 TABI.region({
-  id: 'miyajima', title: '{宮島|みやじま}', emoji: '⛩️', pref: '{広島県|ひろしまけん}', station: 'miyajima',
+  id: 'miyajima', title: '{宮島|みやじま}', emoji: '⛩️', pref: '{広島県|ひろしまけん}', station: 'miyajima', lat: 34.2920, lon: 132.3200, radius: 4500,
   climate: 'warm', walk: 1.3, sakura: true, momiji: true, people: 14, calm: true, maxH: 12,
   spawnYaw: 150,
   intro: 'みやじま（いつくしま）は せとないかい に うかぶ しま。うみ の うえ に たつ あかい じんじゃ と おおとりい が ゆうめい。うみ の たかさ は 1にち に 2かい かわる よ。しお が ひいたら、おおとりい の そば まで あるいて いけるかな？',

@@ -1,7 +1,7 @@
 'use strict';
 /* ちいき: きょうと（きょうとふ） */
 TABI.region({
-  id: 'kyoto', title: '{京都|きょうと}', emoji: '🏯', pref: '{京都府|きょうとふ}', station: 'kyoto',
+  id: 'kyoto', title: '{京都|きょうと}', emoji: '🏯', pref: '{京都府|きょうとふ}', station: 'kyoto', lat: 34.9950, lon: 135.7700, radius: 6000,
   climate: 'warm', walk: 1.6, sakura: true, momiji: true, people: 22, maxH: 31,
   spawnYaw: 180,
   intro: 'きょうと は 1000ねん いじょう にっぽん の みやこ だった まち。まわり を やま に かこまれた「ぼんち」に あって、なつ は あつく ふゆ は さむい。おてら や じんじゃ、ふるい まちなみ を さがそう！',

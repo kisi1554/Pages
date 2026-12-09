@@ -364,6 +364,8 @@
   }
   ENG.free = function (m) {
     if (!m) return;
+    if (Array.isArray(m)) { for (const q of m) ENG.free(q); return; }
+    if (!m.parts) return;
     for (const p of m.parts) { gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); }
     m.parts = [];
   };

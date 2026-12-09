@@ -1,7 +1,7 @@
 'use strict';
 /* ちいき: さくらじま（かごしまけん）。いまも ふんか する かざん。 */
 TABI.region({
-  id: 'sakurajima', title: '{桜島|さくらじま}', emoji: '🌋', pref: '{鹿児島県|かごしまけん}', station: 'sakurajima',
+  id: 'sakurajima', title: '{桜島|さくらじま}', emoji: '🌋', pref: '{鹿児島県|かごしまけん}', station: 'sakurajima', lat: 31.5850, lon: 130.6300, radius: 11000,
   climate: 'subtrop', walk: 2.6, people: 12,
   spawnYaw: 90,
   intro: 'さくらじま は かごしま の まち の すぐ まえ に ある、いまも けむり を あげる かざん。1914ねん の だいふんか で ながれた ようがん が うみ を うめて、むこう の はんとう と つながった。ようがん の だいち と、はい と ともに くらす まち を あるこう！',

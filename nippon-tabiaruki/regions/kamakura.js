@@ -3,7 +3,7 @@
    ふやしかた: この ファイル を まねして regions/<id>.js を つくり、index.html に <script> を たす。
    ちけい は tools/nippon-tabiaruki/build.py の REGIONS に たして つくる。 */
 TABI.region({
-  id: 'kamakura', title: '{鎌倉|かまくら}', emoji: '⛩️', pref: '{神奈川県|かながわけん}', station: 'kamakura',
+  id: 'kamakura', title: '{鎌倉|かまくら}', emoji: '⛩️', pref: '{神奈川県|かながわけん}', station: 'kamakura', lat: 35.3190, lon: 139.5500, radius: 3500,
   climate: 'warm', walk: 1.4, sakura: true, momiji: true, people: 16, maxH: 15,
   spawnYaw: 200,
   intro: 'かまくら は、みっつ の ほう を やま に、ひとつ の ほう を うみ に かこまれた まち。やく 800ねん まえ、{源頼朝|みなもとのよりとも} が ここ に ぶし の せいふ「かまくら ばくふ」を ひらいた。やま を けずった みち「きりどおし」や、おおきな だいぶつ を さがそう！',

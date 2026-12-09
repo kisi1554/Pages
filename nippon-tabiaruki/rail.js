@@ -1,9 +1,10 @@
 'use strict';
-/* にっぽん たびあるき — てつどう（えき・せんろ・のりかえ・しゃそう）
+/* にっぽん たびあるき — てつどう（たび の しゅだん）
    えき は TABI.station()、せんろ は TABI.line() で ふやせる。
-   ・ちず: にほん の ちず に せんろ を かいて、いきさき を えらぶ
-   ・のりかえ あんない: いちばん はやい／しんかんせん を つかわない／ふつう だけ
-   ・しゃそう: まど の そと を けしき が ながれる（2D の え） */
+   せんろ の ほんとう の かたち と たかさ は lines-data.js（tools/nippon-tabiaruki/lines.py で つくる）。
+   ・せかい の なか を でんしゃ が ほんもの の せんろ の うえ を はしる（3D）
+   ・えき で のって、すきな えき で おりて、また あるく
+   ・のりかえ あんない: いちばん はやい／しんかんせん を つかわない／ふつう だけ */
 (function () {
   const $ = TABI.$, S = TABI.save;
   TABI.station = function (id, o) { o.id = id; TABI.stations[id] = o; };
@@ -39,7 +40,7 @@
   st('hakata', { name: '{博多|はかた}', kana: 'はかた', lat: 33.5897, lon: 130.4207, pref: 40, stamp: '🏮', fact: 'はかた は むかし から ちゅうごく や ちょうせん と ふね で こうりゅう した みなと まち。', ekiben: { name: 'かしわ めし', icon: '🍗', text: 'きゅうしゅう で は とりにく の こと を「かしわ」と いう。' } });
   st('kumamoto', { name: '{熊本|くまもと}', kana: 'くまもと', lat: 32.7898, lon: 130.6886, pref: 43, stamp: '🏯', fact: 'くまもとじょう の いしがき は「むしゃがえし」と いって、うえ ほど そりかえって のぼれない。', ekiben: { name: 'からし れんこん', icon: '🥢', text: 'れんこん の あな に からし みそ を つめて あげた。' } });
   st('kagoshimachuo', { name: '{鹿児島中央|かごしまちゅうおう}', kana: 'かごしまちゅうおう', lat: 31.5838, lon: 130.5413, pref: 46, stamp: '🌋', ekiben: { name: 'くろぶた べんとう', icon: '🐷', text: 'かごしま の くろい ぶた「くろぶた」は やわらかくて あまい。' } });
-  st('suizokukanguchi', { name: '{水族館口|すいぞくかんぐち}', kana: 'すいぞくかんぐち', lat: 31.5960, lon: 130.5640, pref: 46, stamp: '🐬', fact: 'ろめんでんしゃ の ていりゅうじょ。すぐ そば から さくらじま へ いく フェリー が でる。' });
+  st('suizokukanguchi', { name: '{水族館口|すいぞくかんぐち}', kana: 'すいぞくかんぐち', lat: 31.5932, lon: 130.5606, pref: 46, stamp: '🐬', fact: 'ろめんでんしゃ の ていりゅうじょ。すぐ そば から さくらじま へ いく フェリー が でる。' });
   st('sakurajima', { name: '{桜島|さくらじま}', kana: 'さくらじま', lat: 31.5915, lon: 130.5995, pref: 46, region: 'sakurajima', stamp: '🌋', ekiben: { name: 'さくらじま こみかん', icon: '🍊', text: 'さくらじま で そだつ せかい で いちばん ちいさい みかん。あまい！' } });
   st('omiya', { name: '{大宮|おおみや}', kana: 'おおみや', lat: 35.9063, lon: 139.6239, pref: 11, stamp: '🚂', fact: 'おおみや には てつどう はくぶつかん が ある。' });
   st('sendai', { name: '{仙台|せんだい}', kana: 'せんだい', lat: 38.2601, lon: 140.8822, pref: 4, stamp: '🌙', fact: 'せんだい は だてまさむね が つくった「もり の みやこ」。', ekiben: { name: 'ぎゅうたん べんとう', icon: '🐮', text: 'うし の した を あつく きって やいた、せんだい の めいぶつ。' } });
@@ -168,7 +169,8 @@
     return null;
   }
 
-  // ================= ちず =================
+
+  // ================= ちず（えき から いきさき を えらぶ） =================
   let mapCb = null;
   TABI.openMap = function (fromId, cb) {
     mapCb = cb;
@@ -177,51 +179,59 @@
     const from = TABI.stations[fromId];
     $('mapFrom').innerHTML = 'いま: ' + TABI.ruby(from.name) + ' えき';
     drawMap(fromId);
-    // いきさき の リスト
     const list = $('mapList'); list.innerHTML = '';
     const add = (sid, big) => {
       const s = TABI.stations[sid];
       const reg = s.region ? TABI.regions[s.region] : null;
       const b = document.createElement('button');
       b.className = 'dest' + (big ? ' big' : '') + (sid === fromId ? ' here' : '');
-      const found = reg ? reg.spots.filter((p) => S.found[p.id]).length : 0;
       b.innerHTML = '<span class="de">' + (reg ? reg.emoji : s.stamp) + '</span><span class="dn">' + TABI.ruby(reg ? reg.title : s.name) +
-        (reg ? '<small>' + TABI.ruby(reg.pref) + (S.visited[reg.id] ? ' ・ はっけん ' + found + '/' + reg.spots.length : ' ・ まだ いってない') + '</small>' : '<small>' + (S.stamps[sid] ? '✅ スタンプ' : 'えき') + '</small>') + '</span>';
+        '<small>' + (reg ? TABI.ruby(s.name) + ' えき ・ ' : '') + (S.stamps[sid] ? '✅ いった' : 'まだ') + '</small></span>';
       b.disabled = sid === fromId;
       b.onclick = () => { TABI.sfx.tap(); routeChoice(fromId, sid); };
       list.appendChild(b);
     };
-    const h = document.createElement('div'); h.className = 'mh'; h.textContent = '🧭 たびの いきさき'; list.appendChild(h);
+    const h = document.createElement('div'); h.className = 'mh'; h.textContent = '🧭 めいしょ の ちかく の えき'; list.appendChild(h);
     TABI.regionOrder.forEach((rid) => add(TABI.regions[rid].station, true));
-    const h2 = document.createElement('div'); h2.className = 'mh'; h2.textContent = '🚉 のりかえ の えき（スタンプ と えきべん）'; list.appendChild(h2);
+    const h2 = document.createElement('div'); h2.className = 'mh'; h2.textContent = '🚉 ほか の えき（おりて あるいて みよう）'; list.appendChild(h2);
     Object.keys(TABI.stations).forEach((sid) => { if (!TABI.stations[sid].region) add(sid, false); });
   };
   TABI.closeMap = function () { $('mapPanel').hidden = true; $('routePanel').hidden = true; };
-  function drawMap(fromId, hl) {
-    const svg = $('mapSvg');
-    const P = (s) => project(s.lon, s.lat);
+  // にっぽん の ちず（SVG）。trail: あるいた あと
+  TABI.japanSvg = function (opt) {
+    opt = opt || {};
+    const P = (la, lo) => project(lo, la);
     let h = '';
-    const visitedPref = {};
-    for (const sid in S.stamps) { const s = TABI.stations[sid]; if (s) visitedPref[s.pref] = 1; }
-    for (const p of PREFECTURES) h += '<path d="' + p.path + '" fill="' + (visitedPref[p.code] ? '#ffe39a' : '#e9f1dc') + '" stroke="#b9c6a8" stroke-width="0.8"/>';
+    const vp = S.prefs || {};
+    for (const p of PREFECTURES) h += '<path d="' + p.path + '" fill="' + (vp[p.code] ? '#ffe39a' : '#e9f1dc') + '" stroke="#b9c6a8" stroke-width="0.8"/>';
     for (const l of TABI.lines) {
+      const on = opt.hl && opt.hl.legs.some((g) => g.line === l);
+      let pts = [];
+      if (l.segs) for (const sg of l.segs) for (let k = 0; k < sg.n; k += Math.max(1, sg.n >> 5)) pts.push(P(sg.lat[k], sg.lon[k]));
+      else l.stops.forEach((sid) => pts.push(P(TABI.stations[sid].lat, TABI.stations[sid].lon)));
+      if (l.segs) { const sg = l.segs[l.segs.length - 1]; pts.push(P(sg.lat[sg.n - 1], sg.lon[sg.n - 1])); }
+      h += '<polyline points="' + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '" fill="none" stroke="' + l.color + '" stroke-width="' + (on ? 8 : l.kind === 'shinkansen' ? 4 : 2.6) + '" stroke-linecap="round" stroke-linejoin="round" opacity="' + (opt.hl && !on ? 0.3 : 0.95) + '"' + (l.kind === 'ferry' ? ' stroke-dasharray="6 5"' : '') + '/>';
+    }
+    if (S.trail && S.trail.length > 1) {
       const pts = [];
-      l.stops.forEach((sid, i) => {
-        pts.push(P(TABI.stations[sid]));
-        if (l.pass && l.pass[i] && i < l.stops.length - 1) for (const p of l.pass[i]) pts.push(P(TABI.stations[p]));
-      });
-      const on = hl && hl.legs.some((g) => g.line === l);
-      h += '<polyline points="' + pts.map((p) => p.join(',')).join(' ') + '" fill="none" stroke="' + l.color + '" stroke-width="' + (on ? 9 : l.kind === 'shinkansen' ? 5 : 3.5) + '" stroke-linecap="round" stroke-linejoin="round" opacity="' + (hl && !on ? 0.35 : 0.95) + '"' + (l.kind === 'ferry' ? ' stroke-dasharray="6 5"' : '') + '/>';
+      for (let k = 0; k < S.trail.length; k += 2) pts.push(P(S.trail[k] / 1e4, S.trail[k + 1] / 1e4));
+      h += '<polyline points="' + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '" fill="none" stroke="#ff4d4d" stroke-width="3" stroke-dasharray="2 3" stroke-linecap="round"/>';
     }
     for (const sid in TABI.stations) {
-      const s = TABI.stations[sid], [x, y] = P(s), reg = s.region;
-      h += '<circle cx="' + x + '" cy="' + y + '" r="' + (reg ? 9 : 5) + '" fill="' + (sid === fromId ? '#ff4d4d' : reg ? '#fff' : '#fff') + '" stroke="#333" stroke-width="2"/>';
-      if (reg) h += '<text x="' + (x + 12) + '" y="' + (y + 6) + '" font-size="26" class="mtx">' + TABI.regions[reg].emoji + '</text>';
+      const s = TABI.stations[sid], [x, y] = P(s.lat, s.lon), reg = s.region;
+      h += '<circle cx="' + x + '" cy="' + y + '" r="' + (reg ? 8 : 4.5) + '" fill="' + (S.stamps[sid] ? '#ffcf3a' : '#fff') + '" stroke="#333" stroke-width="2"/>';
+      if (reg) h += '<text x="' + (x + 11) + '" y="' + (y + 6) + '" font-size="24" class="mtx">' + TABI.regions[reg].emoji + '</text>';
     }
-    const f = TABI.stations[fromId], [fx, fy] = P(f);
-    h += '<circle cx="' + fx + '" cy="' + fy + '" r="16" fill="none" stroke="#ff4d4d" stroke-width="4"><animate attributeName="r" values="12;24;12" dur="1.6s" repeatCount="indefinite"/></circle>';
+    if (opt.me) {
+      const [fx, fy] = P(opt.me[0], opt.me[1]);
+      h += '<circle cx="' + fx + '" cy="' + fy + '" r="14" fill="none" stroke="#ff4d4d" stroke-width="4"><animate attributeName="r" values="10;22;10" dur="1.6s" repeatCount="indefinite"/></circle><text x="' + fx + '" y="' + (fy + 9) + '" font-size="24" text-anchor="middle">🧒</text>';
+    }
+    return h;
+  };
+  function drawMap(fromId, hl) {
+    const svg = $('mapSvg'), f = TABI.stations[fromId];
     svg.setAttribute('viewBox', '480 380 760 820');
-    svg.innerHTML = h;
+    svg.innerHTML = TABI.japanSvg({ hl, me: [f.lat, f.lon] });
   }
   function routeChoice(fromId, toId) {
     const routes = TABI.findRoutes(fromId, toId);
@@ -243,7 +253,7 @@
       TABI.sfx.ok();
       const r = routes[+b.dataset.i];
       TABI.closeMap();
-      TABI.ride(r, toId, mapCb);
+      if (mapCb) mapCb(r, toId);
     });
     box.querySelectorAll('.route').forEach((b) => b.onmouseenter = () => drawMap(fromId, routes[+b.dataset.i]));
     $('rtBack').onclick = () => { box.hidden = true; drawMap(fromId); };
@@ -251,427 +261,859 @@
   function trainIcon(l) { return { shinkansen: '🚄', limited: '🚅', rapid: '🚆', local: '🚃', ferry: '⛴️', tram: '🚋' }[l.kind] || '🚃'; }
   TABI.trainIcon = trainIcon;
 
-  // ================= しゃそう（のって いる ところ） =================
-  const RIDE = { on: false };
-  let rc, rx, rw, rh, raf = 0;
-  TABI.ride = function (route, destId, cb) {
-    RIDE.on = true; RIDE.route = route; RIDE.legIdx = 0; RIDE.dest = destId; RIDE.cb = cb;
-    $('ride').hidden = false;
-    rc = $('rideCv'); rx = rc.getContext('2d');
-    resize();
-    startLeg();
-    cancelAnimationFrame(raf);
-    let last = performance.now();
-    const loop = (now) => {
-      if (!RIDE.on) return;
-      const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      step(dt); draw();
-      raf = requestAnimationFrame(loop);
+  // ================= せんろ の データ =================
+  const { MB, M4, rgb, shade } = ENG;
+  const SEGS = [];
+  const kAt = GEO.kAt;
+  TABI.lineData = function (d) {
+    for (const l of TABI.lines) {
+      const raw = d[l.id]; if (!raw) continue;
+      l.segs = raw.map((r, i) => decode(r, l, i));
+      l.gS = [0];
+      for (const sg of l.segs) { sg.g0 = l.gS[l.gS.length - 1]; l.gS.push(sg.g0 + sg.len); }
+      l.glen = l.gS[l.gS.length - 1];
+    }
+    buildIndex();
+    for (const l of TABI.lines) if (l.segs) buildPlatforms(l);
+  };
+  function decode(r, l, i) {
+    const n = r.la.length, mx = new Float64Array(n), my = new Float64Array(n), h = new Float32Array(n), s = new Float64Array(n), lat = new Float32Array(n), lon = new Float32Array(n);
+    let la = 0, lo = 0, hh = 0, x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+    for (let k = 0; k < n; k++) {
+      la += r.la[k]; lo += r.lo[k]; hh += r.h[k];
+      const [x, y] = GEO.merc(la / 1e5, lo / 1e5);
+      mx[k] = x; my[k] = y; h[k] = hh / 10; lat[k] = la / 1e5; lon[k] = lo / 1e5;
+      if (l.kind === 'tram') h[k] -= 0.55;
+      if (k) s[k] = s[k - 1] + Math.hypot(x - mx[k - 1], y - my[k - 1]) * kAt(lat[k]);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    const sg = { line: l, i, mx, my, h, f: r.f, s, n, len: s[n - 1], lat, lon, bb: [x0, y0, x1, y1], id: SEGS.length };
+    SEGS.push(sg);
+    return sg;
+  }
+  // seg の なか の きょり s → いち
+  function at(sg, s) {
+    const S2 = sg.s;
+    let lo = 0, hi = sg.n - 1;
+    if (s <= 0) lo = 0; else if (s >= sg.len) lo = sg.n - 2;
+    else while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S2[m] <= s) lo = m; else hi = m; }
+    const k = Math.max(0, Math.min(sg.n - 2, lo)), L = S2[k + 1] - S2[k] || 1;
+    const u = (s - S2[k]) / L;
+    const dx = sg.mx[k + 1] - sg.mx[k], dy = sg.my[k + 1] - sg.my[k], dl = Math.hypot(dx, dy) || 1;
+    return { mx: sg.mx[k] + dx * u, my: sg.my[k] + dy * u, h: sg.h[k] + (sg.h[k + 1] - sg.h[k]) * Math.max(0, Math.min(1, u)), f: sg.f[u > 0.5 ? k + 1 : k], tx: dx / dl, tz: dy / dl, k };
+  }
+  // せん ぜんたい の きょり G → いち
+  function atG(l, G) {
+    let j = 0;
+    while (j < l.segs.length - 1 && G > l.gS[j + 1]) j++;
+    return at(l.segs[j], G - l.gS[j]);
+  }
+  TABI.lineAt = atG;
+  // ---------- ちかく の せんろ を さがす（メルカトル の マス） ----------
+  const GC = 1500, grid = new Map();
+  function buildIndex() {
+    grid.clear();
+    for (const sg of SEGS) for (let k = 0; k < sg.n - 1; k++) {
+      const ax = Math.floor(Math.min(sg.mx[k], sg.mx[k + 1]) / GC), bx = Math.floor(Math.max(sg.mx[k], sg.mx[k + 1]) / GC);
+      const ay = Math.floor(Math.min(sg.my[k], sg.my[k + 1]) / GC), by = Math.floor(Math.max(sg.my[k], sg.my[k + 1]) / GC);
+      for (let gy = ay; gy <= by; gy++) for (let gx = ax; gx <= bx; gx++) {
+        const key = gx + ':' + gy; let a = grid.get(key); if (!a) grid.set(key, a = []);
+        a.push(sg.id, k);
+      }
+    }
+  }
+  // r: メルカトル の たんい
+  function nearest(mx, my, r) {
+    let best = null;
+    const ax = Math.floor((mx - r) / GC), bx = Math.floor((mx + r) / GC), ay = Math.floor((my - r) / GC), by = Math.floor((my + r) / GC);
+    for (let gy = ay; gy <= by; gy++) for (let gx = ax; gx <= bx; gx++) {
+      const a = grid.get(gx + ':' + gy); if (!a) continue;
+      for (let q = 0; q < a.length; q += 2) {
+        const sg = SEGS[a[q]], k = a[q + 1];
+        const x0 = sg.mx[k], y0 = sg.my[k], ex = sg.mx[k + 1] - x0, ey = sg.my[k + 1] - y0, L2 = ex * ex + ey * ey || 1;
+        const u = Math.max(0, Math.min(1, ((mx - x0) * ex + (my - y0) * ey) / L2));
+        const d = Math.hypot(mx - x0 - ex * u, my - y0 - ey * u);
+        if (d < r && (!best || d < best.d)) best = { sg, k, u, d };
+      }
+    }
+    if (best) {
+      const sg = best.sg, k = best.k;
+      best.s = sg.s[k] + (sg.s[k + 1] - sg.s[k]) * best.u;
+      best.h = sg.h[k] + (sg.h[k + 1] - sg.h[k]) * best.u;
+      best.f = sg.f[best.u > 0.5 ? k + 1 : k];
+    }
+    return best;
+  }
+  TABI.nearestTrack = nearest;
+  const halfW = (l) => (l.kind === 'shinkansen' ? 6.2 : l.kind === 'tram' ? 3.4 : 5.2);
+  // せんろ の うえ か（き や スタート ばしょ を よける）
+  TABI.onTrack = function (x, z, r) {
+    if (!SEGS.length) return false;
+    const [mx, my] = GEO.wToM(x, z), k = GEO.o.k;
+    const n = nearest(mx, my, ((r || 0) + 8) / k);
+    if (!n || n.f === 'T' || n.f === 'W') return false;
+    return n.d * k < halfW(n.sg.line) + (r || 0);
+  };
+  // あるいて はいれない ところ（じめん の せんろ）
+  TABI.trackBlock = function (x, z, y) {
+    if (!SEGS.length) return false;
+    const [mx, my] = GEO.wToM(x, z), k = GEO.o.k;
+    const n = nearest(mx, my, 9 / k);
+    if (!n || n.f === 'T' || n.f === 'W' || n.sg.line.kind === 'tram') return false;
+    if (n.d * k > halfW(n.sg.line) - 0.6) return false;
+    if (n.f === 'B' && n.h - y > 4.5) return false; // こうか の した
+    if (y > n.h + 0.6) return false; // ホーム など の うえ
+    if (WORLD.onRoad(x, z)) return false; // ふみきり
+    return true;
+  };
+  // world.js: ちず の せんろ が じぶん の せんろ と かさなるか
+  TABI.nearLine = function (t, pts) {
+    if (!SEGS.length) return false;
+    const a = t.a, n = pts.length / 2, step = Math.max(1, Math.floor(n / 6));
+    let c = 0, m = 0;
+    for (let q = 0; q < n; q += step) {
+      m++;
+      const mx = a.mx + pts[q * 2] / a.k, my = a.my + pts[q * 2 + 1] / a.k;
+      if (nearest(mx, my, 16 / a.k)) c++;
+    }
+    return m > 0 && c / m >= 0.6;
+  };
+  // world.js: たてもの を おかない ところ
+  TABI.lineClearLocal = function (a) {
+    if (!SEGS.length) return null;
+    const pl = PLAT.filter((p) => Math.abs(p.mx - a.mx - a.s / 2) < a.s && Math.abs(p.my - a.my - a.s / 2) < a.s);
+    return (lx, lz) => {
+      const mx = a.mx + lx / a.k, my = a.my + lz / a.k;
+      const n = nearest(mx, my, 14 / a.k);
+      if (n && n.f !== 'T' && n.f !== 'W' && n.d * a.k < halfW(n.sg.line) + 4) return true;
+      for (const p of pl) {
+        const dx = (mx - p.mx) * a.k, dz = (my - p.my) * a.k;
+        const ll = dx * p.tx + dz * p.tz, lt = dx * p.tz - dz * p.tx;
+        if (Math.abs(ll) < p.L / 2 + 12 && Math.abs(lt) < p.off + p.W + 6) return true;
+      }
+      return false;
     };
-    raf = requestAnimationFrame(loop);
   };
-  TABI.rideActive = () => RIDE.on;
-  function resize() {
-    const d = Math.min(2, window.devicePixelRatio || 1);
-    rw = rc.clientWidth; rh = rc.clientHeight;
-    rc.width = rw * d; rc.height = rh * d; rx.setTransform(d, 0, 0, d, 0, 0);
-  }
-  window.addEventListener('resize', () => { if (RIDE.on) resize(); });
-
-  function startLeg() {
-    const g = RIDE.route.legs[RIDE.legIdx];
-    const l = g.line;
-    RIDE.leg = g; RIDE.phase = 'platform'; RIDE.t = 0; RIDE.trainX = 1.4; RIDE.doors = 0; RIDE.want = false;
-    RIDE.pos = 0; RIDE.v = 0; RIDE.scroll = 0; RIDE.events = []; RIDE.caption = null; RIDE.passed = {};
-    // えき と えき の じゅんばん
-    const idx = l.stops.indexOf(g.from), idx2 = l.stops.indexOf(g.to), dir = idx2 > idx ? 1 : -1;
-    const seq = [];
-    for (let i = idx; i !== idx2; i += dir) {
-      const seg = dir > 0 ? i : i - 1;
-      seq.push({ from: l.stops[i], to: l.stops[i + dir], km: l.km[seg], mins: l.mins[seg], sc: (l.sc && l.sc[seg]) || [{ at: 0, tag: 'town' }], pass: (l.pass && l.pass[seg]) || [], dir });
-    }
-    RIDE.seq = seq; RIDE.si = 0;
-    RIDE.side = 'right';
-    $('rideInfo').innerHTML = '<span class="rl" style="--c:' + l.color + '">' + trainIcon(l) + ' ' + TABI.ruby(l.name) + '</span> <span>' + TABI.ruby(TABI.stations[g.to].name) + ' ゆき</span>';
-    $('rideBtn').hidden = false; $('rideBtn').textContent = l.kind === 'ferry' ? '⛴️ のる！' : '🚪 のる！';
-    $('rideFast').hidden = true; $('rideSkip').hidden = true;
-    TABI.say(TABI.stations[g.from].kana + ' えき。' + TABI.plain(l.name) + ' が きます。');
-    if (!S.stamps[g.from]) { S.stamps[g.from] = Date.now(); TABI.store(); }
-    caption('🚉 ' + TABI.ruby(TABI.stations[g.from].name) + ' えき の ホーム。' + (RIDE.legIdx ? 'のりかえ だよ！' : '') + ' ' + TABI.ruby(l.name) + ' が くるよ。', 4);
-    RIDE.fast = 1;
-  }
-  $('rideBtn').onclick = () => {
-    if (RIDE.phase === 'platform' && RIDE.doors < 1) { RIDE.want = true; TABI.sfx.tap(); return; }
-    if (RIDE.phase === 'platform' && RIDE.doors >= 1) {
-      RIDE.want = false;
-      TABI.sfx.melody();
-      RIDE.phase = 'board'; RIDE.t = 0;
-      $('rideBtn').hidden = true;
-    } else if (RIDE.phase === 'arrived') {
-      nextLeg();
+  // world.js: じめん の せんろ の ところ を たいら に する（もりど・きりどおし）
+  TABI.trackCut = function (a, N, cell, h) {
+    if (!SEGS.length || cell > 60) return;
+    const n1 = N + 1;
+    // タイル に せんろ が ある？
+    const ax = Math.floor((a.mx - 40) / GC), bx = Math.floor((a.mx + a.s + 40) / GC), ay = Math.floor((a.my - 40) / GC), by = Math.floor((a.my + a.s + 40) / GC);
+    let any = false;
+    for (let gy = ay; gy <= by && !any; gy++) for (let gx = ax; gx <= bx; gx++) if (grid.has(gx + ':' + gy)) { any = true; break; }
+    if (!any) return;
+    const R2 = Math.max(24, cell * 0.8) / a.k;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const mx = a.mx + i * cell / a.k, my = a.my + j * cell / a.k;
+      const n = nearest(mx, my, R2);
+      if (!n || n.f !== 'G' || n.sg.line.kind === 'ferry') continue;
+      const d = n.d * a.k, hw = halfW(n.sg.line) + 1;
+      const w = d < hw ? 1 : d < hw + 16 ? 1 - (d - hw) / 16 : 0;
+      if (w <= 0) continue;
+      const k = j * n1 + i, tgt = n.h - 0.9;
+      h[k] = h[k] + (tgt - h[k]) * w * w * (3 - 2 * w);
     }
   };
-  $('rideFast').onclick = () => { RIDE.fast = RIDE.fast === 1 ? 4 : 1; $('rideFast').classList.toggle('on', RIDE.fast > 1); TABI.sfx.tap(); };
-  $('rideSkip').onclick = () => { TABI.sfx.tap(); RIDE.pos = Math.max(RIDE.pos, 0.97); };
-  $('rideEnd').onclick = () => { // ちず に もどる（とちゅう で おりる）
-    TABI.sfx.tap();
-    if (RIDE.phase === 'run' || RIDE.phase === 'board') return TABI.toast('はしって いる あいだ は おりられないよ。つぎ の えき まで まってね。');
-    finish(RIDE.leg.from, true);
+
+  // ================= ホーム =================
+  const PLAT = [];
+  function platLen(l) { return { shinkansen: 260, limited: 200, rapid: 200, local: 180, tram: 22, ferry: 40 }[l.kind] || 180; }
+  function trackOff(l) { return l.kind === 'shinkansen' ? 2.15 : l.kind === 'tram' ? 1.6 : 2.0; }
+  function buildPlatforms(l) {
+    l.plats = [];
+    l.stops.forEach((sid, j) => {
+      const G = l.gS[j], p = atG(l, G);
+      const pa = atG(l, Math.max(0, G - 60)), pb = atG(l, Math.min(l.glen, G + 60));
+      let tx = pb.mx - pa.mx, tz = pb.my - pa.my; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const k = kAt(GEO.unmerc(p.mx, p.my)[0]);
+      const pl = { line: l, sid, j, G, mx: p.mx, my: p.my, k, h: p.h, f: p.f, tx, tz, L: platLen(l), W: l.kind === 'shinkansen' ? 5 : l.kind === 'tram' ? 2.4 : 4, off: trackOff(l) + (l.kind === 'tram' ? 2.6 : 3.7) };
+      pl.off += pl.W / 2 - 2;
+      l.plats.push(pl); PLAT.push(pl);
+    });
+  }
+  // ホーム の ばしょ（せかい）。side: +1 ひだり がわ（すすむ ほう から みて）
+  TABI.platformOf = function (lineId, sid) {
+    const l = TABI.lines.find((x) => x.id === lineId); if (!l || !l.plats) return null;
+    return l.plats.find((p) => p.sid === sid) || null;
   };
+  TABI.platforms = PLAT;
 
-  function nextLeg() {
-    RIDE.legIdx++;
-    if (RIDE.legIdx >= RIDE.route.legs.length) finish(RIDE.dest);
-    else { TABI.sfx.chime(); startLeg(); }
+  // ================= 3D: せんろ の かたち =================
+  const COL = {
+    ballast: rgb('#8d857b'), ballastD: rgb('#6f675e'), slope: rgb('#7d8a5a'), sleeper: rgb('#5b4d43'), rail: rgb('#b9bcc2'), railS: rgb('#6b5a4c'),
+    deck: rgb('#c9c7c0'), deckS: rgb('#aeaca5'), wall: rgb('#dad8d0'), pier: rgb('#bdbab2'), pole: rgb('#8f9499'), wire: rgb('#3b3b3b'),
+    portal: rgb('#a7a59c'), dark: [0.04, 0.04, 0.05], plat: rgb('#d8d2c4'), platEdge: rgb('#f2d23a'), roof: rgb('#6f7b86'), roofU: rgb('#e9e6df'), fence: rgb('#9aa4aa'),
+    pierWood: rgb('#8a6a48'),
+  };
+  // しかくい めん（out の ほう を おもて に する）
+  function quad(mb, a, b, c, d, col, out, g) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * out[0] + ny * out[1] + nz * out[2] < 0) mb.poly([a, d, c, b], col, g); else mb.poly([a, b, c, d], col, g);
   }
-  function finish(sid, aborted) {
-    RIDE.on = false; cancelAnimationFrame(raf);
-    $('ride').hidden = true; TABI.hush();
-    if (!aborted) { S.rides++; S.km += Math.round(RIDE.route.km); }
-    S.station = sid; TABI.store();
-    if (RIDE.cb) RIDE.cb(sid);
+  // そって のびる おび（o: よこ の ずれ、y: たかさ）。hint=[よこ, うえ]
+  function band(mb, smp, o1, y1, o2, y2, col, hint) {
+    for (let i = 0; i < smp.length - 1; i++) {
+      const p = smp[i], q = smp[i + 1];
+      const P = (s, o, y) => [s.x + s.lx * o, s.y + y, s.z + s.lz * o];
+      const out = [p.lx * hint[0], hint[1], p.lz * hint[0]];
+      quad(mb, P(p, o1, y1), P(p, o2, y2), P(q, o2, y2), P(q, o1, y1), col, out);
+    }
   }
-  function caption(html, secs) { RIDE.caption = { html, t: secs || 5 }; $('rideCap').innerHTML = html; $('rideCap').classList.add('show'); }
-
-  function step(dt) {
-    RIDE.t += dt;
-    const g = RIDE.leg, l = g.line;
-    if (RIDE.caption) { RIDE.caption.t -= dt; if (RIDE.caption.t <= 0) { RIDE.caption = null; $('rideCap').classList.remove('show'); } }
-    if (RIDE.phase === 'platform') {
-      // でんしゃ が はいって くる
-      RIDE.trainX = Math.max(0, RIDE.trainX - dt * Math.max(0.05, RIDE.trainX * 0.9));
-      if (RIDE.trainX < 0.01) { RIDE.trainX = 0; RIDE.doors = Math.min(1, RIDE.doors + dt * 1.5); if (RIDE.doors >= 1 && RIDE.want) $('rideBtn').onclick(); }
-      if (RIDE.trainX > 0.5 && Math.random() < dt * 3) clack(l, 0.6);
-    } else if (RIDE.phase === 'board') {
-      RIDE.doors = Math.max(0, RIDE.doors - dt * 1.2);
-      if (RIDE.t > 2.2) {
-        RIDE.phase = 'run'; RIDE.t = 0; RIDE.pos = 0;
-        $('rideFast').hidden = false; $('rideSkip').hidden = false;
-        segStart();
-      }
-    } else if (RIDE.phase === 'run') {
-      const s = RIDE.seq[RIDE.si];
-      const dur = TABI.clamp(s.mins * 0.32, 10, 34) / RIDE.fast;
-      RIDE.pos += dt / dur;
-      // はやさ（だいけい）
-      const vmax = l.vmax, a = 0.12;
-      RIDE.v = vmax * Math.min(1, RIDE.pos / a, (1 - RIDE.pos) / a);
-      RIDE.scroll += RIDE.v * dt * (RIDE.fast > 1 ? 2.5 : 1) * 0.9;
-      // けしき の きりかえ
-      for (const e of s.sc) {
-        if (e.at <= RIDE.pos && !RIDE.passed['sc' + e.at]) {
-          RIDE.passed['sc' + e.at] = 1; RIDE.tag = e.tag; RIDE.tagT = 0;
-          if (e.side) RIDE.side = e.side;
-          if (e.say) { caption('💬 ' + TABI.ruby(e.say), 6); TABI.say(e.say); }
-          if (e.tag === 'tunnel') tunnelWhoosh();
-        }
-      }
-      RIDE.tagT = (RIDE.tagT || 0) + dt;
-      // とおりすぎる えき
-      s.pass.forEach((p, k) => {
-        const at = (k + 1) / (s.pass.length + 1);
-        if (RIDE.pos > at && !RIDE.passed[p]) { RIDE.passed[p] = 1; caption('💨 ' + TABI.ruby(TABI.stations[p].name) + ' を つうか！' + (TABI.stations[p].fact ? '<br><small>' + TABI.ruby(TABI.stations[p].fact) + '</small>' : ''), 5); }
-      });
-      if (RIDE.pos > 0.86 && !RIDE.passed.ann) {
-        RIDE.passed.ann = 1;
-        const nm = TABI.stations[s.to];
-        TABI.sfx.chime();
-        caption('📢 まもなく ' + TABI.ruby(nm.name) + ' です。' + (nm.fact && !TABI.stations[s.to].region ? '<br><small>' + TABI.ruby(nm.fact) + '</small>' : ''), 5);
-        TABI.say('まもなく ' + nm.kana + ' です。');
-      }
-      // ガタンゴトン
-      RIDE.clk = (RIDE.clk || 0) + dt * RIDE.v / 25;
-      if (RIDE.clk > 1) { RIDE.clk = 0; if (l.kind !== 'ferry') clack(l, Math.min(1, RIDE.v / 120)); else TABI.noise(0, 0.5, 0.05, 300, 0.5); }
-      if (RIDE.pos >= 1) {
-        RIDE.si++;
-        if (RIDE.si < RIDE.seq.length) {
-          // とちゅう の えき に とまる
-          RIDE.pos = 0; RIDE.passed = {}; segStart(true);
+  const CH = 400;
+  const chunks = new Map();
+  function sampleRange(sg, s0, s1, a, step) {
+    const out = [];
+    const n = Math.max(1, Math.ceil((s1 - s0) / step));
+    for (let q = 0; q <= n; q++) {
+      const s = s0 + (s1 - s0) * q / n, p = at(sg, s);
+      const x = (p.mx - a.mx) * a.k, z = (p.my - a.my) * a.k;
+      out.push({ s, x, z, y: p.h, f: p.f, tx: p.tx, tz: p.tz, lx: p.tz, lz: -p.tx, mx: p.mx, my: p.my });
+    }
+    return out;
+  }
+  function groundAtM(mx, my) {
+    const [x, z] = GEO.mToW(mx, my);
+    return WORLD.loaded(x, z) ? WORLD.ground(x, z) : null;
+  }
+  function buildChunk(sg, c) {
+    const l = sg.line;
+    if (l.kind === 'ferry') return { empty: true };
+    const s0 = c * CH, s1 = Math.min(sg.len, s0 + CH);
+    const p0 = at(sg, s0);
+    const a = { mx: p0.mx, my: p0.my, k: kAt(GEO.unmerc(p0.mx, p0.my)[0]) };
+    const all = sampleRange(sg, s0, s1, a, l.kind === 'tram' ? 4 : 6);
+    const mb = new MB(), TO = trackOff(l), shin = l.kind === 'shinkansen', tram = l.kind === 'tram';
+    let haveGround = true;
+    // flag ごと に わける
+    const runs = [];
+    let cur = null;
+    for (const p of all) {
+      const f = p.f === 'T' ? 'T' : p.f === 'B' ? 'B' : 'G';
+      if (!cur || cur.f !== f) { if (cur) cur.pts.push(p); cur = { f, pts: [p] }; runs.push(cur); } else cur.pts.push(p);
+    }
+    for (const r of runs) {
+      const smp = r.pts;
+      if (smp.length < 2) continue;
+      if (r.f === 'T') continue;
+      if (r.f === 'G') {
+        if (tram) {
+          band(mb, smp, -TO - 1.3, 0.02, TO + 1.3, 0.02, rgb('#7d7a76'), [0, 1]);
         } else {
-          RIDE.phase = 'arrived'; RIDE.v = 0; RIDE.doors = 0;
-          $('rideFast').hidden = true; $('rideSkip').hidden = true;
-          const last = RIDE.legIdx >= RIDE.route.legs.length - 1;
-          $('rideBtn').hidden = false; $('rideBtn').textContent = last ? '🚶 おりる！' : '🔁 のりかえ！';
-          const nm = TABI.stations[g.to];
-          caption('🛑 ' + TABI.ruby(nm.name) + ' に つきました！' + (last ? '' : ' ここで のりかえ。'), 6);
-          TABI.say(nm.kana + ' に つきました。' + (last ? '' : 'のりかえ です。'));
-          S.lineRide[l.id] = (S.lineRide[l.id] || 0) + 1; TABI.store();
-        }
-      }
-    } else if (RIDE.phase === 'arrived') {
-      RIDE.doors = Math.min(1, RIDE.doors + dt);
-    }
-  }
-  function segStart(stopover) {
-    const s = RIDE.seq[RIDE.si], l = RIDE.leg.line;
-    RIDE.tag = s.sc[0].tag;
-    if (stopover) { TABI.sfx.chime(); caption('🚉 ' + TABI.ruby(TABI.stations[s.from].name) + ' に とまって、また しゅっぱつ！', 4); if (!S.stamps[s.from]) { S.stamps[s.from] = Date.now(); TABI.store(); } }
-    else {
-      const msg = 'この ' + (l.kind === 'ferry' ? 'ふね' : 'でんしゃ') + ' は ' + TABI.plain(l.name) + '、' + TABI.stations[RIDE.leg.to].kana + ' ゆき です。つぎ は ' + TABI.stations[s.to].kana + ' です。';
-      TABI.say(msg);
-      caption('📢 ' + TABI.ruby(l.name) + '、' + TABI.ruby(TABI.stations[RIDE.leg.to].name) + ' ゆき。つぎ は ' + TABI.ruby(TABI.stations[s.to].name) + '。', 5);
-      if (l.kind === 'ferry') TABI.sfx.horn(); else TABI.sfx.whistle();
-    }
-  }
-  function clack(l, v) {
-    const f = l.kind === 'shinkansen' ? 0.5 : 1;
-    TABI.noise(0, 0.07, 0.12 * v * f, 180, 1.2); TABI.noise(0.11, 0.07, 0.1 * v * f, 160, 1.2);
-  }
-  function tunnelWhoosh() { TABI.noise(0, 1.2, 0.15, 300, 0.4); }
-
-  // ---------- え を かく ----------
-  function hsh(n) { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
-  function ridge(x, base, amp, f) { // とおく の やま の かたち
-    return base - amp * (0.55 * Math.sin(x * f + 1.3) * 0.5 + 0.5 * Math.sin(x * f * 2.3 + 0.7) * 0.3 + Math.abs(Math.sin(x * f * 0.7)) * 0.6);
-  }
-  function skyCols() {
-    const m = S.clock % 1440, h = m / 60;
-    if (h < 5 || h > 19.5) return ['#0b1330', '#1d2a55', true];
-    if (h < 6.5 || h > 17.5) return ['#3a4b8a', '#f3a26b', false];
-    return ['#5aa7f0', '#cfe8ff', false];
-  }
-  function draw() {
-    const W = rw, Hh = rh, c = rx, g = RIDE.leg, l = g.line;
-    c.clearRect(0, 0, W, Hh);
-    const [sTop, sBot, night] = skyCols();
-    if (RIDE.phase === 'platform' || RIDE.phase === 'board' || RIDE.phase === 'arrived') return drawPlatform(c, W, Hh, l, night, sTop, sBot);
-    const tag = RIDE.tag, sc = RIDE.scroll;
-    const tunnel = tag === 'tunnel';
-    // そと
-    const gr = c.createLinearGradient(0, 0, 0, Hh * 0.6); gr.addColorStop(0, sTop); gr.addColorStop(1, sBot);
-    c.fillStyle = gr; c.fillRect(0, 0, W, Hh);
-    const hor = Hh * 0.58;
-    if (!tunnel) {
-      // くも
-      c.fillStyle = night ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.8)';
-      for (let k = 0; k < 5; k++) { const x = ((k * 330 - sc * 0.02) % (W + 300) + W + 300) % (W + 300) - 150; c.beginPath(); c.ellipse(x, Hh * 0.12 + k % 3 * 30, 70, 18, 0, 0, 7); c.ellipse(x + 40, Hh * 0.12 + k % 3 * 30 - 10, 45, 16, 0, 0, 7); c.fill(); }
-      if (night) { c.fillStyle = '#fff8'; for (let k = 0; k < 40; k++) c.fillRect(hsh(k) * W, hsh(k + 9) * Hh * 0.4, 2, 2); }
-      // ふじさん・かざん
-      if (tag === 'fuji' || tag === 'volcano') {
-        const fx = W * 0.65 - (RIDE.tagT || 0) * W * 0.025;
-        const fh = tag === 'fuji' ? Hh * 0.42 : Hh * 0.3, fw = tag === 'fuji' ? W * 0.55 : W * 0.4;
-        c.fillStyle = night ? '#1b2440' : tag === 'fuji' ? '#5d73a8' : '#6b6a72';
-        c.beginPath(); c.moveTo(fx - fw / 2, hor); c.quadraticCurveTo(fx - fw * 0.12, hor - fh * 0.9, fx - fw * 0.06, hor - fh); c.lineTo(fx + fw * 0.06, hor - fh); c.quadraticCurveTo(fx + fw * 0.12, hor - fh * 0.9, fx + fw / 2, hor); c.fill();
-        if (tag === 'fuji' && (TABI.season() !== 1)) { c.fillStyle = '#f4f7ff'; c.beginPath(); c.moveTo(fx - fw * 0.2, hor - fh * 0.62); c.quadraticCurveTo(fx - fw * 0.1, hor - fh * 0.92, fx - fw * 0.06, hor - fh); c.lineTo(fx + fw * 0.06, hor - fh); c.quadraticCurveTo(fx + fw * 0.1, hor - fh * 0.9, fx + fw * 0.2, hor - fh * 0.62); for (let k = 0; k < 6; k++) c.lineTo(fx + fw * 0.2 - k * fw * 0.08, hor - fh * (0.62 + (k % 2) * 0.06)); c.fill(); }
-        if (tag === 'volcano') { c.fillStyle = 'rgba(120,115,110,0.7)'; for (let k = 0; k < 6; k++) { c.beginPath(); c.arc(fx + k * 18 + Math.sin(RIDE.tagT + k) * 6, hor - fh - 20 - k * 26, 22 + k * 8, 0, 7); c.fill(); } }
-      }
-      // とおく の やま
-      const mt = tag === 'snowmt' || tag === 'mountain' || tag === 'hills';
-      c.fillStyle = night ? '#141c34' : mt ? '#6f8bb5' : '#93aacb';
-      c.beginPath(); c.moveTo(0, hor);
-      for (let x = 0; x <= W; x += 8) c.lineTo(x, ridge(x + sc * 0.05, hor - (mt ? Hh * 0.12 : 0), mt ? Hh * 0.18 : Hh * 0.06, 0.008));
-      c.lineTo(W, hor); c.fill();
-      if (tag === 'snowmt') {
-        c.fillStyle = '#eef3fb';
-        for (let x = 0; x <= W; x += 8) { const y = ridge(x + sc * 0.05, hor - Hh * 0.12, Hh * 0.18, 0.008); if (y < hor - Hh * 0.22) c.fillRect(x, y, 8, 10); }
-      }
-      // なか の けしき
-      const mid = hor;
-      const gcol = TABI.season() === 3 && (tag === 'snowmt' || l.id === 'tohoku' || l.id === 'hakodateliner') ? '#e6ebf2' : ['#9ccf6d', '#6fae4a', '#c8b26a', '#b7b08c'][TABI.season()];
-      if (tag === 'sea' || tag === 'ocean' || tag === 'lake') {
-        c.fillStyle = night ? '#0d1f3a' : '#3d8fd1'; c.fillRect(0, mid - 4, W, Hh - mid);
-        c.fillStyle = 'rgba(255,255,255,0.5)';
-        for (let k = 0; k < 30; k++) { const x = ((hsh(k) * W * 2 - sc * (0.3 + hsh(k + 3) * 0.3)) % W + W) % W, y = mid + 6 + hsh(k + 7) * (Hh - mid) * 0.5; c.fillRect(x, y, 18, 2); }
-        if (tag === 'ocean') { // ふね から みる しま
-          c.fillStyle = night ? '#18263f' : '#4c7a52';
-          c.beginPath(); c.ellipse(W * 0.7 - (RIDE.pos || 0) * W * 0.3, mid, W * 0.35, Hh * 0.12, 0, Math.PI, 0); c.fill();
+          const bw = TO + 2.0;
+          band(mb, smp, -bw, -0.12, bw, -0.12, COL.ballast, [0, 1]);
+          band(mb, smp, bw, -0.12, bw + 2.6, -1.4, COL.ballastD, [1, 1]);
+          band(mb, smp, -bw - 2.6, -1.4, -bw, -0.12, COL.ballastD, [-1, 1]);
+          band(mb, smp, bw + 2.6, -1.4, bw + 6.5, -4.2, COL.slope, [1, 1]);
+          band(mb, smp, -bw - 6.5, -4.2, -bw - 2.6, -1.4, COL.slope, [-1, 1]);
         }
       } else {
-        c.fillStyle = tag === 'field' || tag === 'tea' ? gcol : tag === 'city' ? '#a7a7a3' : gcol;
-        c.fillRect(0, mid, W, Hh - mid);
-        drawMid(c, W, Hh, mid, tag, sc, night);
+        // こうか（ビアダクト）
+        const dw = TO + (shin ? 3.6 : 2.8);
+        band(mb, smp, -dw, -0.15, dw, -0.15, COL.deck, [0, 1]);
+        band(mb, smp, dw, -1.9, dw, -0.15, COL.deckS, [1, 0]);
+        band(mb, smp, -dw, -0.15, -dw, -1.9, COL.deckS, [-1, 0]);
+        band(mb, smp, dw, -1.9, -dw, -1.9, COL.deckS, [0, -1]);
+        const wh = shin ? 1.9 : 0.9;
+        for (const sd of [1, -1]) {
+          band(mb, smp, sd * dw, -0.15, sd * dw, wh, COL.wall, [sd, 0]);
+          band(mb, smp, sd * (dw - 0.3), wh, sd * (dw - 0.3), -0.15, COL.wall, [-sd, 0]);
+          band(mb, smp, sd * dw, wh, sd * (dw - 0.3), wh, COL.wall, [0, 1]);
+        }
+        // はしら
+        const start = Math.ceil(smp[0].s / 30) * 30;
+        for (let s = start; s <= smp[smp.length - 1].s; s += 30) {
+          const p = at(sg, s), x = (p.mx - a.mx) * a.k, z = (p.my - a.my) * a.k;
+          const g = groundAtM(p.mx, p.my);
+          if (g === null) haveGround = false;
+          const bot = g === null ? p.h - 45 : Math.min(g - 1, p.h - 3);
+          mb.xf(M4.C(M4.T(x, 0, z), M4.RY(Math.atan2(p.tx, p.tz))));
+          mb.box(0, bot, 0, shin ? 7 : 5.5, p.h - 1.9 - bot, 1.8, COL.pier);
+          mb.box(0, p.h - 3.2, 0, dw * 2 - 0.5, 1.3, 2.2, COL.pier);
+          mb.xf(null);
+        }
       }
-      if (tag === 'river' || tag === 'lake') {
-        c.fillStyle = night ? '#0d1f3a' : '#4a9ad8';
-        c.fillRect(0, Hh * 0.7, W, Hh * 0.3);
+      // まくらぎ と レール
+      for (const sd of tram ? [0] : [1, -1]) {
+        const o = sd * TO;
+        if (!tram) band(mb, smp, o - 1.25, -0.02, o + 1.25, -0.02, COL.sleeper, [0, 1]);
+        for (const rs of [-0.72, 0.72]) {
+          band(mb, smp, o + rs - 0.05, tram ? 0.06 : 0.16, o + rs + 0.05, tram ? 0.06 : 0.16, COL.rail, [0, 1]);
+          if (!tram) { band(mb, smp, o + rs + 0.05, 0.16, o + rs + 0.05, -0.02, COL.railS, [1, 0]); band(mb, smp, o + rs - 0.05, -0.02, o + rs - 0.05, 0.16, COL.railS, [-1, 0]); }
+        }
       }
-      // ちかく（でんちゅう・へい）
-      const nearY = Hh * 0.72;
-      if (l.kind === 'shinkansen' && tag !== 'river' && tag !== 'lake' && tag !== 'sea') {
-        c.fillStyle = '#c7c9cc'; c.fillRect(0, nearY + Hh * 0.04, W, Hh);
+      // でんちゅう と かせん
+      const poleStep = tram ? 40 : 50;
+      const start = Math.ceil(smp[0].s / poleStep) * poleStep;
+      for (let s = start; s <= smp[smp.length - 1].s; s += poleStep) {
+        const p = at(sg, s), x = (p.mx - a.mx) * a.k, z = (p.my - a.my) * a.k;
+        mb.xf(M4.C(M4.T(x, p.h, z), M4.RY(Math.atan2(p.tx, p.tz))));
+        const sides = tram ? [1] : [1, -1];
+        for (const sd of sides) {
+          const px = -sd * (TO + (r.f === 'B' ? (shin ? 3.3 : 2.5) : 2.8));
+          mb.cyl(px, -0.2, 0, 0.16, 0.13, 7.4, 5, COL.pole);
+          mb.box(px / 2 + (tram ? 0 : 0), 6.6, 0, Math.abs(px) + 0.4, 0.18, 0.18, COL.pole);
+        }
+        mb.xf(null);
       }
-      if (l.kind !== 'ferry') {
-        c.fillStyle = '#3b3b3b';
-        const gap = 260;
-        for (let k = -1; k < W / gap + 2; k++) { const x = (k * gap - sc * 6) % (W + gap); const xx = ((x % (W + gap)) + W + gap) % (W + gap) - gap / 2; c.fillRect(xx, Hh * 0.25, 10, Hh); c.fillRect(xx - 30, Hh * 0.28, 70, 5); }
-        c.strokeStyle = '#222'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, Hh * 0.29); c.lineTo(W, Hh * 0.29); c.stroke();
-      } else {
-        c.fillStyle = '#e8e8e8'; c.fillRect(0, Hh * 0.8, W, Hh * 0.2); c.fillStyle = '#c9cfd6'; for (let x = 0; x < W; x += 40) c.fillRect(x, Hh * 0.68, 4, Hh * 0.12); c.fillRect(0, Hh * 0.68, W, 5);
-      }
-      // はやい とき の ぶれ
-      if (RIDE.v > 200) { c.fillStyle = 'rgba(255,255,255,0.08)'; for (let k = 0; k < 6; k++) c.fillRect(0, Hh * (0.62 + k * 0.05), W, 2); }
-    } else {
-      c.fillStyle = '#101010'; c.fillRect(0, 0, W, Hh);
-      c.fillStyle = '#ffcf6a';
-      const gap = 300;
-      for (let k = -1; k < W / gap + 2; k++) { const x = (((k * gap - sc * 6) % (W + gap)) + W + gap) % (W + gap) - gap / 2; c.fillRect(x, Hh * 0.35, 40, 8); }
-      c.fillStyle = '#2a2a2a'; for (let k = 0; k < W; k += 60) c.fillRect((k - sc * 6 % 60 + 60) % W, Hh * 0.6, 30, 3);
+      for (const sd of tram ? [0] : [1, -1]) band(mb, smp, sd * TO - 0.04, 5.6, sd * TO + 0.04, 5.6, COL.wire, [0, -1]);
     }
-    drawInterior(c, W, Hh, l, night);
+    // トンネル の いりぐち
+    for (let i = 1; i < all.length; i++) {
+      const p = all[i - 1], q = all[i];
+      if ((p.f === 'T') === (q.f === 'T')) continue;
+      const o = p.f === 'T' ? q : p, dir = p.f === 'T' ? -1 : 1; // トンネル が ある ほう
+      mb.xf(M4.C(M4.T(o.x, o.y, o.z), M4.RY(Math.atan2(o.tx * dir, o.tz * dir))));
+      const w = TO * 2 + 7;
+      mb.box(0, -2, 1.2, w + 6, 12, 2.4, COL.portal);
+      mb.box(0, -0.3, 0.02, w - 1.5, 7.2, 0.1, COL.dark);
+      mb.box(0, -2, 8, w + 6, 12, 14, shade(COL.portal, 0.8));
+      mb.xf(null);
+    }
+    // ホーム
+    for (const pl of l.plats || []) {
+      const G0 = sg.g0 + s0, G1 = sg.g0 + s1;
+      const last = sg.i === l.segs.length - 1 && s1 >= sg.len - 0.01;
+      if (pl.G >= G0 - 0.01 && (pl.G < G1 - 0.01 || (last && pl.G <= G1 + 1))) platformMesh(mb, pl, a);
+    }
+    return { mesh: ENG.upload(mb), a, haveGround, cx: (all[all.length >> 1].mx), cy: all[all.length >> 1].my };
   }
-  function drawMid(c, W, Hh, mid, tag, sc, night) {
-    const sp = 0.6;
-    if (tag === 'city' || tag === 'town' || tag === 'street' || tag === 'hills') {
-      const tall = tag === 'city' ? 1 : tag === 'town' ? 0.35 : 0.2;
-      for (let k = 0; k < 40; k++) {
-        const bw = 40 + hsh(k) * 60, bh = (30 + hsh(k + 1) * 140) * tall + 20;
-        const x = ((k * 70 - sc * sp) % (40 * 70) + 40 * 70) % (40 * 70) - 80;
-        if (x > W + 100) continue;
-        const col = night ? '#1c2235' : ['#d9d4c9', '#c4c9cf', '#e8e2d2', '#b9b2a6', '#f0ede6'][k % 5];
-        c.fillStyle = col; c.fillRect(x, mid - bh + 30, bw, bh);
-        c.fillStyle = night ? '#ffd27a' : '#8aa0b8';
-        for (let wy = mid - bh + 38; wy < mid + 20; wy += 14) for (let wx = x + 6; wx < x + bw - 8; wx += 12) if (!night || hsh(wx * wy) > 0.5) c.fillRect(wx, wy, 6, 6);
-        if (tag !== 'city') { c.fillStyle = night ? '#111827' : ['#4a4d55', '#8a3a2a', '#3d5a7a'][k % 3]; c.beginPath(); c.moveTo(x - 6, mid - bh + 30); c.lineTo(x + bw / 2, mid - bh + 10); c.lineTo(x + bw + 6, mid - bh + 30); c.fill(); }
-      }
+  function platformMesh(mb, pl, a) {
+    const l = pl.line, x = (pl.mx - a.mx) * a.k, z = (pl.my - a.my) * a.k;
+    const yaw = Math.atan2(pl.tx, pl.tz), y = pl.h, L = pl.L, Wd = pl.W;
+    mb.xf(M4.C(M4.T(x, y, z), M4.RY(yaw)));
+    if (l.kind === 'ferry') {
+      mb.box(0, -3, 0, 16, 3.6, L, COL.pierWood);
+      mb.xf(null); return;
     }
-    if (tag === 'field' || tag === 'tea' || tag === 'hills' || tag === 'mountain' || tag === 'snowmt' || tag === 'fuji' || tag === 'volcano') {
-      // き
-      for (let k = 0; k < 30; k++) {
-        const x = ((k * 120 + hsh(k) * 80 - sc * sp * 1.1) % (30 * 120) + 30 * 120) % (30 * 120) - 60;
-        if (x > W + 60) continue;
-        const s = 0.6 + hsh(k + 4);
-        const snow = TABI.season() === 3 && tag === 'snowmt';
-        c.fillStyle = night ? '#0e1a14' : snow ? '#dfe6ee' : ['#2f6b35', '#3f7f3a', '#28552e'][k % 3];
-        if (tag === 'mountain' || tag === 'snowmt') { c.beginPath(); c.moveTo(x, mid + 10); c.lineTo(x + 18 * s, mid - 60 * s); c.lineTo(x + 36 * s, mid + 10); c.fill(); }
-        else { c.beginPath(); c.arc(x, mid - 10 * s, 22 * s, 0, 7); c.fill(); }
-      }
-    }
-    if (tag === 'tea') {
-      c.fillStyle = night ? '#0e1a14' : '#2f6e2c';
-      for (let r = 0; r < 6; r++) { const y = mid + 20 + r * 22; for (let x = -((sc * (0.8 + r * 0.15)) % 50); x < W; x += 50) { c.beginPath(); c.ellipse(x, y, 22, 9, 0, Math.PI, 0); c.fill(); } }
-    }
-    if (tag === 'field') {
-      c.strokeStyle = 'rgba(0,0,0,0.12)'; c.lineWidth = 2;
-      for (let r = 0; r < 8; r++) { const y = mid + 15 + r * r * 4; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
-    }
-  }
-  function drawInterior(c, W, Hh, l, night) {
-    // かべ（まど の まわり）
-    const wall = l.kind === 'shinkansen' ? '#e9e6df' : l.kind === 'ferry' ? '#f2efe8' : l.kind === 'tram' ? '#d8c9a8' : '#dcdfe2';
-    c.fillStyle = wall;
-    const m = Math.min(W, Hh) * 0.06, ww = (W - m * 3) / 2;
-    c.beginPath(); c.rect(0, 0, W, Hh);
-    const wy = Hh * 0.1, wh = Hh * 0.58;
-    rr(c, m, wy, ww, wh, 26); rr(c, m * 2 + ww, wy, ww, wh, 26);
-    c.fill('evenodd');
-    c.strokeStyle = '#9aa0a6'; c.lineWidth = 6; c.beginPath(); rr(c, m, wy, ww, wh, 26); c.stroke(); c.beginPath(); rr(c, m * 2 + ww, wy, ww, wh, 26); c.stroke();
-    // まど の したの テーブル
-    c.fillStyle = '#8b6b4a'; c.fillRect(m * 0.6, wy + wh + 8, W - m * 1.2, 14);
-    // いす
-    const seat = l.kind === 'shinkansen' ? (l.train === 'e5' ? '#2f6a8a' : '#3a5c9c') : l.kind === 'limited' ? '#6a3f8a' : '#5d7a3e';
-    c.fillStyle = seat;
-    c.beginPath(); rr(c, W * 0.06, Hh * 0.82, W * 0.3, Hh * 0.3, 30); c.fill();
-    c.beginPath(); rr(c, W * 0.64, Hh * 0.82, W * 0.3, Hh * 0.3, 30); c.fill();
-    // えきべん
-    const eb = S.rideBento;
-    if (eb) { c.font = Math.round(Hh * 0.09) + 'px serif'; c.textAlign = 'center'; c.fillText(eb, W * 0.5, wy + wh + 6); }
-    // はやさ
-    c.fillStyle = 'rgba(0,0,0,0.55)'; c.beginPath(); rr(c, W - 170, 12, 156, 54, 14); c.fill();
-    c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'right'; c.fillText(Math.round(RIDE.v) + ' km/h', W - 28, 48);
-    // すすみぐあい
-    const s = RIDE.seq[RIDE.si];
-    if (s) {
-      const x0 = 20, x1 = Math.min(W - 200, 520), y = 40;
-      c.strokeStyle = '#fff'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
-      c.strokeStyle = l.color; c.lineWidth = 8; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + (x1 - x0) * RIDE.pos, y); c.stroke();
-      c.font = '22px sans-serif'; c.textAlign = 'center'; c.fillText(TABI.trainIcon(l), x0 + (x1 - x0) * RIDE.pos, y - 10);
-      c.fillStyle = '#fff'; c.strokeStyle = '#0008'; c.lineWidth = 4; c.font = 'bold 15px sans-serif';
-      c.textAlign = 'left'; c.strokeText(TABI.stations[s.from].kana, x0, y + 26); c.fillText(TABI.stations[s.from].kana, x0, y + 26);
-      c.textAlign = 'right'; c.strokeText(TABI.stations[s.to].kana, x1, y + 26); c.fillText(TABI.stations[s.to].kana, x1, y + 26);
-    }
-  }
-  function rr(c, x, y, w, h, r) { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-
-  // ---------- ホーム と でんしゃ（よこ から） ----------
-  function drawPlatform(c, W, Hh, l, night, sTop, sBot) {
-    const gr = c.createLinearGradient(0, 0, 0, Hh); gr.addColorStop(0, sTop); gr.addColorStop(1, sBot);
-    c.fillStyle = gr; c.fillRect(0, 0, W, Hh);
-    const ferry = l.kind === 'ferry';
-    const base = Hh * 0.66;
-    if (ferry) {
-      c.fillStyle = night ? '#0d1f3a' : '#3d8fd1'; c.fillRect(0, base - 10, W, Hh);
-      c.fillStyle = '#9a958c'; c.fillRect(0, base + 30, W, Hh);
-    } else {
-      // せんろ
-      c.fillStyle = '#6d6259'; c.fillRect(0, base + 8, W, 40);
-      c.fillStyle = '#3b3532'; for (let x = 0; x < W; x += 26) c.fillRect(x, base + 20, 14, 26);
-      c.fillStyle = '#9a9ea3'; c.fillRect(0, base + 14, W, 5); c.fillRect(0, base + 34, W, 5);
-      // ホーム
-      c.fillStyle = '#c9c2b4'; c.fillRect(0, base + 48, W, Hh); c.fillStyle = '#f2d33c'; c.fillRect(0, base + 56, W, 8);
+    const top = l.kind === 'tram' ? 0.3 : 1.05;
+    for (const sd of [1, -1]) {
+      const px = sd * pl.off;
+      mb.box(px, -4, 0, Wd, 4 + top, L, COL.plat);
+      mb.box(px - sd * (Wd / 2 - 0.3), top, 0, 0.5, 0.02, L, COL.platEdge);
       // やね
-      c.fillStyle = '#5f6670'; c.fillRect(0, 0, W, Hh * 0.07);
-      for (let x = 60; x < W; x += 260) { c.fillRect(x, 0, 10, base + 50); }
-      // えきめい ひょう
-      const st = TABI.stations[RIDE.phase === 'arrived' ? RIDE.leg.to : RIDE.leg.from];
-      const sx = W * 0.5, sy = Hh * 0.12;
-      c.fillStyle = '#fff'; c.beginPath(); rr(c, sx - 150, sy, 300, 70, 10); c.fill(); c.strokeStyle = l.color; c.lineWidth = 6; c.stroke();
-      c.fillStyle = '#222'; c.textAlign = 'center'; c.font = 'bold 32px sans-serif'; c.fillText(st.kana, sx, sy + 44);
-      c.font = '15px sans-serif'; c.fillText(TABI.kanji(st.name), sx, sy + 63);
+      const RL = Math.min(L * 0.5, 90);
+      for (let zz = -RL / 2; zz <= RL / 2; zz += 15) mb.cyl(px, top, zz, 0.12, 0.12, 3.2, 5, COL.fence);
+      mb.box(px, top + 3.2, 0, Wd + 0.6, 0.25, RL, COL.roof, 0, COL.roof);
+      // さく と ベンチ
+      mb.box(px + sd * (Wd / 2 - 0.05), top, 0, 0.08, 1.1, L, COL.fence);
+      mb.box(px, top, 8, 0.6, 0.45, 2.2, rgb('#3f7fc0'));
+      mb.box(px, top, -16, 0.6, 0.45, 2.2, rgb('#3f7fc0'));
+      // えきめい の かんばん
+      mb.box(px, top + 1.4, -2, 0.12, 0.9, 2.6, [0.97, 0.97, 0.97], 0.6);
+      mb.box(px, top + 0.2, -0.9, 0.1, 1.2, 0.1, COL.fence);
+      mb.box(px, top + 0.2, -3.1, 0.1, 1.2, 0.1, COL.fence);
     }
-    // でんしゃ
-    const tx = W * 0.05 + RIDE.trainX * W * 1.3;
-    drawTrain(c, l, tx, base, Math.min(1.25, Hh / 520), RIDE.doors, night);
-  }
-  const LIV = {
-    n700s: { body: '#f7f7f5', band: '#1f4fb4', band2: null, top: null, nose: 'long', win: '#22324a' },
-    n700k: { body: '#f4f2ea', band: '#1d2a6b', band2: '#b8963a', nose: 'long', win: '#22324a' },
-    e5: { body: '#f6f6f4', band: '#f19ab0', top: '#00905f', nose: 'long', win: '#22324a' },
-    e353: { body: '#f5f5f5', band: '#6c3d91', band2: '#f1c232', nose: 'short', win: '#1f2a3a' },
-    e235: { body: '#dfe3e6', band: '#1d4f9c', band2: '#f2e3b3', nose: 'flat', win: '#1f2a3a' },
-    e233g: { body: '#dfe3e6', band: '#7cc242', band2: '#009a5a', nose: 'flat', win: '#1f2a3a' },
-    e233c: { body: '#dfe3e6', band: '#f15a22', nose: 'flat', win: '#1f2a3a' },
-    e231: { body: '#dfe3e6', band: '#f68b1f', band2: '#2c8c3c', nose: 'flat', win: '#1f2a3a' },
-    j227: { body: '#e9eaeb', band: '#e60012', nose: 'flat', win: '#1f2a3a' },
-    j733: { body: '#dfe3e6', band: '#8a4fb0', band2: '#7cc242', nose: 'flat', win: '#1f2a3a' },
-    tram: { body: '#f2e9c9', band: '#3a8a3a', nose: 'tram', win: '#22324a' },
-    ferry: { body: '#ffffff', band: '#d23b2c', nose: 'ship', win: '#22324a' },
-    ferry2: { body: '#f6d34a', band: '#f39800', nose: 'ship', win: '#22324a' },
-  };
-  function drawTrain(c, l, x, base, s, doors, night) {
-    const L = LIV[l.train] || LIV.e235;
-    if (L.nose === 'ship') {
-      const w = 520 * s, h = 120 * s, y = base - h + 30;
-      c.fillStyle = L.body; c.beginPath(); c.moveTo(x, y + h * 0.4); c.lineTo(x + w, y + h * 0.4); c.lineTo(x + w - 40 * s, y + h); c.lineTo(x + 30 * s, y + h); c.closePath(); c.fill();
-      c.fillStyle = L.band; c.fillRect(x + 20 * s, y + h * 0.78, w - 70 * s, 10 * s);
-      c.fillStyle = '#f9f9f9'; c.fillRect(x + 60 * s, y, w * 0.6, h * 0.42);
-      c.fillStyle = L.win; for (let k = 0; k < 8; k++) c.fillRect(x + 75 * s + k * 38 * s, y + 14 * s, 26 * s, 18 * s);
-      c.fillStyle = L.band; c.fillRect(x + w * 0.45, y - 40 * s, 30 * s, 42 * s);
-      return;
-    }
-    const cars = l.kind === 'tram' ? 1 : 3, cw = (l.kind === 'tram' ? 300 : 420) * s, ch = 108 * s, y = base - ch + 8;
-    for (let k = 0; k < cars; k++) {
-      const cx = x + k * (cw + 8 * s);
-      if (cx > rw + 50) break;
-      const first = k === 0;
-      c.fillStyle = L.body;
-      c.beginPath();
-      if (first && L.nose === 'long') {
-        c.moveTo(cx + cw, y); c.lineTo(cx + 160 * s, y); c.quadraticCurveTo(cx + 40 * s, y + 10 * s, cx, y + ch * 0.85); c.lineTo(cx, y + ch); c.lineTo(cx + cw, y + ch);
-      } else if (first && L.nose === 'short') {
-        c.moveTo(cx + cw, y); c.lineTo(cx + 60 * s, y); c.quadraticCurveTo(cx + 5 * s, y + 10 * s, cx, y + ch * 0.6); c.lineTo(cx, y + ch); c.lineTo(cx + cw, y + ch);
-      } else { rr(c, cx, y, cw, ch, l.kind === 'tram' ? 20 * s : 10 * s); }
-      c.closePath(); c.fill();
-      if (L.top) { c.save(); c.clip(); c.fillStyle = L.top; c.fillRect(cx, y, cw, ch * 0.45); c.restore(); }
-      c.fillStyle = L.band; c.fillRect(cx + (first && L.nose === 'long' ? 20 * s : 0), y + ch * 0.62, cw - (first && L.nose === 'long' ? 20 * s : 0), 9 * s);
-      if (L.band2) { c.fillStyle = L.band2; c.fillRect(cx + (first ? 40 * s : 0), y + ch * 0.72, cw - (first ? 40 * s : 0), 6 * s); }
-      // まど
-      c.fillStyle = night ? '#ffe7a3' : L.win;
-      const wx0 = first && L.nose === 'long' ? 180 * s : first && L.nose === 'short' ? 80 * s : 20 * s;
-      if (l.kind === 'shinkansen' || l.kind === 'limited') for (let wx = cx + wx0; wx < cx + cw - 30 * s; wx += 34 * s) c.fillRect(wx, y + ch * 0.3, 24 * s, ch * 0.2);
-      else for (let wx = cx + wx0; wx < cx + cw - 50 * s; wx += 90 * s) c.fillRect(wx + 30 * s, y + ch * 0.22, 46 * s, ch * 0.3);
-      // ドア
-      const dpos = l.kind === 'shinkansen' || l.kind === 'limited' ? [cw - 50 * s] : l.kind === 'tram' ? [40 * s, cw - 80 * s] : [40 * s, cw / 2 - 20 * s, cw - 90 * s];
-      for (const dp of dpos) {
-        const dw = 44 * s, open = doors * dw * 0.5;
-        c.fillStyle = '#2a2a2a'; c.fillRect(cx + dp, y + ch * 0.18, dw, ch * 0.8);
-        c.fillStyle = L.body; c.fillRect(cx + dp - open, y + ch * 0.18, dw / 2, ch * 0.8); c.fillRect(cx + dp + dw / 2 + open, y + ch * 0.18, dw / 2, ch * 0.8);
-        c.fillStyle = night ? '#ffe7a3' : L.win; c.fillRect(cx + dp + 4 * s - open, y + ch * 0.24, dw / 2 - 8 * s, ch * 0.24); c.fillRect(cx + dp + dw / 2 + 4 * s + open, y + ch * 0.24, dw / 2 - 8 * s, ch * 0.24);
+    mb.xf(null);
+    // かいだん（ゆるい さか。こうか の えき は エレベーター）
+    for (const sd of [1, -1]) {
+      const px = sd * pl.off;
+      if (pl.f === 'B' || l.kind === 'tram') {
+        mb.xf(M4.C(M4.T(x, y, z), M4.RY(yaw)));
+        mb.box(px, -30, L / 2 - 4, 3, 33.5, 3, COL.wall); mb.box(px, top, L / 2 - 4, 2.6, 2.4, 2.6, [0.25, 0.3, 0.36], 0.5);
+        mb.xf(null);
+        continue;
       }
-      // しゃりん・パンタグラフ
-      c.fillStyle = '#333';
-      for (const wx of [40, 80, cw / s - 80, cw / s - 40]) { c.beginPath(); c.arc(cx + wx * s, y + ch + 2 * s, 11 * s, 0, 7); c.fill(); }
-      if (k === 1 || l.kind === 'tram') { c.strokeStyle = '#444'; c.lineWidth = 3 * s; c.beginPath(); c.moveTo(cx + cw * 0.4, y); c.lineTo(cx + cw * 0.5, y - 28 * s); c.lineTo(cx + cw * 0.6, y); c.moveTo(cx + cw * 0.42, y - 28 * s); c.lineTo(cx + cw * 0.58, y - 28 * s); c.stroke(); }
-      if (first) { c.fillStyle = '#ffe9a6'; c.beginPath(); c.arc(cx + (L.nose === 'long' ? 18 : 10) * s, y + ch * 0.8, 6 * s, 0, 7); c.fill(); }
+      const rise = top + 0.9;
+      mb.xf(M4.C(M4.T(x, y, z), M4.RY(yaw), M4.T(px, top - rise / 2 - 0.3, L / 2 + 6), M4.RX(Math.atan2(rise, 12))));
+      mb.box(0, 0, 0, Wd - 0.6, 0.3, 12.4, COL.plat);
+      mb.xf(null);
     }
   }
+  // ホーム の ゆか（せかい の ざひょう。げんてん が うごいたら つくりなおす）
+  function platFloors() {
+    WORLD.dropOwner('plat');
+    WORLD.setOwner('plat');
+    for (const pl of PLAT) {
+      const [x, z] = GEO.mToW(pl.mx, pl.my);
+      if (Math.abs(x) > 6000 || Math.abs(z) > 6000) continue;
+      const yaw = Math.atan2(pl.tx, pl.tz), top = pl.line.kind === 'tram' ? 0.3 : pl.line.kind === 'ferry' ? 0.6 : 1.05;
+      for (const sd of [1, -1]) {
+        const lx = pl.tz * sd * pl.off, lz = -pl.tx * sd * pl.off;
+        if (pl.line.kind === 'ferry') { if (sd < 0) continue; WORLD.addFloor({ x, z, w: 16, d: pl.L, r: yaw, y: pl.h + top }); continue; }
+        WORLD.addFloor({ x: x + lx, z: z + lz, w: pl.W, d: pl.L, r: yaw, y: pl.h + top });
+        // かいだん（ゆるい さか）
+        if (pl.f === 'B' || pl.line.kind === 'tram') continue;
+        const ex = x + lx + pl.tx * (pl.L / 2 + 6), ez = z + lz + pl.tz * (pl.L / 2 + 6), rise = top + 0.9;
+        WORLD.addFloor({ x: ex, z: ez, w: 12, d: pl.W - 0.6, r: yaw + Math.PI / 2, y: pl.h + top - rise / 2, slope: rise });
+      }
+    }
+    WORLD.setOwner(null);
+  }
+  GEO.onShift(() => { if (SEGS.length) platFloors(); });
+
+  // ---------- まわり の せんろ を つくる・すてる ----------
+  function updateChunks(x, z, budget) {
+    if (!SEGS.length) return;
+    const [mx, my] = GEO.wToM(x, z), k = GEO.o.k;
+    const R = 3000 / k, need = new Set(), cand = new Set();
+    // ちかく の マス に ある せんろ の くぎり
+    const ax = Math.floor((mx - R) / GC), bx = Math.floor((mx + R) / GC), ay = Math.floor((my - R) / GC), by = Math.floor((my + R) / GC);
+    for (let gy = ay; gy <= by; gy++) for (let gx = ax; gx <= bx; gx++) {
+      const a = grid.get(gx + ':' + gy); if (!a) continue;
+      for (let q = 0; q < a.length; q += 2) {
+        const sg = SEGS[a[q]], kk = a[q + 1];
+        const c0 = Math.floor(sg.s[kk] / CH), c1 = Math.floor(Math.min(sg.len - 0.01, sg.s[kk + 1]) / CH);
+        for (let c = c0; c <= c1; c++) cand.add(sg.id * 100000 + c);
+      }
+    }
+    let made = 0;
+    const todo = [];
+    for (const ck of cand) {
+      const sg = SEGS[Math.floor(ck / 100000)], c = ck % 100000;
+      const mid = at(sg, Math.min(sg.len, c * CH + CH / 2));
+      const d = Math.hypot(mid.mx - mx, mid.my - my) * k;
+      if (d > 3000) continue;
+      const key = sg.id + ':' + c;
+      need.add(key);
+      const e = chunks.get(key);
+      if (!e) todo.push({ d, sg, c, key });
+      else if (!e.empty && !e.haveGround && d < 1500) {
+        const mid2 = GEO.mToW(e.cx, e.cy);
+        if (WORLD.loaded(mid2[0], mid2[1])) todo.push({ d, sg, c, key, re: e });
+      }
+    }
+    todo.sort((p, q) => p.d - q.d);
+    for (const t of todo) {
+      if (made >= budget) break;
+      if (t.re && t.re.mesh) ENG.free(t.re.mesh);
+      chunks.set(t.key, buildChunk(t.sg, t.c)); made++;
+    }
+    for (const [key, e] of chunks) if (!need.has(key)) { if (e.mesh) ENG.free(e.mesh); chunks.delete(key); }
+    return todo.length - made;
+  }
+  TABI.RAILpending = 0;
+
+  // ================= 3D: でんしゃ の かたち =================
+  const LIV = {
+    n700s: { body: '#f7f7f5', band: '#1f4fb4', nose: 'long', win: '#1f2a3a', len: 25 },
+    n700k: { body: '#f4f2ea', band: '#1d2a6b', band2: '#b8963a', nose: 'long', win: '#1f2a3a', len: 25 },
+    e5: { body: '#f6f6f4', band: '#f19ab0', top: '#00905f', nose: 'long', win: '#1f2a3a', len: 25 },
+    e353: { body: '#f5f5f5', band: '#6c3d91', band2: '#f1c232', nose: 'short', win: '#1f2a3a', len: 20 },
+    e235: { body: '#dfe3e6', band: '#1d4f9c', band2: '#f2e3b3', nose: 'flat', win: '#1f2a3a', len: 20 },
+    e233g: { body: '#dfe3e6', band: '#7cc242', band2: '#009a5a', nose: 'flat', win: '#1f2a3a', len: 20 },
+    e233c: { body: '#dfe3e6', band: '#f15a22', nose: 'flat', win: '#1f2a3a', len: 20 },
+    e231: { body: '#dfe3e6', band: '#f68b1f', band2: '#2c8c3c', nose: 'flat', win: '#1f2a3a', len: 20 },
+    j227: { body: '#e9eaeb', band: '#e60012', nose: 'flat', win: '#1f2a3a', len: 20 },
+    j733: { body: '#dfe3e6', band: '#8a4fb0', band2: '#7cc242', nose: 'flat', win: '#1f2a3a', len: 20 },
+    tram: { body: '#f2e9c9', band: '#3a8a3a', nose: 'tram', win: '#22324a', len: 14 },
+    ferry: { body: '#ffffff', band: '#d23b2c', nose: 'ship', win: '#22324a', len: 46 },
+    ferry2: { body: '#f6d34a', band: '#f39800', nose: 'ship', win: '#22324a', len: 46 },
+  };
+  TABI.LIV = LIV;
+  const carCache = {};
+  function carCount(l) { return { shinkansen: 8, limited: 6, rapid: 6, local: 5, tram: 1, ferry: 1 }[l.kind] || 4; }
+  // cross section（みぎ がわ の はんぶん、した → うえ）
+  function section(kind) {
+    const W = kind === 'shin' ? 1.68 : 1.47;
+    if (kind === 'shin') return [[W - 0.25, 0.75], [W, 1.1], [W, 1.6], [W, 1.9], [W, 2.15], [W, 2.75], [W - 0.05, 3.0], [W - 0.35, 3.45], [W - 0.9, 3.62], [0, 3.66]];
+    return [[W - 0.2, 0.85], [W, 1.05], [W, 1.55], [W, 1.85], [W, 2.0], [W, 2.85], [W - 0.05, 3.2], [W - 0.4, 3.55], [W - 0.95, 3.72], [0, 3.75]];
+  }
+  function buildCar(liv, kind, head) {
+    const key = liv + ':' + head;
+    if (carCache[key]) return carCache[key];
+    const L = LIV[liv] || LIV.e235, mb = new MB();
+    const body = rgb(L.body), band = rgb(L.band), band2 = L.band2 ? rgb(L.band2) : null, top = L.top ? rgb(L.top) : null, win = rgb(L.win);
+    const len = L.len, shin = L.nose === 'long';
+    if (L.nose === 'ship') { buildShip(mb, L); return (carCache[key] = ENG.upload(mb)); }
+    const sec = section(shin ? 'shin' : 'conv');
+    const noseL = head ? (L.nose === 'long' ? 9 : L.nose === 'short' ? 3.2 : L.nose === 'tram' ? 0.9 : 0.6) : 0;
+    const z0 = -len / 2, z1 = len / 2;
+    // ドア と まど の もよう
+    const doorsAt = [];
+    if (L.nose === 'tram') doorsAt.push(-len / 2 + 2, len / 2 - 3.5);
+    else if (shin || L.nose === 'short') doorsAt.push(-len / 2 + 1.2);
+    else for (let q = 0; q < 4; q++) doorsAt.push(-len / 2 + 2.6 + q * (len - 5.2) / 3 - 0.65);
+    const isDoor = (z) => doorsAt.some((d) => z >= d && z < d + 1.3);
+    const winAt = (z) => {
+      if (isDoor(z)) return 'door';
+      if (shin) { const m = ((z + 100) % 1.05); return m < 0.62; }
+      if (L.nose === 'short') { const m = ((z + 100) % 1.8); return m < 1.4; }
+      const m = ((z + 100) % 2.25); return m < 1.55;
+    };
+    // せつめん の いろ
+    function colAt(y0, y1, z) {
+      const ym = (y0 + y1) / 2;
+      const w = winAt(z);
+      if (ym < 1.05) return shade(body, 0.55);
+      if (w === 'door') { if (ym > 2.05 && ym < 2.85 && !shin) return win; return shade(body, 0.92); }
+      if (shin) {
+        if (ym > 2.15 && ym < 2.75 && w) return win;
+        if (ym > 1.6 && ym < 1.9) return band;
+        if (band2 && ym > 1.9 && ym < 2.15) return band2;
+        if (top && ym > 2.75) return top;
+        return body;
+      }
+      if (L.nose === 'tram') { if (ym < 2.0) return band; if (ym > 2.0 && ym < 2.85 && w) return win; return body; }
+      if (ym > 2.0 && ym < 2.85 && w) return win;
+      if (ym > 1.55 && ym < 1.85) return band;
+      if (band2 && ym > 1.85 && ym < 2.0) return band2;
+      if (ym > 3.2 && !L.top) return shade(body, 0.8);
+      return body;
+    }
+    // ながさ ほうこう の くぎり
+    const zs = [];
+    const zb = z1 - noseL;
+    for (let z = z0; z < zb - 0.01; z += 0.35) zs.push(z);
+    zs.push(zb);
+    // 1つ の だん（z0→z1）を つくる
+    function ring(za, zb2, sa, sb) {
+      const n = sa.length;
+      for (let i = 0; i < n - 1; i++) {
+        for (const sd of [1, -1]) {
+          const a = [sd * sa[i][0], sa[i][1], za], b = [sd * sa[i + 1][0], sa[i + 1][1], za], c = [sd * sb[i + 1][0], sb[i + 1][1], zb2], d = [sd * sb[i][0], sb[i][1], zb2];
+          const col = colAt(sa[i][1], sa[i + 1][1], (za + zb2) / 2);
+          const out = [sd * (sa[i][0] + sa[i + 1][0]), (sa[i + 1][1] + sa[i][1]) / 2 - 1.8, 0];
+          quad(mb, a, b, c, d, col, out, col === win ? 0.9 : 0);
+        }
+      }
+    }
+    for (let q = 0; q < zs.length - 1; q++) ring(zs[q], zs[q + 1], sec, sec);
+    // うしろ の ふた
+    const capPts = (z, s, dir) => {
+      const pts = [];
+      for (const p of s) pts.push([p[0], p[1], z]);
+      for (let i = s.length - 2; i >= 0; i--) pts.push([-s[i][0], s[i][1], z]);
+      for (let i = 0; i < pts.length - 2; i++) quad(mb, pts[0], pts[i + 1], pts[i + 2], pts[i + 2], shade(body, 0.85), [0, 0, dir]);
+    };
+    capPts(z0, sec, -1);
+    if (!head) capPts(z1, sec, 1);
+    else {
+      // はな
+      const steps = L.nose === 'long' ? 14 : 5;
+      let prev = sec, pz = zb;
+      for (let q = 1; q <= steps; q++) {
+        const u = q / steps, z = zb + noseL * u;
+        let s;
+        if (L.nose === 'long') s = sec.map(([x, y]) => [x * (1 - 0.55 * u * u), Math.min(y, 0.75 + (y - 0.75) * (1 - Math.pow(u, 1.4) * 0.82))]);
+        else if (L.nose === 'short') s = sec.map(([x, y]) => [x * (1 - 0.18 * u * u), Math.min(y, 0.85 + (y - 0.85) * (1 - u * u * 0.4))]);
+        else s = sec.map(([x, y]) => [x * (1 - 0.06 * u), y - (y > 3 ? u * 0.15 : 0)]);
+        const n = s.length;
+        for (let i = 0; i < n - 1; i++) for (const sd of [1, -1]) {
+          const a = [sd * prev[i][0], prev[i][1], pz], b = [sd * prev[i + 1][0], prev[i + 1][1], pz], c = [sd * s[i + 1][0], s[i + 1][1], z], d = [sd * s[i][0], s[i][1], z];
+          const ym = (prev[i][1] + prev[i + 1][1]) / 2;
+          let col = ym < 1.05 ? shade(body, 0.55) : body;
+          if (L.nose === 'long') { if (u > 0.2 && u < 0.5 && ym > 1.9 && i >= n - 4) col = win; else if (ym > 1.55 && ym < 1.85 && u < 0.7) col = band; else if (top && ym > 2.4 && u < 0.6) col = top; }
+          else { if (ym > 2.0 && ym < 2.9) col = win; else if (ym > 1.5 && ym < 1.9) col = band; }
+          const out = [sd * (prev[i][0] + prev[i + 1][0]) * 0.5, ym - 1.8, 2.5];
+          quad(mb, a, b, c, d, col, out, col === win ? 0.4 : 0);
+        }
+        prev = s; pz = z;
+      }
+      capPts(pz, prev, 1);
+      // ライト
+      mb.box(-0.8, 1.2, pz - 0.1, 0.4, 0.22, 0.2, [1, 0.97, 0.85], 1);
+      mb.box(0.8, 1.2, pz - 0.1, 0.4, 0.22, 0.2, [1, 0.97, 0.85], 1);
+    }
+    // だいしゃ
+    const dk = rgb('#2b2b2e');
+    for (const zz of [-len / 2 + 2.6, len / 2 - 2.6 - noseL * 0.3]) {
+      mb.box(0, 0.05, zz, 2.2, 0.75, 2.8, dk);
+      for (const w of [-0.9, 0.9]) for (const sd of [1, -1]) mb.cyl(sd * 0.75, 0.42 + 0 * w, zz + w, 0.43, 0.43, 0.01, 8, dk);
+    }
+    // パンタグラフ（2りょうめ だけ に つけたい けど、かんたん の ため ぜんぶ の まんなか の くるま）
+    carCache[key] = ENG.upload(mb);
+    return carCache[key];
+  }
+  let pantoMesh = null;
+  function panto() {
+    if (pantoMesh) return pantoMesh;
+    const mb = new MB(), c = rgb('#555a60');
+    mb.box(0, 3.75, 0, 1.2, 0.25, 1.6, c);
+    mb.xf(M4.C(M4.T(0, 3.95, 0.5), M4.RX(0.9))); mb.box(0, 0, 0, 0.08, 1.4, 0.08, c); mb.xf(null);
+    mb.xf(M4.C(M4.T(0, 3.95, -0.5), M4.RX(-0.9))); mb.box(0, 0, 0, 0.08, 1.4, 0.08, c); mb.xf(null);
+    mb.box(0, 5.0, 0, 1.8, 0.08, 0.25, c);
+    return (pantoMesh = ENG.upload(mb));
+  }
+  function buildShip(mb, L) {
+    const body = rgb(L.body), band = rgb(L.band), win = rgb(L.win), hull = rgb('#2f4f7f');
+    const len = L.len, W = 5.5;
+    const secs = [];
+    for (let q = 0; q <= 12; q++) {
+      const z = -len / 2 + len * q / 12, u = q / 12;
+      const nar = u > 0.75 ? 1 - Math.pow((u - 0.75) / 0.25, 1.6) * 0.92 : u < 0.06 ? 0.85 + u * 2.5 : 1;
+      secs.push({ z, s: [[W * nar * 0.55, -2.2], [W * nar * 0.95, -0.6], [W * nar, 1.8], [0, 1.8]] });
+    }
+    for (let q = 0; q < secs.length - 1; q++) {
+      const A = secs[q], B = secs[q + 1];
+      for (let i = 0; i < A.s.length - 1; i++) for (const sd of [1, -1]) {
+        const a = [sd * A.s[i][0], A.s[i][1], A.z], b = [sd * A.s[i + 1][0], A.s[i + 1][1], A.z], c = [sd * B.s[i + 1][0], B.s[i + 1][1], B.z], d = [sd * B.s[i][0], B.s[i][1], B.z];
+        const ym = (A.s[i][1] + A.s[i + 1][1]) / 2;
+        const col = i === 2 ? body : ym < 0 ? hull : band;
+        quad(mb, a, b, c, d, col, [sd * (i < 2 ? 1 : 0), i === 2 ? 1 : 0, 0]);
+      }
+    }
+    quad(mb, [-W * 0.85, 1.8, -len / 2], [W * 0.85, 1.8, -len / 2], [W * 0.5, -2.2, -len / 2], [-W * 0.5, -2.2, -len / 2], body, [0, 0, -1]);
+    // ふね の うえ
+    mb.box(0, 1.8, -3, W * 1.6, 3, len * 0.55, body);
+    mb.box(0, 2.9, -3, W * 1.62, 0.9, len * 0.52, win, 0.8);
+    mb.box(0, 4.8, 0, W * 1.2, 2.4, len * 0.3, body);
+    mb.box(0, 5.6, 0, W * 1.22, 0.8, len * 0.28, win, 0.8);
+    mb.box(0, 7.2, -4, 1.8, 3.4, 2.4, band);
+    mb.box(0, 1.8, -len / 2 + 2, W * 1.4, 0.9, 1.2, band);
+  }
+
+  // ================= でんしゃ の うごき（ダイヤ） =================
+  // せん の なか を「G（きょり）」で かんがえる。えき j の G = l.gS[j]
+  const ACC = { shinkansen: 0.75, limited: 0.7, rapid: 0.75, local: 0.8, tram: 0.9, ferry: 0.25 };
+  const HEAD = { shinkansen: 260, limited: 480, rapid: 300, local: 240, tram: 200, ferry: 600 };
+  const DWELL = { shinkansen: 40, limited: 40, rapid: 30, local: 30, tram: 25, ferry: 60 };
+  function brakeOf(l) { return l.kind === 'ferry' ? 0.3 : l.kind === 'shinkansen' ? 1.0 : 1.2; }
+  function vmaxOf(l) { return (l.vmax || 100) / 3.6 * (l.kind === 'tram' ? 0.9 : 1); }
+  // L メートル を はしる とき（とまって → とまる）
+  function runTime(L, vm, a) {
+    const ta = vm / a, da = vm * ta / 2;
+    if (2 * da >= L) return 2 * Math.sqrt(L / a);
+    return 2 * ta + (L - 2 * da) / vm;
+  }
+  function runPos(L, vm, a, t) {
+    const ta = vm / a, da = vm * ta / 2;
+    if (2 * da >= L) {
+      const th = Math.sqrt(L / a);
+      if (t < th) return { s: a * t * t / 2, v: a * t };
+      const r = Math.max(0, 2 * th - t); return { s: L - a * r * r / 2, v: a * r };
+    }
+    const tc = (L - 2 * da) / vm;
+    if (t < ta) return { s: a * t * t / 2, v: a * t };
+    if (t < ta + tc) return { s: da + vm * (t - ta), v: vm };
+    const r = Math.max(0, 2 * ta + tc - t); return { s: L - a * r * r / 2, v: a * r };
+  }
+  function schedule(l) {
+    if (l._sch) return l._sch;
+    const a = ACC[l.kind] || 0.8, vm = vmaxOf(l), dw = DWELL[l.kind] || 30;
+    const runs = [];
+    for (let j = 0; j < l.stops.length - 1; j++) runs.push(runTime(l.gS[j + 1] - l.gS[j], vm, a));
+    const stF = [], stR = [];
+    let tot = 0;
+    for (let q = 0; q < runs.length; q++) { stF.push(tot); tot += runs[q] + dw; }
+    tot = 0;
+    for (let q = 0; q < runs.length; q++) { stR.push(tot); tot += runs[runs.length - 1 - q] + dw; }
+    l._sch = { a, vm, dw, runs, stF, stR, tot, hw: HEAD[l.kind] || 300 };
+    return l._sch;
+  }
+  // じこく T の とき の でんしゃ の いち（dir=+1: stops[0]→、-1: ぎゃく）
+  function trainsAt(l, T, dir, out) {
+    const sc = schedule(l), n = l.stops.length - 1;
+    const phase = dir > 0 ? 0 : sc.hw * 0.47 + (l.id.length * 37) % sc.hw;
+    const kmin = Math.floor((T - phase - sc.tot) / sc.hw), kmax = Math.floor((T - phase) / sc.hw);
+    for (let k = kmin; k <= kmax; k++) {
+      let t = T - phase - k * sc.hw; // しゅっぱつ して から
+      if (t < 0 || t > sc.tot) continue;
+      // どの くかん？
+      for (let q = 0; q < n; q++) {
+        const j = dir > 0 ? q : n - 1 - q; // くかん j（stops[j]〜stops[j+1]）
+        const t0 = (dir > 0 ? sc.stF : sc.stR)[q];
+        if (t < t0) break;
+        if (t < t0 + sc.runs[j]) {
+          const L = l.gS[j + 1] - l.gS[j], p = runPos(L, sc.vm, sc.a, t - t0);
+          out.push({ l, dir, G: dir > 0 ? l.gS[j] + p.s : l.gS[j + 1] - p.s, v: p.v, id: l.id + dir + k });
+          break;
+        }
+        if (t < t0 + sc.runs[j] + sc.dw) {
+          out.push({ l, dir, G: dir > 0 ? l.gS[j + 1] : l.gS[j], v: 0, stop: dir > 0 ? j + 1 : j, id: l.id + dir + k });
+          break;
+        }
+      }
+    }
+  }
+  // ---------- でんしゃ を えがく ----------
+  function lateral(l, dir) { return l.kind === 'tram' ? 0 : trackOff(l) * dir; }
+  // くるま 1りょう の ぎょうれつ
+  function carMatrix(l, Gc, half, side, flip) {
+    const pa = atG(l, Gc - half), pb = atG(l, Gc + half);
+    const [ax, az] = GEO.mToW(pa.mx, pa.my), [bx, bz] = GEO.mToW(pb.mx, pb.my);
+    let tx = bx - ax, tz = bz - az; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    const lx = tz, lz = -tx;
+    const ya = l.kind === 'ferry' ? WORLD.R.seaLevel - 0.3 : pa.h, yb = l.kind === 'ferry' ? WORLD.R.seaLevel - 0.3 : pb.h;
+    const x = (ax + bx) / 2 + lx * side, z = (az + bz) / 2 + lz * side, y = (ya + yb) / 2;
+    const yaw = Math.atan2(tx, tz) + (flip ? Math.PI : 0), pitch = Math.atan2(yb - ya, tl) * (flip ? -1 : 1);
+    return { m: M4.C(M4.T(x, y, z), M4.RY(yaw), M4.RX(-pitch)), x, y, z, tx: flip ? -tx : tx, tz: flip ? -tz : tz, ya, yb, f: pa.f };
+  }
+  // G: あたま の まんなか じゃなくて れっしゃ の まんなか
+  function trainCars(l, G, dir) {
+    const Lv = LIV[l.train] || LIV.e235, n = carCount(l), len = Lv.len, gap = 0.6, out = [];
+    const side = lateral(l, dir);
+    for (let c = 0; c < n; c++) {
+      const off = ((n - 1) / 2 - c) * (len + gap) * dir; // c=0 が せんとう
+      const Gc = G + off;
+      const half = Math.min(len / 2 - 2.5, 9);
+      const m = carMatrix(l, Gc, half, side, dir < 0);
+      const head = c === 0 || c === n - 1;
+      m.mesh = buildCar(l.train, l.kind, head && n > 1 || Lv.nose === 'ship' || Lv.nose === 'tram');
+      if (c === n - 1 && n > 1) m.m = M4.C(m.m, M4.RY(Math.PI));
+      m.panto = n > 2 && c === 1 && l.kind !== 'ferry';
+      out.push(m);
+    }
+    return out;
+  }
+  function drawTrain(l, G, dir, cam) {
+    const cars = trainCars(l, G, dir);
+    for (const c of cars) {
+      if (cam && Math.hypot(c.x - cam[0], c.z - cam[2]) > 3500) continue;
+      ENG.draw(c.mesh, c.m);
+      if (c.panto) ENG.draw(panto(), c.m);
+    }
+    return cars;
+  }
+
+  // ================= のる =================
+  const RIDE = { on: false };
+  TABI.RIDE = RIDE;
+  // route: findRoutes の けっか
+  TABI.board = function (route, cb) {
+    RIDE.on = true; RIDE.route = route; RIDE.leg = 0; RIDE.cb = cb; RIDE.ff = 1; RIDE.cam = RIDE.cam || 'out';
+    RIDE.leaving = null;
+    startLeg();
+  };
+  function startLeg() {
+    const g = RIDE.route.legs[RIDE.leg], l = g.line;
+    const i0 = l.stops.indexOf(g.from), i1 = l.stops.indexOf(g.to);
+    RIDE.l = l; RIDE.dir = i1 > i0 ? 1 : -1; RIDE.i = i0; RIDE.end = i1;
+    const far = l.kind === 'ferry' ? 160 : 260;
+    RIDE.G = l.gS[i0] - RIDE.dir * far; RIDE.v = 0; RIDE.state = 'arrive'; RIDE.t = 0; RIDE.seen = {};
+    RIDE.v = Math.min(vmaxOf(l), Math.sqrt(2 * brakeOf(l) * far));
+    RIDE.inside = false;
+    TABI.sfx.chime();
+    if (RIDE.onEvent) RIDE.onEvent('arrive', l.stops[i0]);
+  }
+  // ホーム で まつ ばしょ（せかい）
+  TABI.waitSpot = function () {
+    const l = RIDE.l, pl = l.plats[RIDE.i];
+    const [x, z] = GEO.mToW(pl.mx, pl.my), sd = l.kind === 'tram' ? 1 : RIDE.dir;
+    const lx = pl.tz, lz = -pl.tx, o = l.kind === 'ferry' ? 0 : pl.off - pl.W / 2 + 1.2;
+    const top = l.kind === 'tram' ? 0.3 : l.kind === 'ferry' ? 0.6 : 1.05;
+    return { x: x + lx * sd * o, z: z + lz * sd * o, y: pl.h + top, yaw: Math.atan2(-lx * sd, -lz * sd) };
+  };
+  function stopG() { return RIDE.l.gS[RIDE.i + (RIDE.state === 'run' ? RIDE.dir : 0)]; }
+  RIDE.update = function (dt) {
+    if (!RIDE.on) return;
+    const l = RIDE.l, a = ACC[l.kind] || 0.8, vm = vmaxOf(l);
+    dt *= RIDE.state === 'run' ? RIDE.ff : 1;
+    RIDE.t += dt;
+    if (RIDE.state === 'arrive' || RIDE.state === 'run') {
+      const tgt = RIDE.state === 'arrive' ? l.gS[RIDE.i] : l.gS[RIDE.i + RIDE.dir];
+      const rem = (tgt - RIDE.G) * RIDE.dir;
+      const vStop = Math.sqrt(Math.max(0, 2 * brakeOf(l) * rem));
+      if (RIDE.v < Math.min(vm, vStop)) RIDE.v = Math.min(vm, vStop, RIDE.v + a * dt);
+      else RIDE.v = Math.min(RIDE.v, vStop);
+      RIDE.G += RIDE.v * dt * RIDE.dir;
+      if (rem <= 0.3 || (RIDE.v < 0.05 && rem < 3)) {
+        RIDE.G = tgt; RIDE.v = 0;
+        if (RIDE.state === 'run') RIDE.i += RIDE.dir;
+        RIDE.state = 'doors'; RIDE.t = 0;
+        TABI.sfx.chime();
+        if (RIDE.onEvent) RIDE.onEvent(RIDE.inside ? 'stop' : 'here', l.stops[RIDE.i]);
+      }
+      // しょうかい
+      if (RIDE.state === 'run' && l.sc) {
+        const j = RIDE.dir > 0 ? RIDE.i : RIDE.i - 1, sc = l.sc[j];
+        if (sc) {
+          const fr = (RIDE.G - l.gS[j]) / (l.gS[j + 1] - l.gS[j]), u = RIDE.dir > 0 ? fr : 1 - fr;
+          for (const e of sc) {
+            const eu = RIDE.dir > 0 ? e.at : 1 - e.at;
+            if (e.say && u >= eu && !RIDE.seen[j + ':' + e.at]) { RIDE.seen[j + ':' + e.at] = 1; if (RIDE.onEvent) RIDE.onEvent('say', e.say); }
+          }
+        }
+      }
+    } else if (RIDE.state === 'doors') {
+      const dw = RIDE.inside ? (RIDE.ff > 1 ? 4 : 10) : 3.5;
+      if (RIDE.t > dw) {
+        if (!RIDE.inside) { RIDE.inside = true; if (RIDE.onEvent) RIDE.onEvent('board', l.stops[RIDE.i]); }
+        if (RIDE.i === RIDE.end) {
+          // おりる
+          if (RIDE.leg < RIDE.route.legs.length - 1) { RIDE.leg++; if (RIDE.onEvent) RIDE.onEvent('transfer', l.stops[RIDE.i]); leave(); startLeg(); }
+          else { if (RIDE.onEvent) RIDE.onEvent('alight', l.stops[RIDE.i]); leave(); RIDE.on = false; }
+          return;
+        }
+        RIDE.state = 'run'; RIDE.t = 0;
+        TABI.sfx.whistle();
+        if (RIDE.onEvent) RIDE.onEvent('depart', l.stops[RIDE.i + RIDE.dir]);
+      }
+    }
+  };
+  // とちゅう で おりる（いま とまって いる えき）
+  RIDE.getOff = function () {
+    if (!RIDE.on || RIDE.state !== 'doors') return false;
+    if (RIDE.onEvent) RIDE.onEvent('alight', RIDE.l.stops[RIDE.i]);
+    leave(); RIDE.on = false; return true;
+  };
+  // つぎ の えき の ちかく まで とぶ
+  RIDE.skip = function () {
+    if (!RIDE.on || RIDE.state !== 'run') return;
+    const l = RIDE.l, tgt = l.gS[RIDE.i + RIDE.dir], a = ACC[l.kind] || 0.8;
+    const rem = (tgt - RIDE.G) * RIDE.dir;
+    if (rem < 900) return;
+    RIDE.G = tgt - RIDE.dir * 800; RIDE.v = Math.min(vmaxOf(l), Math.sqrt(2 * brakeOf(l) * 800));
+    void a;
+  };
+  function leave() { RIDE.leaving = { l: RIDE.l, G: RIDE.G, dir: RIDE.dir, v: 0, t: 0, i: RIDE.i }; }
+  RIDE.pos = function () { // れっしゃ の まんなか（せかい）
+    const p = atG(RIDE.l, RIDE.G), [x, z] = GEO.mToW(p.mx, p.my);
+    return { x, z, y: RIDE.l.kind === 'ferry' ? WORLD.R.seaLevel : p.h, f: p.f, tx: p.tx * RIDE.dir, tz: p.tz * RIDE.dir };
+  };
+  RIDE.cars = null;
+  RIDE.speed = () => RIDE.v * 3.6;
+  RIDE.nextStop = function () { return RIDE.l.stops[RIDE.state === 'run' ? RIDE.i + RIDE.dir : RIDE.i]; };
+
+  // ================= まいフレーム =================
+  let clock = 0;
+  TABI.RAIL = {
+    update(dt, x, z) {
+      clock += dt;
+      TABI.RAILpending = updateChunks(x, z, 2) || 0;
+      RIDE.update(dt);
+      if (RIDE.leaving) {
+        const lv = RIDE.leaving; lv.t += dt;
+        lv.v = Math.min(vmaxOf(lv.l), lv.v + (ACC[lv.l.kind] || 0.8) * dt);
+        if (lv.t > 4) lv.G += lv.v * dt * lv.dir;
+        if (lv.t > 40) RIDE.leaving = null;
+      }
+    },
+    // W.draw の extra から
+    draw(cam, vis, hideRide) {
+      for (const e of chunks.values()) {
+        if (!e.mesh) continue;
+        const [x, z] = GEO.mToW(e.cx, e.cy);
+        if (vis(x, z, 260, 4200) < 0) continue;
+        ENG.draw(e.mesh, GEO.anchor(e.a));
+      }
+      // まわり を はしる でんしゃ
+      const [mx, my] = GEO.wToM(cam[0], cam[2]), k = GEO.o.k, R = 3500 / k;
+      const list = [];
+      for (const l of TABI.lines) {
+        if (!l.segs) continue;
+        let near = false;
+        for (const sg of l.segs) { const b = sg.bb; if (mx > b[0] - R && mx < b[2] + R && my > b[1] - R && my < b[3] + R) { near = true; break; } }
+        if (!near) continue;
+        trainsAt(l, clock, 1, list); trainsAt(l, clock, -1, list);
+      }
+      for (const tr of list) {
+        if (RIDE.on && tr.l === RIDE.l && tr.dir === RIDE.dir) continue;
+        if (RIDE.leaving && tr.l === RIDE.leaving.l && tr.dir === RIDE.leaving.dir && Math.abs(tr.G - RIDE.leaving.G) < 3000) continue;
+        const p = atG(tr.l, tr.G), [x, z] = GEO.mToW(p.mx, p.my);
+        if (vis(x, z, 200, 3500) < 0) continue;
+        drawTrain(tr.l, tr.G, tr.dir, cam);
+      }
+      if (RIDE.on) { RIDE.cars = trainCars(RIDE.l, RIDE.G, RIDE.dir); if (!hideRide) for (const c of RIDE.cars) { ENG.draw(c.mesh, c.m); if (c.panto) ENG.draw(panto(), c.m); } }
+      if (RIDE.leaving) drawTrain(RIDE.leaving.l, RIDE.leaving.G, RIDE.leaving.dir, cam);
+    },
+    ready() { return SEGS.length > 0; },
+    floors: platFloors,
+    clearChunks() { for (const e of chunks.values()) if (e.mesh) ENG.free(e.mesh); chunks.clear(); },
+    // ちかく の でんしゃ（おと よう）
+    nearTrains(x, z, r) {
+      const [mx, my] = GEO.wToM(x, z), out = [];
+      const list = [];
+      for (const l of TABI.lines) { if (!l.segs) continue; trainsAt(l, clock, 1, list); trainsAt(l, clock, -1, list); }
+      for (const tr of list) { const p = atG(tr.l, tr.G); const d = Math.hypot(p.mx - mx, p.my - my) * GEO.o.k; if (d < r) out.push({ tr, d }); }
+      return out;
+    },
+    // えき の ばしょ（いちばん ちかい ホーム）
+    stationXZ(sid) {
+      const st = TABI.stations[sid];
+      return GEO.toW(st.lat, st.lon);
+    },
+    chunks,
+  };
 })();

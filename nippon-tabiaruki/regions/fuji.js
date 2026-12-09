@@ -1,7 +1,7 @@
 'use strict';
 /* ちいき: ふじさん・かわぐちこ（やまなしけん） */
 TABI.region({
-  id: 'fuji', title: '{富士山|ふじさん}と{河口湖|かわぐちこ}', emoji: '🗻', pref: '{山梨県|やまなしけん}', station: 'kawaguchiko',
+  id: 'fuji', title: '{富士山|ふじさん}と{河口湖|かわぐちこ}', emoji: '🗻', pref: '{山梨県|やまなしけん}', station: 'kawaguchiko', lat: 35.4300, lon: 138.7400, radius: 16000,
   climate: 'warm', walk: 3.2, sakura: true, momiji: true, people: 12,
   spawnYaw: 20,
   intro: 'にっぽん で いちばん たかい やま、ふじさん（3776メートル）の ふもと。ふじさん は いまも いきて いる「かざん」。ようがん が つくった みずうみ や もり、わきみず を さがそう。🚌 バス で 5ごうめ にも いけるよ。',
