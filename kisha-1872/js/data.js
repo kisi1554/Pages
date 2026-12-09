@@ -81,6 +81,8 @@ const STAMP_EXTRA = [
   { id: 'trip5', emoji: '✈️', name: 'くうこう りょこう', desc: 'よこはまから はねだくうこうへ' },
   { id: 'trip6', emoji: '🚃', name: '1995ねんの とうよこせん', desc: 'さくらぎちょうから しぶやまで のる' },
   { id: 'trip7', emoji: '💜', name: 'とっきゅうの たび', desc: 'あずさと フジサンとっきゅうで かわぐちこへ' },
+  { id: 'trip8', emoji: '🌹', name: 'ロマンスカーの たび', desc: 'しんじゅくから はこねゆもとへ' },
+  { id: 'trip9', emoji: '🔷', name: 'そうてつの たび', desc: 'よこはまから えびなへ' },
   { id: 'machi', emoji: '🚶', name: 'まちあるき めいじん', desc: 'よこはまの まちの 13かしょを ぜんぶ たずねる' },
   { id: 'sekitan', emoji: '⛏️', name: 'かまたき めいじん', desc: 'せきたんを 30かい くべる' },
 ];

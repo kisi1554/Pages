@@ -426,7 +426,7 @@ function showTransfer() {
   $('cardNote').textContent = tx.note;
   $('cardStamp').innerHTML = stampSvg(game.order[game.order.length - 1]);
   $('cardStars').classList.add('hide'); $('cardWalk').classList.add('hide');
-  $('cardGo').textContent = 'のりかえる 🚶';
+  $('cardGo').textContent = tx.go || 'のりかえる 🚶';
   $('cardGo').onclick = () => {
     $('card').classList.add('hide'); $('hud').classList.add('hide'); Voice.stop();
     game.trip.idx++;
@@ -1034,6 +1034,8 @@ function setupInput() {
   $('btnTrip5').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'haneda'); });
   $('btnTrip6').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'toyoko'); });
   $('btnTrip7').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'azusa'); });
+  $('btnTrip8').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'romance'); });
+  $('btnTrip9').addEventListener('click', () => { if (game.state === 'title') startTrip('auto', 'sotetsu'); });
   document.querySelectorAll('[data-wx]').forEach((b) => b.addEventListener('click', () => { save.weather = b.dataset.wx; store(); renderTitleOptions(); }));
   $('btnAuto').addEventListener('click', () => startGame('auto'));
   $('btnManual').addEventListener('click', () => startGame('manual'));
