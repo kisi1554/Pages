@@ -837,6 +837,20 @@
   $('btnMap').onclick = () => { if (mode === 'walk') goStation(); };
   $('btnJapan').onclick = () => { if (mode === 'walk') openJapan(); };
   // そら を とぶ
+  const MARKS = [
+    [634, '🗼 スカイツリー（634メートル）より たかい！'],
+    [1000, '☁️ 1000メートル！ くも の たかさ だよ'],
+    [3776, '🗻 ふじさん（3776メートル）より たかい！'],
+    [8849, '🏔️ エベレスト（8849メートル）より たかい！ せかい で いちばん たかい やま だよ'],
+    [9990, '✈️ 10000メートル！ ひこうき が とぶ たかさ。ここ が いちばん うえ だよ'],
+  ];
+  const markDone = {};
+  function flyMarks() {
+    for (const [h, msg] of MARKS) {
+      if (P.pos[1] >= h && !markDone[h]) { markDone[h] = 1; TABI.toast(msg); TABI.sfx.find(); }
+      else if (P.pos[1] < h * 0.7) markDone[h] = 0;
+    }
+  }
   function setFly(on) {
     P.fly = on; flyUp = flyDown = false;
     $('btnFly').classList.toggle('on', on);
@@ -874,7 +888,7 @@
     P.swim = !P.fly && water !== null && water - g0 > 0.9 && P.pos[1] < water - 0.3;
     if (P.swim && P.bike) { P.bike = false; $('btnBike').classList.remove('on'); }
     const high = P.fly && P.pos[1] - g0 > 4;
-    const sp = P.fly ? (run ? 110 : 30) * TABI.clamp(1 + (P.pos[1] - g0) / 150, 1, 5) : P.swim ? 2.6 : P.bike ? (run ? 17 : 10) : run ? 11 : 5;
+    const sp = P.fly ? (run ? 110 : 30) * TABI.clamp(1 + (P.pos[1] - g0) / 150, 1, 30) : P.swim ? 2.6 : P.bike ? (run ? 17 : 10) : run ? 11 : 5;
     const ml = Math.hypot(mx, mz);
     P.speed = ml * sp;
     const x0 = P.pos[0], z0 = P.pos[2];
@@ -886,15 +900,16 @@
       const gN = WORLD.floorAt(nx, nz, P.pos[1]);
       const climb = (gN - g0) / (Math.hypot(nx - P.pos[0], nz - P.pos[2]) + 1e-6);
       const k = climb > 1.2 && !P.swim && !P.fly ? 0.35 : 1;
+      const veryHigh = P.fly && P.pos[1] - g0 > 150; // たかい ところ では ちず の よみこみ を またない
       if (!high && TABI.trackBlock(nx, nz, P.pos[1])) {
         if (t - blockMsg > 6) { blockMsg = t; TABI.toast('⚠️ せんろ の なか には はいらないよ。ふみきり か えき から わたろう'); }
-      } else if (WORLD.loaded(nx, nz)) { P.pos[0] += (nx - P.pos[0]) * k; P.pos[2] += (nz - P.pos[2]) * k; }
+      } else if (veryHigh || WORLD.loaded(nx, nz)) { P.pos[0] += (nx - P.pos[0]) * k; P.pos[2] += (nz - P.pos[2]) * k; }
       if (P.fly) P.phase += dt * 5;
       else if (P.ground && !P.swim && !P.bike) { const ph = P.phase; P.phase += dt * sp * 2.2; if (Math.sin(P.phase) * Math.sin(ph) < 0) { TABI.sfx.step(); S.steps++; } }
       if (P.bike) P.phase += dt * sp * 1.2;
       if (P.swim) P.phase += dt * 4;
     } else P.phase *= 0.9;
-    WORLD.collide(P.pos, 0.35, P.pos[1]);
+    if (!(P.fly && P.pos[1] - g0 > 400)) WORLD.collide(P.pos, 0.35, P.pos[1]);
     const moved = Math.hypot(P.pos[0] - x0, P.pos[2] - z0);
     // とんで いて ビル に ぶつかったら、のりこえる
     if (P.fly && ml > 0.05 && moved < ml * sp * dt * 0.4) P.pos[1] += (run ? 40 : 15) * dt;
@@ -903,13 +918,14 @@
     const g = WORLD.floorAt(P.pos[0], P.pos[2], P.pos[1]);
     if (P.fly) {
       // そら：じゅうりょく なし。⬆️ ⬇️ で たかさ を かえる
-      const vin = ((flyUp || keys.Space ? 1 : 0) - (flyDown || keys.KeyC || keys.KeyZ ? 1 : 0)) * (run ? 45 : 16);
+      const vin = ((flyUp || keys.Space ? 1 : 0) - (flyDown || keys.KeyC || keys.KeyZ ? 1 : 0)) * (run ? 45 : 16) * TABI.clamp(1 + (P.pos[1] - g0) / 400, 1, 12);
       P.vy += (vin - P.vy) * Math.min(1, dt * 4);
       P.pos[1] += P.vy * dt;
       const floor = Math.max(g, water !== null ? water + 0.3 : -1e9);
       if (P.pos[1] < floor) { P.pos[1] = floor; P.vy = Math.max(0, P.vy); }
-      const top = Math.min(g + 1500, 6000);
+      const top = 10000; // ひこうき の たかさ まで
       if (P.pos[1] > top) { P.pos[1] = top; P.vy = Math.min(0, P.vy); }
+      flyMarks();
       P.ground = P.pos[1] - floor < 0.2;
       jumpReq = false;
     } else if (jumpReq && (P.ground || P.swim)) { P.vy = P.swim ? 5 : 7.5; P.ground = false; TABI.sfx.jump(); }
@@ -921,6 +937,7 @@
       P.ground = false;
     } else if (!P.fly) {
       P.vy -= 22 * dt; if (P.vy < -18) P.vy = -18; // たかい ところ から は ふわっと おりる
+      if (P.pos[1] - g > 60) P.vy = -Math.max(18, (P.pos[1] - g) * 0.7); // とても たかい ときは はやめ に おりる
       P.pos[1] += P.vy * dt;
       if (P.pos[1] <= g) {
         if (!P.ground && P.vy < -9) TABI.sfx.land();
@@ -1045,10 +1062,18 @@
   function render() {
     resize();
     const asp = Wd / Ht, fov = asp < 1 ? 1.15 : 0.95;
-    const P4 = M4.persp(fov, asp, mode === 'ride' && RIDE.cam !== 'out' ? 0.2 : 0.3, 70000);
+    const camAlt = P.fly ? Math.max(0, CAM.pos[1] - WORLD.ground(CAM.pos[0], CAM.pos[2])) : 0;
+    const zn = camAlt > 300 ? TABI.clamp(camAlt / 60, 0.3, Math.min(40, CAM.dist * 0.4)) : mode === 'ride' && RIDE.cam !== 'out' ? 0.2 : 0.3;
+    const P4 = M4.persp(fov, asp, zn, camAlt > 300 ? 250000 : 70000);
     const V = M4.look(CAM.pos, CAM.tgt);
     VP = M4.mul(P4, V);
     ENG.setTime(S.clock, (area && area.light) || {});
+    if (P.fly) {
+      // たかい ほど きり を うすく、そら を こく
+      const a = Math.max(0, CAM.pos[1] - WORLD.ground(CAM.pos[0], CAM.pos[2]));
+      ENG.light.fogD /= 1 + a / 500;
+      ENG.light.top = ENG.mix(ENG.light.top, [0.04, 0.1, 0.38], Math.min(0.8, a / 12000));
+    }
     ENG.frame(VP, CAM.pos, t, Wd, Ht);
     const hideRide = mode === 'ride' && RIDE.inside && RIDE.cam !== 'out';
     WORLD.draw(CAM.pos, CAM.fwd, t, (vis) => {
@@ -1162,7 +1187,7 @@
       updateNpcs(dt); crowd(dt);
       reorigin();
       focusT -= dt;
-      if (focusT <= 0) { focusT = 0.3; WORLD.setFocus(P.pos[0], P.pos[2]); }
+      if (focusT <= 0) { focusT = 0.3; WORLD.viewAlt = P.fly ? P.pos[1] - WORLD.ground(P.pos[0], P.pos[2]) : 0; WORLD.setFocus(P.pos[0], P.pos[2]); }
       WORLD.update(mode === 'ride' ? 10 : 7);
       TABI.RAIL.update(dt, P.pos[0], P.pos[2]);
       // じかん・しお

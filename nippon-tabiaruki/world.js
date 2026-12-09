@@ -71,7 +71,8 @@
     const [cx, cy] = GEO.tileOf(mx, my, Z);
     const need = new Set();
     const gfx = TABI.save.settings.gfx;
-    const ring = gfx >= 1 ? 2 : 1;
+    const alt = W.viewAlt || 0; // そら たかく とんで いる とき は ちかく を へらし、とおく を ひろげる
+    const ring = alt > 1500 ? 0 : gfx >= 1 ? 2 : 1;
     for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
       const tx = cx + dx, ty = cy + dy, lod = Math.max(Math.abs(dx), Math.abs(dy)) <= 1 ? 0 : 1;
       const key = tx + ':' + ty;
@@ -86,7 +87,7 @@
     }
     // とおく
     const [fx, fy] = GEO.tileOf(mx, my, ZF);
-    const fr = gfx >= 1 ? 2 : 1;
+    const fr = (gfx >= 1 ? 2 : 1) + (alt > 600 ? 1 : 0) + (alt > 2500 ? 1 : 0) + (alt > 6000 ? 1 : 0);
     for (let dy = -fr; dy <= fr; dy++) for (let dx = -fr; dx <= fr; dx++) {
       const key = (fx + dx) + ':' + (fy + dy);
       if (!farT.has(key)) { const f = { tx: fx + dx, ty: fy + dy, dem: null, mesh: null, a: anchorOf(fx + dx, fy + dy, ZF) }; farT.set(key, f); loadFar(f); }
