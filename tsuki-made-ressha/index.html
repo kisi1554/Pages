@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1a3a">
+<title>つきまで れっしゃ だいぼうけん</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚄</text></svg>">
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a3a; color: #fff;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Rounded Mplus 1c", "Yu Gothic", "Meiryo", sans-serif; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font-family: inherit; cursor: pointer; border: none; }
+  .hide { display: none !important; }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top) + 8px) 10px 0; pointer-events: none; }
+  #hudRow { display: flex; align-items: center; gap: 8px; }
+  .pill { background: rgba(0,20,60,.55); border: 2px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 12px;
+    font-size: clamp(16px, 4.2vw, 24px); font-weight: bold; white-space: nowrap; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+  #zoneName { margin: 0 auto; font-size: clamp(16px, 4.4vw, 26px); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 480px) { .pill { padding: 3px 8px; } .ib { width: 38px; height: 38px; font-size: 18px; } #hudRow { gap: 5px; } #topBtns { gap: 4px; } }
+  #topBtns { display: flex; gap: 6px; pointer-events: auto; }
+  .ib { width: 46px; height: 46px; border-radius: 50%; background: rgba(0,20,60,.55); border: 2px solid rgba(255,255,255,.4);
+    color: #fff; font-size: 22px; display: grid; place-items: center; }
+  #prog { position: relative; margin: 8px 4px 0; height: 26px; }
+  #progBar { position: absolute; left: 0; right: 0; top: 10px; height: 8px; border-radius: 4px;
+    background: linear-gradient(90deg, #7ed957 0 16%, #3aa0ff 16% 32%, #8ccf6a 32% 50%, #ffb3d1 50% 66%, #6a4cff 66% 92%, #d9d9e8 92%); opacity: .85; }
+  .pz { position: absolute; top: 0; font-size: 16px; transform: translateX(-50%); }
+  #progTrain { position: absolute; top: -4px; font-size: 22px; transform: translateX(-50%) scaleX(-1); transition: left .2s linear; }
+  #gems { display: flex; gap: 2px; font-size: 18px; }
+  #speedo { position: fixed; left: 12px; bottom: calc(env(safe-area-inset-bottom) + 132px); font-size: 15px; pointer-events: none;
+    background: rgba(0,20,60,.45); padding: 3px 10px; border-radius: 10px; }
+
+  /* ---- controls ---- */
+  #ctrl { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 12px calc(env(safe-area-inset-bottom) + 12px);
+    display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  #ctrl button { pointer-events: auto; touch-action: none; }
+  .cb { width: clamp(84px, 22vw, 120px); height: clamp(84px, 22vw, 120px); border-radius: 50%;
+    background: rgba(255,255,255,.22); border: 3px solid rgba(255,255,255,.7); color: #fff; font-size: clamp(34px, 9vw, 50px);
+    box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+  .cb:active, .cb.on { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.25); background: rgba(255,255,255,.4); }
+  #bMid { width: clamp(110px, 30vw, 160px); border-radius: 30px; font-size: clamp(20px, 5.4vw, 28px); font-weight: bold;
+    background: rgba(80,180,255,.45); line-height: 1.15; }
+  #bMid.brake { background: rgba(255,70,70,.7); }
+  #bMid small { display: block; font-size: .8em; }
+
+  /* ---- brake gauge ---- */
+  #gauge { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); width: min(86vw, 520px); pointer-events: none;
+    background: rgba(0,20,60,.6); border: 3px solid #fff; border-radius: 18px; padding: 8px 14px 12px; text-align: center; }
+  #gaugeTxt { font-size: clamp(18px, 4.6vw, 26px); font-weight: bold; }
+  #gaugeBar { position: relative; height: 22px; margin-top: 8px; border-radius: 11px; background: linear-gradient(90deg, #5ad15a, #ffe066 70%, #ff6b6b); }
+  #gaugeStop { position: absolute; right: 12%; top: -8px; bottom: -8px; width: 6px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px #fff; }
+  #gaugeTrain { position: absolute; top: -10px; font-size: 26px; transform: translateX(-50%) scaleX(-1); }
+
+  /* ---- message ---- */
+  #msg { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); pointer-events: none; text-align: center;
+    font-size: clamp(30px, 9vw, 64px); font-weight: bold; color: #fff; white-space: nowrap;
+    text-shadow: 0 4px 0 #1d4fa8, 0 0 18px rgba(0,0,0,.5); opacity: 0; transition: opacity .25s; }
+  #msg.show { opacity: 1; animation: pop .45s ease-out; }
+  #msg small { display: block; font-size: .45em; margin-top: 6px; text-shadow: 0 2px 0 #1d4fa8; }
+  @keyframes pop { 0% { transform: translate(-50%, -50%) scale(.4); } 70% { transform: translate(-50%, -50%) scale(1.12); } 100% { transform: translate(-50%, -50%) scale(1); } }
+  #flash { position: fixed; inset: 0; background: #ff3b3b; opacity: 0; pointer-events: none; transition: opacity .3s; }
+
+  /* ---- overlays ---- */
+  .ov { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 12px;
+    padding: 20px; text-align: center; background: radial-gradient(ellipse at 50% 30%, rgba(20,40,110,.35), rgba(5,8,30,.8)); overflow: auto; }
+  .ov > :first-child { margin-top: auto; }
+  .ov > :last-child { margin-bottom: auto; }
+  .ov h1 { margin: 0; font-size: clamp(34px, 9vw, 64px); line-height: 1.1; letter-spacing: .04em;
+    text-shadow: 0 5px 0 #1d4fa8, 0 0 30px rgba(120,180,255,.8); }
+  .ov h1 .sub { display: block; font-size: .42em; letter-spacing: .1em; color: #ffe27a; text-shadow: 0 3px 0 #7a4a00; }
+  .ov p { margin: 0; font-size: clamp(16px, 4.2vw, 22px); line-height: 1.6; }
+  .big { font-size: clamp(26px, 7vw, 40px); font-weight: bold; padding: 14px 40px; border-radius: 999px; color: #fff;
+    background: linear-gradient(#ff9d3c, #ff6a00); box-shadow: 0 7px 0 #a94200; }
+  .big:active { transform: translateY(5px); box-shadow: 0 2px 0 #a94200; }
+  .sm { font-size: clamp(16px, 4.4vw, 22px); font-weight: bold; padding: 10px 20px; border-radius: 999px; color: #10305f;
+    background: #e8f2ff; box-shadow: 0 4px 0 #8aa8d6; }
+  .sm.on { background: #ffe27a; box-shadow: 0 4px 0 #b98d00; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .route { font-size: clamp(24px, 7vw, 40px); letter-spacing: .1em; }
+  .kbox { display: flex; gap: 6px; font-size: clamp(26px, 7vw, 36px); background: rgba(255,255,255,.12); padding: 6px 14px; border-radius: 16px; }
+  .kbox span.off { filter: grayscale(1) brightness(.5); }
+  .how { font-size: clamp(14px, 3.6vw, 18px); opacity: .9; line-height: 1.6; }
+  .res { font-size: clamp(22px, 6vw, 34px); font-weight: bold; line-height: 1.6; }
+  #hanamaru { font-size: clamp(50px, 14vw, 90px); }
+  #nogl { display: none; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud" class="hide">
+  <div id="hudRow">
+    <span class="pill">⭐ <span id="stars">0</span></span>
+    <span class="pill">🧑 <span id="pax">0</span></span>
+    <span class="pill" id="zoneName">まち</span>
+    <div id="topBtns">
+      <button class="ib" id="bView" aria-label="してん">🎥</button>
+      <button class="ib" id="bSnd" aria-label="おと">🔊</button>
+      <button class="ib" id="bPause" aria-label="ていし">⏸</button>
+    </div>
+  </div>
+  <div id="prog">
+    <div id="progBar"></div>
+    <span class="pz" style="left:8%">🏙️</span><span class="pz" style="left:24%">🌊</span><span class="pz" style="left:41%">🗻</span>
+    <span class="pz" style="left:58%">☁️</span><span class="pz" style="left:79%">🚀</span><span class="pz" style="left:97%">🌕</span>
+    <span id="progTrain">🚄</span>
+  </div>
+  <div id="gems" style="margin:2px 6px"></div>
+</div>
+<div id="speedo" class="hide">はやさ <b id="kmh">0</b> キロ</div>
+
+<div id="ctrl" class="hide">
+  <button class="cb" id="bL" aria-label="ひだり">◀</button>
+  <button class="cb" id="bMid">⤴<small>ジャンプ</small></button>
+  <button class="cb" id="bR" aria-label="みぎ">▶</button>
+</div>
+
+<div id="gauge" class="hide">
+  <div id="gaugeTxt">えきだ！ ブレーキで とまろう</div>
+  <div id="gaugeBar"><div id="gaugeStop"></div><span id="gaugeTrain">🚄</span></div>
+</div>
+
+<div id="msg"></div>
+<div id="flash"></div>
+
+<!-- タイトル -->
+<div class="ov" id="title">
+  <h1>つきまで れっしゃ<span class="sub">だいぼうけん</span></h1>
+  <div class="route">🏙️→🌊→🗻→☁️→🚀→🌕</div>
+  <p>まち・うみ・ふじさん・くもの うえ・うちゅう を こえて<br>つきの えき まで はしろう！</p>
+  <div class="kbox" id="titleGems"></div>
+  <p id="bestTxt" class="how"></p>
+  <button class="big" id="bStart">しゅっぱつ！</button>
+  <div class="row">
+    <button class="sm" id="bSlow">🐢 ゆっくり モード</button>
+    <button class="sm" id="bSnd2">🔊 おと オン</button>
+  </div>
+  <p class="how">◀ ▶ で せんろを かえる ／ ⤴ で ジャンプ<br>
+    えきでは 🛑 ブレーキを おして とまる せんで ぴったり とまろう<br>
+    がめんを スワイプしても うごかせるよ（キーボード: ← → ↑・スペース）</p>
+</div>
+
+<!-- ていし -->
+<div class="ov hide" id="pause">
+  <h1>ひとやすみ</h1>
+  <button class="big" id="bResume">つづける</button>
+  <button class="sm" id="bQuit">タイトルへ</button>
+</div>
+
+<!-- けっか -->
+<div class="ov hide" id="result">
+  <h1>つきに とうちゃく！<span class="sub">おめでとう！</span></h1>
+  <div id="hanamaru">💮</div>
+  <div class="res" id="resTxt"></div>
+  <div class="kbox" id="resGems"></div>
+  <p id="resNew" class="how"></p>
+  <button class="big" id="bAgain">もういちど</button>
+  <button class="sm" id="bTitle">タイトルへ</button>
+</div>
+
+<div class="ov" id="nogl"><p>この きかいでは 3D が うごかないみたい…<br>（WebGL が つかえません）</p></div>
+
+<script src="game.js?v=802c5b6"></script>
+</body>
+</html>
