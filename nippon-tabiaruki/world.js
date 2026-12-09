@@ -1309,6 +1309,7 @@
     for (const m of built.values()) {
       if (vis(m.x, m.z, m.r, 7000) < 0 && !m.md.always) continue;
       ENG.draw(m.mesh, m.anim && m.anim.matrix ? m.anim.matrix(t) : null);
+      if (m.anim && m.anim.extra) ENG.draw(m.anim.extra, m.anim.emat(t));
       if (m.anim && m.anim.gond) { const p = m.anim.pos(t); ENG.draw(m.anim.gond, M4.C(M4.T(p[0], p[1], p[2]), M4.RY(p[3]))); }
     }
     if (extra) extra(vis);
