@@ -100,7 +100,15 @@
       }
       if (inside) return p;
     }
-    return null;
+    // うみぞい で あらい りんかく から はみだした ときは いちばん ちかい けん
+    let best = null, bd = 1e18;
+    for (const { p, rings } of PREF_POLY) {
+      for (const { r, bb } of rings) {
+        if (x < bb[0] - 30 || x > bb[2] + 30 || y < bb[1] - 30 || y > bb[3] + 30) continue;
+        for (let i = 0; i < r.length; i += 2) { const d = (r[i] - x) ** 2 + (r[i + 1] - y) ** 2; if (d < bd) { bd = d; best = p; } }
+      }
+    }
+    return best;
   };
 
   // ================= しょくぶつ・じめん（はじめて） =================
@@ -149,7 +157,7 @@
   TABI.findPop = pop;
   let lastPref = null, lastTown = null, townAt = null, coverHold = { t: -1, n: 0 };
   TABI.FINDS = {
-    reset() { lastTown = null; lastPref = null; townAt = null; TABI.curTown = null; },
+    reset() { lastTown = null; lastPref = null; TABI.curPref = null; townAt = null; TABI.curTown = null; },
     update(x, z, y, lat, lon, walking) {
       if (walking) trail(lat, lon);
       // けん

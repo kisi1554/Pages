@@ -1153,7 +1153,7 @@
     }
   }
   requestAnimationFrame(loop);
-  TABI.debug = { P, CAM, setMode: (m) => { mode = m; }, getMode: () => mode, warpTo, spawnAt, spots: () => spots, RIDE, startRide, area: () => area };
+  TABI.debug = { timeTravel: (e) => timeTravel(e), P, CAM, setMode: (m) => { mode = m; }, getMode: () => mode, warpTo, spawnAt, spots: () => spots, RIDE, startRide, area: () => area };
 
   // ================= タイトル =================
   function title() {

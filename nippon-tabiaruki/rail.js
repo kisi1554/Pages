@@ -25,7 +25,7 @@
   st('atami', { name: '{熱海|あたみ}', kana: 'あたみ', lat: 35.1037, lon: 139.0778, pref: 22, stamp: '♨️', fact: 'あたみ は おんせん の まち。うみ の すぐ そば に ゆ が わく。', ekiben: { name: 'ひもの べんとう', icon: '🐟', text: 'さかな を ひらいて ほした「ひもの」は あたみ の めいぶつ。' } });
   st('mishima', { name: '{三島|みしま}', kana: 'みしま', lat: 35.1264, lon: 138.9110, pref: 22, stamp: '💧', fact: 'ふじさん に ふった あめ が なんじゅうねん も かけて わきだす「わきみず」の まち。' });
   st('shinfuji', { name: '{新富士|しんふじ}', kana: 'しんふじ', lat: 35.1424, lon: 138.6634, pref: 22, stamp: '🗻' });
-  st('shizuoka', { name: '{静岡|しずおか}', kana: 'しずおか', lat: 34.9719, lon: 138.3891, pref: 22, stamp: '🍵', fact: 'しずおかけん は おちゃ の はっぱ を にっぽん で いちばん たくさん つくる。', ekiben: { name: 'わさび づけ と たいめし', icon: '🍙', text: 'しずおか は わさび の ふるさと。きれい な みず で そだつ。' } });
+  st('shizuoka', { name: '{静岡|しずおか}', kana: 'しずおか', lat: 34.9719, lon: 138.3891, pref: 22, region: 'shizuoka', stamp: '🍵', fact: 'しずおかけん は おちゃ の はっぱ を にっぽん で いちばん たくさん つくる。', ekiben: { name: 'わさび づけ と たいめし', icon: '🍙', text: 'しずおか は わさび の ふるさと。きれい な みず で そだつ。' } });
   st('hamamatsu', { name: '{浜松|はままつ}', kana: 'はままつ', lat: 34.7036, lon: 137.7350, pref: 22, stamp: '🎹', fact: 'はままつ は ピアノ や バイク を つくる まち。うなぎ も ゆうめい。', ekiben: { name: 'うなぎ べんとう', icon: '🐍', text: 'はまなこ の ちかく で そだてた うなぎ。' } });
   st('nagoya', { name: '{名古屋|なごや}', kana: 'なごや', lat: 35.1709, lon: 136.8815, pref: 23, region: 'nagoya', stamp: '🏯', fact: 'なごやじょう の やね には きんいろ の「しゃちほこ」が のって いる。', ekiben: { name: 'みそかつ べんとう', icon: '🍖', text: 'あかみそ の たれ を かけた とんかつ。なごや の あじ。' } });
   st('maibara', { name: '{米原|まいばら}', kana: 'まいばら', lat: 35.3143, lon: 136.2905, pref: 25, stamp: '🌊', fact: 'ちかく に にっぽん で いちばん おおきい みずうみ「びわこ」が ある。' });
@@ -36,12 +36,12 @@
   st('shinosaka', { name: '{新大阪|しんおおさか}', kana: 'しんおおさか', lat: 34.7334, lon: 135.5002, pref: 27, stamp: '🐙', fact: 'おおさか は「てんか の だいどころ」と よばれた たべもの の まち。', ekiben: { name: 'たこやき', icon: '🐙', text: 'まるい かた で やく、たこ の はいった おおさか の あじ。' } });
   st('shinkobe', { name: '{新神戸|しんこうべ}', kana: 'しんこうべ', lat: 34.7066, lon: 135.1951, pref: 28, stamp: '⛵', fact: 'しんこうべえき は やま の トンネル と トンネル の あいだ に ある。' });
   st('himeji', { name: '{姫路|ひめじ}', kana: 'ひめじ', lat: 34.8266, lon: 134.6907, pref: 28, region: 'himeji', stamp: '🏯', ekiben: { name: 'あなご めし', icon: '🍱', text: 'せとないかい で とれる あなご を ごはん に のせた。ひめじ の えきべん は にっぽん で はじめて の まくのうち べんとう とも いわれる。' } });
-  st('okayama', { name: '{岡山|おかやま}', kana: 'おかやま', lat: 34.6664, lon: 133.9180, pref: 33, stamp: '🍑', fact: 'おかやま は ももたろう の おはなし の ふるさと と いわれる。', ekiben: { name: 'ももたろう の まつり ずし', icon: '🍑', text: 'さかな や やさい を いろどり よく のせた ちらし ずし。' } });
+  st('okayama', { name: '{岡山|おかやま}', kana: 'おかやま', lat: 34.6664, lon: 133.9180, pref: 33, region: 'okayama', stamp: '🍑', fact: 'おかやま は ももたろう の おはなし の ふるさと と いわれる。', ekiben: { name: 'ももたろう の まつり ずし', icon: '🍑', text: 'さかな や やさい を いろどり よく のせた ちらし ずし。' } });
   st('hiroshima', { name: '{広島|ひろしま}', kana: 'ひろしま', lat: 34.3976, lon: 132.4753, pref: 34, region: 'hiroshima', stamp: '🕊️', fact: 'ひろしま には へいわ を ねがう「げんばくドーム」が ある。', ekiben: { name: 'おこのみやき', icon: '🥞', text: 'ひろしま の おこのみやき は キャベツ と そば を かさねて やく。' } });
   st('miyajimaguchi', { name: '{宮島口|みやじまぐち}', kana: 'みやじまぐち', lat: 34.3110, lon: 132.3030, pref: 34, stamp: '⛴️', ekiben: { name: 'あなご めし', icon: '🍱', text: 'みやじま の まわり の うみ で とれる あなご を あまからく やいた。' } });
   st('miyajima', { name: '{宮島|みやじま}', kana: 'みやじま', lat: 34.2995, lon: 132.3225, pref: 34, region: 'miyajima', stamp: '⛩️', ekiben: { name: 'もみじ まんじゅう', icon: '🍁', text: 'もみじ の はっぱ の かたち の おまんじゅう。みやじま の おみやげ。' } });
   st('kokura', { name: '{小倉|こくら}', kana: 'こくら', lat: 33.8868, lon: 130.8820, pref: 40, stamp: '🚝', fact: 'こくらえき には ビル の なか に モノレール が はいって いく。' });
-  st('hakata', { name: '{博多|はかた}', kana: 'はかた', lat: 33.5897, lon: 130.4207, pref: 40, stamp: '🏮', fact: 'はかた は むかし から ちゅうごく や ちょうせん と ふね で こうりゅう した みなと まち。', ekiben: { name: 'かしわ めし', icon: '🍗', text: 'きゅうしゅう で は とりにく の こと を「かしわ」と いう。' } });
+  st('hakata', { name: '{博多|はかた}', kana: 'はかた', lat: 33.5897, lon: 130.4207, pref: 40, region: 'fukuoka', stamp: '🏮', fact: 'はかた は むかし から ちゅうごく や ちょうせん と ふね で こうりゅう した みなと まち。', ekiben: { name: 'かしわ めし', icon: '🍗', text: 'きゅうしゅう で は とりにく の こと を「かしわ」と いう。' } });
   st('takeoonsen', { name: '{武雄温泉|たけおおんせん}', kana: 'たけおおんせん', lat: 33.1950, lon: 130.0200, pref: 41, stamp: '♨️', fact: 'ここ で とっきゅう から にしきゅうしゅう しんかんせん「かもめ」に のりかえる。' });
   st('nagasaki', { name: '{長崎|ながさき}', kana: 'ながさき', lat: 32.7520, lon: 129.8700, pref: 42, region: 'nagasaki', stamp: '⛪', ekiben: { name: 'かくに まんじゅう', icon: '🥟', text: 'ぶたにく を あまからく にこんだ「かくに」を ふかふか の きじ で はさんだ。' } });
   st('kumamoto', { name: '{熊本|くまもと}', kana: 'くまもと', lat: 32.7898, lon: 130.6886, pref: 43, region: 'kumamoto', stamp: '🏯', fact: 'くまもとじょう の いしがき は「むしゃがえし」と いって、うえ ほど そりかえって のぼれない。', ekiben: { name: 'からし れんこん', icon: '🥢', text: 'れんこん の あな に からし みそ を つめて あげた。' } });
@@ -51,9 +51,12 @@
   st('omiya', { name: '{大宮|おおみや}', kana: 'おおみや', lat: 35.9063, lon: 139.6239, pref: 11, stamp: '🚂', fact: 'おおみや には てつどう はくぶつかん が ある。' });
   st('nagano', { name: '{長野|ながの}', kana: 'ながの', lat: 36.6430, lon: 138.1890, pref: 20, region: 'nagano', stamp: '🍎', ekiben: { name: 'おやき', icon: '🥟', text: 'こむぎこ の かわ で のざわな や あんこ を つつんで やいた、しなの の おやつ。' } });
   st('kanazawa', { name: '{金沢|かなざわ}', kana: 'かなざわ', lat: 36.5781, lon: 136.6478, pref: 17, region: 'kanazawa', stamp: '✨', ekiben: { name: 'かぶらずし', icon: '🐟', text: 'かぶ に ぶり を はさんで こうじ で つけた、かなざわ の ふゆ の ごちそう。' } });
+  st('utsunomiya', { name: '{宇都宮|うつのみや}', kana: 'うつのみや', lat: 36.5586, lon: 139.8984, pref: 9, stamp: '🥟', fact: 'うつのみや は ぎょうざ の まち。にっこう へ いく でんしゃ の のりかえ えき。', ekiben: { name: 'ぎょうざ', icon: '🥟', text: 'うつのみや の ひと は ぎょうざ を たくさん たべる。やき も すい も ある。' } });
+  st('nikko', { name: '{日光|にっこう}', kana: 'にっこう', lat: 36.7480, lon: 139.6213, pref: 9, region: 'nikko', stamp: '🐒', ekiben: { name: 'ゆば べんとう', icon: '🍱', text: 'とうふ を つくる とき に できる まく「ゆば」。にっこう の おてら で しょうじんりょうり に つかわれて きた。' } });
+  st('matsushimakaigan', { name: '{松島海岸|まつしまかいがん}', kana: 'まつしまかいがん', lat: 38.3726, lon: 141.0574, pref: 4, region: 'matsushima', stamp: '🏝️', ekiben: { name: 'かき めし', icon: '🦪', text: 'まつしまわん で そだった カキ を たきこんだ ごはん。' } });
   st('sendai', { name: '{仙台|せんだい}', kana: 'せんだい', lat: 38.2601, lon: 140.8822, pref: 4, region: 'sendai', stamp: '🌙', fact: 'せんだい は だてまさむね が つくった「もり の みやこ」。', ekiben: { name: 'ぎゅうたん べんとう', icon: '🐮', text: 'うし の した を あつく きって やいた、せんだい の めいぶつ。' } });
-  st('morioka', { name: '{盛岡|もりおか}', kana: 'もりおか', lat: 39.7016, lon: 141.1365, pref: 3, stamp: '🍜', fact: 'もりおか で は つぎつぎ おかわり する「わんこそば」が ゆうめい。', ekiben: { name: 'わんこ そば', icon: '🥢', text: 'ちいさな おわん に はいった そば を どんどん おかわり する。' } });
-  st('shinaomori', { name: '{新青森|しんあおもり}', kana: 'しんあおもり', lat: 40.8275, lon: 140.6936, pref: 2, stamp: '🍎', fact: 'あおもりけん は りんご を にっぽん で いちばん たくさん つくる。', ekiben: { name: 'ほたて べんとう', icon: '🐚', text: 'むつわん で そだてた ほたて がい。' } });
+  st('morioka', { name: '{盛岡|もりおか}', kana: 'もりおか', lat: 39.7016, lon: 141.1365, pref: 3, region: 'morioka', stamp: '🍜', fact: 'もりおか で は つぎつぎ おかわり する「わんこそば」が ゆうめい。', ekiben: { name: 'わんこ そば', icon: '🥢', text: 'ちいさな おわん に はいった そば を どんどん おかわり する。' } });
+  st('shinaomori', { name: '{新青森|しんあおもり}', kana: 'しんあおもり', lat: 40.8275, lon: 140.6936, pref: 2, region: 'aomori', stamp: '🍎', fact: 'あおもりけん は りんご を にっぽん で いちばん たくさん つくる。', ekiben: { name: 'ほたて べんとう', icon: '🐚', text: 'むつわん で そだてた ほたて がい。' } });
   st('shinhakodatehokuto', { name: '{新函館北斗|しんはこだてほくと}', kana: 'しんはこだてほくと', lat: 41.9046, lon: 140.6487, pref: 1, stamp: '🐻', fact: 'ほっかいどう しんかんせん の しゅうてん（いま）。いつか さっぽろ まで のびる。' });
   st('goryokaku', { name: '{五稜郭|ごりょうかく}', kana: 'ごりょうかく', lat: 41.8040, lon: 140.7340, pref: 1, stamp: '⭐' });
   st('hakodate', { name: '{函館|はこだて}', kana: 'はこだて', lat: 41.7737, lon: 140.7264, pref: 1, region: 'hakodate', stamp: '🦑', ekiben: { name: 'いか めし', icon: '🦑', text: 'いか の なか に おこめ を つめて にた。はこだて の ちかく の えき で うまれた えきべん。' } });
@@ -114,6 +117,15 @@
   ln({ id: 'nishikyushu', name: '{西九州新幹線|にしきゅうしゅうしんかんせん} かもめ', train: 'n700w', kind: 'shinkansen', color: '#c8102e', vmax: 260, label: 'しんかんせん',
     stops: ['takeoonsen', 'nagasaki'], mins: [25], km: [66],
     sc: [[{ at: 0, tag: 'tunnel', say: 'にしきゅうしゅう しんかんせん は 2022ねん に できた あたらしい しんかんせん。' }, { at: 0.4, tag: 'sea', side: 'right', say: 'みぎ に おおむらわん。' }, { at: 0.7, tag: 'tunnel' }, { at: 0.9, tag: 'city', say: 'ながさき！ さか の おおい みなと まち。' }]] });
+  ln({ id: 'utsunomiyasen', name: '{宇都宮線|うつのみやせん}', train: 'e231', kind: 'local', color: '#f68b1f', vmax: 120, label: 'ふつう',
+    stops: ['omiya', 'utsunomiya'], mins: [75], km: [79],
+    sc: [[{ at: 0, tag: 'town' }, { at: 0.3, tag: 'river', say: 'とねがわ を わたる。にっぽん で いちばん ひろい りゅういき の かわ。' }, { at: 0.5, tag: 'field', say: 'かんとう へいや の たんぼ と はたけ。' }, { at: 0.9, tag: 'city' }]] });
+  ln({ id: 'nikkosen', name: '{日光線|にっこうせん}', train: 'e205n', kind: 'local', color: '#8a1c2b', vmax: 95, label: 'ふつう',
+    stops: ['utsunomiya', 'nikko'], mins: [45], km: [40.5],
+    sc: [[{ at: 0, tag: 'city' }, { at: 0.3, tag: 'field' }, { at: 0.6, tag: 'hills', say: 'だんだん のぼり ざか。にっこう は やく 540メートル の たかさ に ある。' }, { at: 0.85, tag: 'forest', say: 'すぎ の なみき が みえて きた！' }]] });
+  ln({ id: 'senseki', name: '{仙石線|せんせきせん}', train: 'e205s', kind: 'local', color: '#0aa0d8', vmax: 100, label: 'ふつう',
+    stops: ['sendai', 'matsushimakaigan'], mins: [40], km: [23],
+    sc: [[{ at: 0, tag: 'city' }, { at: 0.4, tag: 'town', say: 'しおがま は すし や さかな の みなと まち。' }, { at: 0.8, tag: 'sea', side: 'right', say: 'みぎ に まつしまわん！ ちいさな しま が いっぱい。' }]] });
   ln({ id: 'sanyohonsen', name: '{山陽本線|さんようほんせん}', train: 'j227', kind: 'local', color: '#e60012', vmax: 110, label: 'ふつう',
     stops: ['hiroshima', 'miyajimaguchi'], mins: [27], km: [22],
     sc: [[{ at: 0, tag: 'city' }, { at: 0.5, tag: 'town' }, { at: 0.7, tag: 'sea', side: 'left', say: 'ひだり に せとないかい。うみ に かき の いかだ が うかんで いる。' }]] });
@@ -736,6 +748,8 @@
     k885: { body: '#f2f2f2', band: '#2a2a2a', band2: '#f5c400', nose: 'short', win: '#1f2a3a', len: 20 },
     n700w: { body: '#f6f6f4', band: '#c8102e', nose: 'long', win: '#1f2a3a', len: 25 },
     kiha75: { body: '#dcdcdc', band: '#e86a10', nose: 'flat', win: '#1f2a3a', len: 21 },
+    e205n: { body: '#efe8d8', band: '#8a1c2b', band2: '#d4a04a', nose: 'flat', win: '#1f2a3a', len: 20 },
+    e205s: { body: '#dfe3e6', band: '#0aa0d8', nose: 'flat', win: '#1f2a3a', len: 20 },
     j227: { body: '#e9eaeb', band: '#e60012', nose: 'flat', win: '#1f2a3a', len: 20 },
     j733: { body: '#dfe3e6', band: '#8a4fb0', band2: '#7cc242', nose: 'flat', win: '#1f2a3a', len: 20 },
     tram: { body: '#f2e9c9', band: '#3a8a3a', nose: 'tram', win: '#22324a', len: 14 },
@@ -1113,8 +1127,11 @@
     },
     // W.draw の extra から
     draw(cam, vis, hideRide) {
+      // てつどう の ない じだい（じょうもん など）の ちいき では せんろ と でんしゃ を ださない
+      const noRail = (mx, my) => { const d = WORLD.areaAtM(mx, my), e = d && WORLD.eraOf(d); return !!(e && e.noRails); };
       for (const e of chunks.values()) {
         if (!e.mesh) continue;
+        if (noRail(e.cx, e.cy)) continue;
         const [x, z] = GEO.mToW(e.cx, e.cy);
         if (vis(x, z, 260, 4200) < 0) continue;
         ENG.draw(e.mesh, GEO.anchor(e.a));
@@ -1134,6 +1151,7 @@
         if (RIDE.leaving && tr.l === RIDE.leaving.l && tr.dir === RIDE.leaving.dir && Math.abs(tr.G - RIDE.leaving.G) < 3000) continue;
         const p = atG(tr.l, tr.G), [x, z] = GEO.mToW(p.mx, p.my);
         if (vis(x, z, 200, 3500) < 0) continue;
+        if (noRail(p.mx, p.my)) continue;
         drawTrain(tr.l, tr.G, tr.dir, cam);
       }
       if (RIDE.on) { RIDE.cars = trainCars(RIDE.l, RIDE.G, RIDE.dir); if (!hideRide) for (const c of RIDE.cars) { ENG.draw(c.mesh, c.m); if (c.panto) ENG.draw(panto(), c.m); } }

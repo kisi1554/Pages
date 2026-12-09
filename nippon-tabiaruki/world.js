@@ -787,6 +787,7 @@
         let ar = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; ar += p[0] * q[1] - q[0] * p[1]; }
         ar = Math.abs(ar / 2);
         if (ar < 10) continue;
+        if (era && era.noTown) continue;
         if (clear.some((c) => Math.hypot(cx - c[0], cz - c[1]) < c[2])) continue;
         if (lineClear && lineClear(cx, cz)) continue;
         const [wx, wz] = GEO.mToW(a.mx + cx / a.k, a.my + cz / a.k);

@@ -580,4 +580,44 @@
     for (const sx of [-1, 1]) mb.box(sx * (w / 2 + 5), 0, 0, 0.3, 2.4, d + 10, WD);
     ctx.W.addBox(ctx.x, ctx.z, (w + 10) * ctx.s, (d + 10) * ctx.s, ctx.rot, ctx.y + top + 2);
   };
+
+  // たてあなじゅうきょ（じょうもん・やよい）
+  M.tateana = function (mb, ctx) {
+    const o = ctx.md, r = o.r || 3.5, TH = rgb(o.color || '#8f7a52');
+    mb.cyl(0, -0.3, 0, r + 0.6, r + 0.4, 0.5, 10, rgb('#7a6648'));
+    mb.cyl(0, 0.1, 0, r, 0.3, r * 1.25, 10, TH, 0, 0.6);
+    mb.box(0, 0.1, r * 0.75, 1.1, 1.3, 1.2, TH);
+    mb.box(0, 0.1, r * 0.75 + 0.62, 0.7, 0.9, 0.05, DARK);
+    ctx.W.addCollider(ctx.x, ctx.z, r * ctx.s, ctx.y + r * 1.3);
+  };
+  // たかゆか そうこ（やよい）
+  M.takayuka = function (mb, ctx) {
+    const WD = rgb('#9b7b55'), TH = rgb('#8f7a52');
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      mb.cyl(sx * 1.6, 0, sz * 1.2, 0.18, 0.18, 2.2, 6, WD);
+      mb.cyl(sx * 1.6, 1.8, sz * 1.2, 0.4, 0.4, 0.12, 8, WD); // ねずみ がえし
+    }
+    mb.box(0, 2.2, 0, 4, 1.8, 3, WD, 0.3);
+    mb.gable(0, 4.0, 0, 4.6, 3.6, 2.4, TH, WD, 0.7);
+    mb.xf(M4.C(M4.T(0, 0, 2.2), M4.RX(-0.5))); mb.box(0, 0, 0, 0.4, 2.6, 0.2, WD); mb.xf(null);
+    ctx.W.addBox(ctx.x, ctx.z, 4.2 * ctx.s, 3.4 * ctx.s, ctx.rot, ctx.y + 6.5);
+  };
+  // さんないまるやま の おおきな はしら の たてもの（6ぽん の クリ の はしら）
+  M.rokuhon = function (mb, ctx) {
+    const WD = rgb('#7d5f42');
+    for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) mb.cyl(sx * 4.2, -0.5, sz * 2.1, 0.5, 0.48, 15.5, 8, WD);
+    for (const y of [5, 10, 14.6]) mb.box(0, y, 0, 9.6, 0.4, 4.8, WD, 0.4);
+    for (const y of [5, 10]) for (const sz of [-1, 1]) mb.box(0, y + 0.4, sz * 2.4, 9.6, 0.9, 0.12, WD);
+    ctx.W.addBox(ctx.x, ctx.z, 10 * ctx.s, 5 * ctx.s, ctx.rot, ctx.y + 15);
+  };
+
+  // いし の かべ（げんこう ぼうるい など。len: ながさ、h: たかさ）
+  M.wall = function (mb, ctx) {
+    const o = ctx.md, L = o.len || 40, h = o.h || 2.5, n = Math.ceil(L / 4);
+    for (let i = 0; i < n; i++) {
+      const z = -L / 2 + (i + 0.5) * L / n, p = ctx.W.local(ctx, 0, z), gy = ctx.W.ground(p[0], p[1]) - ctx.y;
+      mb.box(0, gy - 0.5, z, 3, h + 0.5, L / n + 0.05, shade(STONE, 0.9 + (i % 3) * 0.05), 0.5);
+    }
+    for (let k = 0; k <= 4; k++) { const p = ctx.W.local(ctx, 0, -L / 2 + k * L / 4); ctx.W.addCollider(p[0], p[1], 1.8, ctx.y + h); }
+  };
 })();
