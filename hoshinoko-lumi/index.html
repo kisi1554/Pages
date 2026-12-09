@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ほしのこ ルミの かえりみち</title>
+<meta name="description" content="そらから おちた ほしのこ ルミを おうちの よぞらへ かえそう。きみは よるの まほうつかい。せかいに さわって みちを ひらく、ちょっと かわった ファンタジー えほんゲーム。">
+<meta name="theme-color" content="#1b1446">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌟</text></svg>">
+<style>
+  :root { --gold: #ffd76a; --ink: #2b2150; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a24; color: #fff;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "M PLUS Rounded 1c", "BIZ UDPGothic", "Hiragino Sans", "Meiryo", sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; }
+  button { font: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* HUD */
+  #hud { position: fixed; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start;
+    padding: calc(8px + env(safe-area-inset-top)) 10px 0; pointer-events: none; z-index: 5; }
+  #chap { background: rgba(20,14,60,.55); border: 2px solid rgba(255,230,160,.5); border-radius: 999px; padding: 6px 14px;
+    font-weight: bold; font-size: 16px; text-shadow: 0 1px 3px #000; backdrop-filter: blur(4px); }
+  .hud-r { display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+  #spk { background: rgba(20,14,60,.55); border-radius: 999px; padding: 6px 12px; font-weight: bold; font-size: 16px; }
+  .rb { width: 48px; height: 48px; border-radius: 50%; border: 2px solid rgba(255,230,160,.6); background: rgba(20,14,60,.6);
+    color: #fff; font-size: 22px; display: grid; place-items: center; }
+
+  /* ことば */
+  #dlg { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); width: min(760px, calc(100% - 20px));
+    min-height: 112px; background: linear-gradient(180deg, rgba(255,252,240,.97), rgba(255,243,214,.97)); color: var(--ink);
+    border-radius: 22px; border: 4px solid var(--gold); box-shadow: 0 8px 30px rgba(0,0,0,.45), 0 0 30px rgba(255,215,106,.35);
+    padding: 16px 20px 18px 20px; z-index: 8; cursor: pointer; }
+  #dlgWho { position: absolute; top: -20px; left: 18px; background: var(--wc, #6c5ce7); color: #fff; font-weight: bold;
+    padding: 4px 14px; border-radius: 999px; font-size: 18px; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
+  #dlgWho:empty { display: none; }
+  #dlgText { font-size: clamp(19px, 2.6vw, 24px); line-height: 1.6; font-weight: bold; letter-spacing: .04em; min-height: 2.4em; }
+  #dlgNext { position: absolute; right: 16px; bottom: 6px; font-size: 18px; color: #c79a1c; animation: bob 1s infinite; }
+  @keyframes bob { 50% { transform: translateY(4px); } }
+
+  #caption { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24%; width: min(820px, calc(100% - 28px));
+    text-align: center; font-size: clamp(21px, 3.2vw, 30px); font-weight: bold; line-height: 1.7; letter-spacing: .06em;
+    text-shadow: 0 0 12px rgba(120,140,255,.9), 0 2px 4px #000; opacity: 0; transition: opacity .9s; pointer-events: none; z-index: 6; }
+  #caption.on { opacity: 1; }
+
+  #hold { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 7; pointer-events: none;
+    background: rgba(255,240,190,.95); color: var(--ink); font-weight: bold; font-size: 20px; padding: 10px 20px; border-radius: 999px;
+    box-shadow: 0 0 24px rgba(255,220,120,.8); animation: bob 1.2s infinite; }
+
+  #card { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 7; opacity: 0; transition: opacity .8s; }
+  #card.on { opacity: 1; }
+  #card div { text-align: center; background: radial-gradient(closest-side, rgba(10,6,40,.75), rgba(10,6,40,0)); padding: 50px 80px; }
+  #card small { display: block; font-size: 20px; color: var(--gold); letter-spacing: .3em; }
+  #card b { display: block; font-size: clamp(32px, 6vw, 52px); letter-spacing: .12em; text-shadow: 0 0 18px rgba(255,220,140,.9); margin-top: 6px; }
+  #card i { display: block; font-style: normal; font-size: 18px; margin-top: 10px; opacity: .9; }
+
+  #fade { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 1s; z-index: 20; }
+  #fade.dark { background: #0b0a24; }
+  #fade.on { opacity: 1; pointer-events: auto; }
+
+  /* がめん（タイトル・もくじ・おしまい） */
+  .ov { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px;
+    padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; }
+  .panel { width: min(560px, 100%); text-align: center; margin: auto; }
+  .glass { background: rgba(22,16,70,.62); border: 3px solid rgba(255,220,140,.55); border-radius: 28px; padding: 22px 20px;
+    box-shadow: 0 0 40px rgba(140,120,255,.35); backdrop-filter: blur(6px); }
+  h1 { margin: 0; font-size: clamp(30px, 7vw, 50px); line-height: 1.25; letter-spacing: .08em;
+    background: linear-gradient(180deg, #fff8d8, #ffd76a 60%, #ffb36a); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(255,210,120,.7)); }
+  h1 small { display: block; font-size: .42em; letter-spacing: .3em; }
+  .lead { font-size: 17px; line-height: 1.8; margin: 14px 0 6px; text-shadow: 0 1px 3px #000; }
+  .lead b { color: var(--gold); }
+  label.nm { display: block; margin: 16px 0 6px; font-weight: bold; font-size: 17px; }
+  #nameIn { font: inherit; font-size: 22px; font-weight: bold; text-align: center; width: min(280px, 100%); padding: 10px 14px;
+    border-radius: 16px; border: 3px solid var(--gold); background: #fffbea; color: var(--ink); outline: none; }
+  .btns { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; align-items: center; }
+  .big { min-width: min(320px, 100%); min-height: 60px; border-radius: 999px; border: none; font-size: 22px; font-weight: bold; color: #3a2400;
+    background: linear-gradient(180deg, #fff3b0, #ffcf4a); box-shadow: 0 5px 0 #c98f12, 0 0 24px rgba(255,210,100,.6); padding: 8px 24px; }
+  .big:active { transform: translateY(3px); box-shadow: 0 2px 0 #c98f12; }
+  .big.sub { background: linear-gradient(180deg, #e9e4ff, #b9adff); box-shadow: 0 5px 0 #6f5fc9; color: #241a5c; font-size: 19px; min-height: 52px; }
+  .back { display: inline-block; margin-top: 16px; color: #d8d0ff; font-size: 16px; padding: 10px; }
+  .sndrow { margin-top: 10px; }
+  .sndrow button { background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); color: #fff; border-radius: 999px; padding: 8px 18px; font-size: 17px; min-height: 44px; }
+
+  .toc { display: grid; gap: 10px; margin-top: 14px; }
+  .toc button { display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 18px; border: 3px solid rgba(255,220,140,.5);
+    background: linear-gradient(90deg, rgba(255,250,230,.95), rgba(255,236,190,.95)); color: var(--ink); padding: 10px 14px; min-height: 64px; font-size: 18px; font-weight: bold; }
+  .toc button .e { font-size: 34px; width: 44px; text-align: center; }
+  .toc button small { display: block; font-size: 14px; font-weight: normal; opacity: .8; }
+  .toc button[disabled] { filter: grayscale(1); opacity: .45; }
+  .toc button.done::after { content: "⭐"; margin-left: auto; font-size: 22px; }
+
+  .clearbox h2 { margin: 0; font-size: 30px; color: var(--gold); letter-spacing: .1em; }
+  .clearbox .got { font-size: 22px; margin: 14px 0 4px; }
+  .clearbox .got .e { font-size: 60px; display: block; animation: bob 1.2s infinite; }
+  .clearbox .sp { font-size: 19px; opacity: .95; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="cv" aria-label="ゲームの がめん"></canvas>
+
+<div id="hud" hidden>
+  <div id="chap"></div>
+  <div class="hud-r">
+    <span id="spk">✨ 0/5</span>
+    <button class="rb" id="btnToc" aria-label="もくじ">📖</button>
+    <button class="rb" id="btnSnd" aria-label="おと">🔊</button>
+  </div>
+</div>
+
+<div id="dlg" hidden><div id="dlgWho"></div><div id="dlgText"></div><div id="dlgNext">▼</div></div>
+<div id="caption"></div>
+<div id="hold" hidden>👆 がめんを ぎゅーっと ながおし！</div>
+<div id="card"><div><small id="cardNo"></small><b id="cardTitle"></b><i id="cardSub"></i></div></div>
+
+<section id="title" class="ov">
+  <div class="panel">
+    <h1><small>よぞらの ものがたり</small>ほしのこ ルミの<br>かえりみち</h1>
+    <div class="glass" style="margin-top:18px">
+      <p class="lead">そらから おちてきた ほしのこ ルミ。<br>ルミは まっすぐ あるくことしか できません。<br>
+        きみは <b>よるの まほうつかい</b>。<br>ひかる ものに さわって、ルミの みちを ひらこう！</p>
+      <label class="nm" for="nameIn">きみの なまえ</label>
+      <input id="nameIn" maxlength="8" autocomplete="off" placeholder="ひらがなで">
+      <div class="btns">
+        <button class="big" id="btnStart">はじめから</button>
+        <button class="big sub" id="btnCont" hidden>つづきから</button>
+      </div>
+      <div class="sndrow"><button id="btnSnd2">🔊 おと：オン</button></div>
+    </div>
+    <a class="back" href="../">← あそびメニューへ</a>
+  </div>
+</section>
+
+<section id="toc" class="ov" hidden>
+  <div class="panel glass">
+    <h1 style="font-size:32px">📖 ものがたりの もくじ</h1>
+    <div class="toc" id="tocList"></div>
+    <div class="btns"><button class="big sub" id="btnTocClose">とじる</button></div>
+    <a class="back" href="#" id="btnToTitle">← タイトルへ</a>
+  </div>
+</section>
+
+<section id="clear" class="ov" hidden>
+  <div class="panel glass clearbox">
+    <h2 id="clrTitle"></h2>
+    <div class="got" id="clrGot"></div>
+    <div class="sp" id="clrSp"></div>
+    <div class="btns">
+      <button class="big" id="btnNext">つぎの おはなしへ ▶</button>
+      <button class="big sub" id="btnClrToc">📖 もくじ</button>
+    </div>
+  </div>
+</section>
+
+<section id="fin" class="ov" hidden style="align-items:flex-end">
+  <div class="panel" style="margin-bottom:6vh">
+    <div class="btns">
+      <button class="big" id="btnFinToc">📖 もくじへ</button>
+      <button class="big sub" id="btnFinAgain">🌟 さいしょから よむ</button>
+    </div>
+    <a class="back" href="../">← あそびメニューへ</a>
+  </div>
+</section>
+
+<div id="fade"></div>
+<script src="game.js?v=4ab5436"></script>
+</body>
+</html>
