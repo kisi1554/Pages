@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Kong AI Gateway 詳細レポート</title>
+<style>
+  body { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; line-height: 1.8; color: #1f2937; background: #f8fafc; margin: 0; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; background: #fff; }
+  h1 { font-size: 1.8rem; border-bottom: 4px solid #0d9488; padding-bottom: 8px; }
+  h2 { font-size: 1.35rem; margin-top: 2.4em; border-left: 6px solid #0d9488; padding-left: 10px; }
+  h3 { font-size: 1.1rem; margin-top: 1.6em; color: #115e59; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93rem; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; vertical-align: top; text-align: left; }
+  th { background: #f0fdfa; }
+  .summary { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 8px; padding: 12px 18px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .flow { background: #f1f5f9; border-radius: 8px; padding: 12px 16px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; white-space: pre; overflow-x: auto; line-height: 1.5; }
+  .meta { color: #64748b; font-size: 0.9rem; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; word-break: break-all; }
+  nav { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 20px; }
+  nav ol { margin: 0; padding-left: 1.4em; }
+  a { color: #0f766e; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<main>
+<h1>Kong AI Gateway 詳細レポート</h1>
+<p class="meta">対象：LLM・MCP・AI エージェントの通信を全社で統制したい人 ／ 作成日：2026-12-09 ／ 情報源：Kong 公式ドキュメント・ブログ・変更履歴（2026 年 12 月時点）</p>
+
+<div class="summary">
+<strong>ひとことで言うと</strong>
+<ul>
+  <li>Kong AI Gateway は、アプリや AI エージェントと <strong>LLM・MCP サーバー・他のエージェント（A2A）</strong> の間に置く<strong>「AI 用の API ゲートウェイ」</strong>。</li>
+  <li>1 つのエンドポイントの裏で、<strong>モデルの切り替え・負荷分散・フェイルオーバー</strong>、<strong>認証・認可</strong>、<strong>ガードレール（プロンプトインジェクション対策・PII マスキング）</strong>、<strong>トークン単位のレート制限とコスト管理</strong>、<strong>可観測性</strong>をまとめて提供する。</li>
+  <li>土台は実績のある <strong>Kong Gateway（Nginx/OpenResty ベース）</strong>。AI 機能はプラグイン（ポリシー）として動き、管理は SaaS の <strong>Kong Konnect</strong> が中心。</li>
+  <li>2026 年に <strong>AI Gateway 2.x</strong> として専用ランタイム化し、「プラグイン中心」から <strong>エンティティ中心（AI Model など）</strong> の設定モデルへ移行した。最新は 2.3 系（2026-11 時点で 2.3.3）。</li>
+</ul>
+</div>
+
+<nav>
+<strong>目次</strong>
+<ol>
+  <li><a href="#s1">なぜ AI Gateway が必要か</a></li>
+  <li><a href="#s2">全体像とアーキテクチャ</a></li>
+  <li><a href="#s3">v1（プラグイン）と 2.x（エンティティ）</a></li>
+  <li><a href="#s4">LLM プロキシとルーティング</a></li>
+  <li><a href="#s5">対応 LLM プロバイダー</a></li>
+  <li><a href="#s6">ガードレール・セキュリティ</a></li>
+  <li><a href="#s7">プロンプト加工・キャッシュ・RAG</a></li>
+  <li><a href="#s8">トークン制限とコスト管理</a></li>
+  <li><a href="#s9">MCP ガバナンス</a></li>
+  <li><a href="#s10">A2A・エージェントゲートウェイ</a></li>
+  <li><a href="#s11">可観測性</a></li>
+  <li><a href="#s12">デプロイと運用ツール</a></li>
+  <li><a href="#s13">リリースの歩み（2026 年）</a></li>
+  <li><a href="#s14">導入の進め方と注意点</a></li>
+  <li><a href="#s15">他製品との位置づけ・まとめ</a></li>
+</ol>
+</nav>
+
+<h2 id="s1">1. なぜ AI Gateway が必要か</h2>
+<p>生成 AI の利用が広がると、各チームが個別に OpenAI・Anthropic・Bedrock などへ直接つなぐ「野良 AI 接続」が増え、次の問題が起きる。</p>
+<div class="wrap"><table>
+<tr><th>課題</th><th>AI Gateway での解決</th></tr>
+<tr><td>API キーがアプリごとに散らばる</td><td>プロバイダーの認証情報をゲートウェイで一元管理し、アプリには社内の認証（キー・OIDC 等）だけを渡す</td></tr>
+<tr><td>コストが見えない・青天井</td><td>トークン数ベースのレート制限・予算、モデル別コストの計測</td></tr>
+<tr><td>機密情報や個人情報が外部 LLM へ流れる</td><td>PII サニタイズ、プロンプトガード、各クラウドのガードレール連携</td></tr>
+<tr><td>モデル障害・価格変更へのロックイン</td><td>統一 API で複数モデルを束ね、フェイルオーバー・負荷分散・切り替え</td></tr>
+<tr><td>エージェントがどのツール（MCP）を呼べるか管理できない</td><td>MCP サーバーの集約・ツール単位のアクセス制御・OAuth</td></tr>
+<tr><td>監査・障害調査ができない</td><td>リクエスト／トークン／遅延／コストの記録、OpenTelemetry 出力</td></tr>
+</table></div>
+
+<h2 id="s2">2. 全体像とアーキテクチャ</h2>
+<div class="flow">  アプリ / AI エージェント / IDE（Claude Code 等）
+          │  ① 1つのエンドポイント（OpenAI 互換など）
+          ▼
+ ┌──────────── Kong AI Gateway（データプレーン）────────────┐
+ │ 認証（Key/OIDC/OAuth2）→ ガードレール → PII マスク        │
+ │ → トークン制限 → セマンティックキャッシュ → ルーティング  │
+ │ → ログ・メトリクス・コスト計測                             │
+ └──────┬──────────────────┬─────────────────┬──────────┘
+        ▼                  ▼                 ▼
+   LLM（OpenAI,        MCP サーバー群      他のエージェント
+   Anthropic, Bedrock,  （ツール）          （A2A）
+   Gemini, 自前 vLLM）
+          ▲
+ Kong Konnect（コントロールプレーン：設定・分析・コスト・レジストリ）</div>
+<ul>
+  <li><strong>扱う通信は 3 種類</strong>：LLM、MCP（Model Context Protocol）、A2A（Agent-to-Agent）。</li>
+  <li><strong>コントロールプレーン（CP）とデータプレーン（DP）の分離</strong>：CP は Konnect（SaaS）で設定・分析を管理、DP は自社環境・Kubernetes・Kong のクラウド（Dedicated Cloud Gateways）で動く。</li>
+  <li><strong>Kong Gateway との関係</strong>：オンプレの AI Gateway ランタイムは「Kong Gateway＋AI プラグイン」。ドキュメント上「ポリシー」は CP の概念で、ランタイムではプラグインとして実装される。Kong Gateway 3.14（LTS）では AI プラグインが引き続き使えるが、3.18 以降は AI プラグインが同梱ではなく<strong>オプトイン</strong>になる、と説明されている。</li>
+  <li>通常の API 管理（認証・レート制限・ログ等の数十種のプラグイン）もそのまま AI トラフィックに適用できる点が、AI 専業ゲートウェイとの差。</li>
+</ul>
+
+<h2 id="s3">3. v1（プラグイン）と 2.x（エンティティ）</h2>
+<div class="wrap"><table>
+<tr><th>観点</th><th>v1（〜Kong Gateway 3.x の AI プラグイン）</th><th>AI Gateway 2.x</th></tr>
+<tr><td>設定の単位</td><td>Route/Service に AI Proxy / AI Proxy Advanced プラグインを直接付ける</td><td>エンティティ：<strong>AI Model</strong>、<strong>AI Model Provider</strong>、AI Consumer、AI Consumer Group、AI Auth Strategy、<strong>AI Agent</strong>、<strong>AI MCP Server</strong></td></tr>
+<tr><td>モデル定義</td><td>プラグイン設定内に provider・model・資格情報</td><td>AI Model（モデル名・ルーティング）と AI Model Provider（接続先・資格情報・ローテーション）に分離</td></tr>
+<tr><td>その他ポリシー</td><td>プラグインとして付与</td><td>ガードレール・変換・レート制限などは従来どおりポリシーとして付与</td></tr>
+<tr><td>移行</td><td colspan="2"><code>kongctl</code> が既存の decK 設定を 2.x 形式に変換。アカウントチームによる移行支援もあり</td></tr>
+</table></div>
+<p class="note">2.0.0 で <code>ai-proxy</code> は同梱から外れ <code>ai-proxy-advanced</code> に一本化（ただし後続の変更履歴にも ai-proxy の記載が残っており、記述が完全には整理されていない）。<code>http_proxy_*</code> 系の簡易設定は非推奨で <code>proxy_config</code> へ（4.0 で削除予定）。</p>
+
+<h2 id="s4">4. LLM プロキシとルーティング</h2>
+<ul>
+  <li><strong>統一 API</strong>：クライアントは OpenAI 互換などの共通形式で呼び、ゲートウェイが各プロバイダー形式へ変換。プロバイダー固有 API をそのまま流す<strong>ネイティブ／パススルー</strong>形式もある。</li>
+  <li><strong>パススルーモード（2.2）</strong>：独自・自前のインターフェースでもボディを変えずに転送しつつ、上流認証・Kong 側認証・レート制限・ログは効かせられる。</li>
+  <li><strong>負荷分散</strong>（AI Proxy Advanced）：ラウンドロビン、重み付け、<strong>最小遅延</strong>、コンシステントハッシュ、<strong>優先度（priority）</strong>、<strong>セマンティック</strong>（プロンプトの意味に近いモデルへ振る）など。</li>
+  <li><strong>フェイルオーバー</strong>：5xx・特定ステータス（2.3 で拡充）・タイムアウトで次のターゲットへ。</li>
+  <li><strong>ボディベースのルーティング（3.14）</strong>：リクエストの <code>model</code> 値をターゲットの <code>model_alias</code> と照合して振り分け。</li>
+  <li><strong>AI Model Selector</strong>、<strong>NVIDIA Switchyard</strong> 連携（リクエストごとに外部の判断 API でモデルを選ぶ）による動的モデル選択。</li>
+  <li>ストリーミング（SSE）、埋め込み、画像・音声などマルチモーダル、Batch・Files・Assistants 系 API にも対応範囲を広げている。</li>
+</ul>
+
+<h2 id="s5">5. 対応 LLM プロバイダー（主なもの）</h2>
+<div class="wrap"><table>
+<tr><th>区分</th><th>プロバイダー</th></tr>
+<tr><td>商用 API</td><td>OpenAI、Anthropic、Google Gemini / Vertex AI、Cohere、Mistral、DeepSeek、Kimi（2.0）、Vercel（2.0）、Baseten（2.3）</td></tr>
+<tr><td>クラウド</td><td>Amazon Bedrock（2.3 で Bedrock のネイティブ OpenAI / Anthropic API にも対応）、Amazon SageMaker（2.0.1）、Microsoft Foundry（旧 Azure OpenAI / AI Studio を統合）、Databricks</td></tr>
+<tr><td>セルフホスト</td><td>vLLM、Ollama、NVIDIA NIM、Hugging Face 系（TGI/TEI）など（パススルー含む）</td></tr>
+<tr><td>クラウド認証</td><td>AWS IAM / SigV4、GCP Workload Identity Federation（AWS IAM 経由も可）、Azure マネージド ID など</td></tr>
+</table></div>
+
+<h2 id="s6">6. ガードレール・セキュリティ</h2>
+<div class="wrap"><table>
+<tr><th>ポリシー</th><th>役割</th></tr>
+<tr><td>AI Prompt Guard</td><td>正規表現の許可／拒否リストでプロンプトを検査</td></tr>
+<tr><td>AI Semantic Prompt Guard</td><td>埋め込みベクトルで「意味的に近い」禁止トピックを検知（言い換え攻撃に強い）</td></tr>
+<tr><td>AI Semantic Response Guard</td><td>応答側（チャット・補完・埋め込み）を意味的に検査</td></tr>
+<tr><td>AI PII Sanitizer（ai-sanitizer）</td><td>氏名・メール・電話・カード番号などを検出し、プレースホルダーや合成値に置換。別コンテナの PII サービスと連携。応答側で元に戻す設定も可</td></tr>
+<tr><td>AI AWS Guardrails / AI Azure Content Safety / AI GCP Model Armor</td><td>各クラウドのコンテンツ安全サービスに判定を委ねる</td></tr>
+<tr><td>AI Lakera Guard / AI NVIDIA NeMo Guardrail（2.0.1）/ AI Custom Guardrail</td><td>サードパーティ・独自 API のガードレール連携</td></tr>
+<tr><td>AI LLM as Judge</td><td>別の LLM でプロンプトと応答の組を採点（品質・方針適合の評価）</td></tr>
+</table></div>
+<ul>
+  <li>2.0 の目玉の一つが <strong>セマンティックガードレール</strong>（プロンプトインジェクション・ジェイルブレイク検知）。</li>
+  <li><strong>認証・認可</strong>：Key Auth、OIDC、OAuth2、mTLS、ACL など Kong 標準の仕組みを利用。<strong>Kong Identity の Principal</strong>（人・サービス・エージェント）単位で AI ポリシーを変える「アイデンティティ連動ポリシー」（2.0〜2.2）。</li>
+  <li>2.3 で <strong>Cedar ベースのアクセスポリシーエンジン</strong>、CEL 式による条件付きプラグイン適用。</li>
+  <li><strong>FIPS 140-3</strong> 対応イメージ、distroless イメージ（2.2）。</li>
+</ul>
+
+<h2 id="s7">7. プロンプト加工・キャッシュ・RAG</h2>
+<div class="wrap"><table>
+<tr><th>ポリシー</th><th>役割</th></tr>
+<tr><td>AI Prompt Decorator</td><td>会話の前後にシステムメッセージ等を強制的に追加（社内ルールの注入）</td></tr>
+<tr><td>AI Prompt Template</td><td>穴埋め式テンプレートだけを許可し、自由入力を制限</td></tr>
+<tr><td>AI Prompt Compressor</td><td>プロンプトを圧縮してトークン削減（2.2 で Headroom 圧縮をテックプレビュー追加）</td></tr>
+<tr><td>AI RAG Injector</td><td>ベクトル DB から関連文書を取り出しプロンプトへ自動注入</td></tr>
+<tr><td>AI Request / Response Transformer</td><td>LLM を使ってリクエスト・レスポンスを変換（要約・翻訳・形式変換など）</td></tr>
+<tr><td>AI Semantic Cache</td><td>意味的に近い質問には過去の応答を返し、遅延とコストを削減（Redis / Valkey 等のベクトルストアと埋め込みモデルを使用）</td></tr>
+</table></div>
+
+<h2 id="s8">8. トークン制限とコスト管理</h2>
+<ul>
+  <li><strong>AI Rate Limiting Advanced</strong>：リクエスト数ではなく<strong>トークン数</strong>で制限。入力／出力／合計トークンやコストで数えられる。</li>
+  <li>3.14：プロバイダー・モデルをまたいだ<strong>全体上限</strong>とモデル別上限の併用。</li>
+  <li>制限キー：コンシューマー、コンシューマーグループ、モデル、資格情報・サービス（2.2）、<strong>Principal</strong>・カスタムキー・CEL 式（2.3）。カレンダー単位の期間（2.0）。</li>
+  <li><strong>コスト計測</strong>：モダリティ別（テキスト・音声・画像・動画、キャッシュ読み書き）の価格表を Konnect で管理（2.0）。2.3 で入力／出力コストの分割記録、<code>ai-cost-*</code> ヘッダーによるコストタグ、ノード単位の<strong>動的価格表</strong>（60 秒ごとに取得）。</li>
+  <li>Konnect 側に <strong>AI Cost Management</strong>、課金・チャージバック用の <strong>Metering &amp; Billing</strong>（有償アドオン）。</li>
+</ul>
+<div class="tip">実務では「部門ごとにコンシューマーグループを作り、月次トークン予算を設定 → 超過時は安価なモデルへフォールバック」という設計が典型。</div>
+
+<h2 id="s9">9. MCP ガバナンス</h2>
+<p>AI エージェントが社内外のツールを呼ぶ MCP は、AI Gateway 2.x の重点領域。</p>
+<div class="wrap"><table>
+<tr><th>機能</th><th>内容</th></tr>
+<tr><td>AI MCP Proxy（ai-mcp-proxy）</td><td>MCP サーバーの前段プロキシ。モード：パススルー、上流サーバー、<strong>既存 REST API を MCP ツールに変換</strong>（conversion）など。MCP プロトコル版の指定・許可リスト</td></tr>
+<tr><td>MCP Server Bundling（2.0）</td><td>複数の MCP サーバーのツールを 1 つのルートにまとめて公開。MCP ACL と組み合わせ、<strong>呼び出し元ごとに見えるツールだけ</strong>を返す</td></tr>
+<tr><td>AI MCP OAuth2（ai-mcp-oauth2）</td><td>MCP 仕様の OAuth 認可を実装。audience 検証、JWKS によるローカル検証（3.14）</td></tr>
+<tr><td>トークン交換（RFC 8693）</td><td>ゼロトラスト型で、利用者のトークンを上流用トークンへ交換。OAuth スコープでツールを絞り込み（3.14）</td></tr>
+<tr><td>Token Vault（2.2〜2.3）</td><td>上流 SaaS の資格情報をゲートウェイが保管・注入。ゲートウェイ主導の OAuth 登録</td></tr>
+<tr><td>MCP ACL の条件式（2.3）</td><td><code>allow_when</code> / <code>deny_when</code> を CEL で記述</td></tr>
+<tr><td>AI Registry（MCP Registry）</td><td>Konnect 上で社内承認済みの MCP サーバー・ツールを登録・発見するカタログ</td></tr>
+<tr><td>MCP トラフィックの可観測性</td><td>どのエージェントがどのツールを呼んだかを記録</td></tr>
+</table></div>
+
+<h2 id="s10">10. A2A・エージェントゲートウェイ</h2>
+<ul>
+  <li><strong>AI A2A Proxy（ai-a2a-proxy）</strong>：エージェント間通信プロトコル A2A（v1.0 に 2.0 で対応）を中継し、認証・制限・記録を適用。</li>
+  <li>3.14 で <strong>Kong Agent Gateway</strong> を発表。A2A のログ（統計・ペイロード）を標準ログプラグインへ出力。</li>
+  <li>2.0 で <strong>Amazon Bedrock AgentCore</strong> のエージェントに AWS SigV4（IAM）でネイティブ接続。</li>
+  <li>2.x の <strong>AI Agent</strong> エンティティで、エージェント自体を管理対象として登録できる。</li>
+</ul>
+
+<h2 id="s11">11. 可観測性</h2>
+<ul>
+  <li>Konnect の分析ダッシュボード：リクエスト数、トークン（入力／出力の内訳）、エラー、遅延、コスト。監査ログ。</li>
+  <li><strong>OpenTelemetry</strong>：GenAI セマンティック規約に沿ったスパン属性とメトリクス（<code>gen_ai.client.token.usage</code>、<code>kong.gen_ai.llm.cost</code> など）。LLM・MCP・A2A のすべてが対象。2.3 で資格情報・Principal 属性を付与。</li>
+  <li>出力先：Prometheus、Datadog、StatsD、Zipkin、AppDynamics、HTTP/Kafka/File/Syslog などのログプラグイン。</li>
+  <li>プロンプトとレスポンス本文のログ記録は設定で ON/OFF（機密情報に注意）。</li>
+</ul>
+
+<h2 id="s12">12. デプロイと運用ツール</h2>
+<div class="wrap"><table>
+<tr><th>形態</th><th>概要</th></tr>
+<tr><td>Konnect ＋ セルフホスト DP</td><td>CP は SaaS、DP は自社の Docker / VM / Kubernetes。クイックスタート用スクリプトでローカル DP を起動できる</td></tr>
+<tr><td>Dedicated Cloud Gateways</td><td>CP・DP とも Kong がホスト（フルマネージド）</td></tr>
+<tr><td>オンプレ（完全自社運用）</td><td>Docker Compose、Kubernetes（Kong Operator、オンプレ AI Gateway はテックプレビュー表記あり）</td></tr>
+</table></div>
+<ul>
+  <li>運用ツール：Konnect の AI Gateway 管理画面、AI Gateway API、<code>kongctl</code>、<code>decK</code>（宣言的設定・GitOps）、Terraform。</li>
+  <li>ライセンス：オープンソースの Kong Gateway でも一部 AI プラグインは利用可能だったが、高度な機能（Advanced 系、ガードレール連携、MCP ガバナンス、分析・コスト管理など）は <strong>Enterprise / Konnect</strong> 向け。具体的な価格は非公開で個別見積り。</li>
+</ul>
+
+<h2 id="s13">13. リリースの歩み（2026 年）</h2>
+<div class="wrap"><table>
+<tr><th>時期</th><th>バージョン</th><th>主な内容</th></tr>
+<tr><td>2026-04</td><td>Kong Gateway / AI Gateway 3.14</td><td>A2A ネイティブ対応、Kong Agent Gateway 発表、トークン交換によるゼロトラスト、ボディベースの動的ルーティング、全体／モデル別トークン制限、MCP OAuth2 の JWKS 検証</td></tr>
+<tr><td>2026-07 ベータ → 09-01 GA</td><td>AI Gateway 2.0</td><td>LLM・MCP・エージェント専用ランタイム化、エンティティモデル、セマンティックガードレール、トークン予算、MCP Server Bundling、モダリティ別コスト、Principal 連動ポリシー、Bedrock AgentCore、Kimi / Microsoft Foundry 等</td></tr>
+<tr><td>2026-09-24</td><td>2.1.0</td><td>標準化された条件式（condition）、MCP プロトコル版の指定</td></tr>
+<tr><td>2026-09-30</td><td>2.2</td><td>MCP ツールのガバナンス強化、パススルーモード、Headroom プロンプト圧縮（プレビュー）、FIPS 140-3 / distroless、Metrics PDK、Token Vault</td></tr>
+<tr><td>2026-11-04</td><td>2.3.0</td><td>Cedar ポリシーエンジン、動的価格表、Principal 単位の制限、OTel 属性拡充、Baseten・Bedrock ネイティブ API、MCP ACL の CEL 条件</td></tr>
+<tr><td>2026-11</td><td>2.3.1〜2.3.3</td><td>Nginx パッチ・脆弱性修正</td></tr>
+</table></div>
+<p class="note">バージョン番号が「Kong Gateway 3.x 系（AI プラグイン）」と「AI Gateway 2.x 系（専用製品）」で二系統あり紛らわしい。2.0 の日付も変更履歴（2026-07-10）とブログ（GA 2026-09-01）で異なる（前者はベータと思われる）。</p>
+
+<h2 id="s14">14. 導入の進め方と注意点</h2>
+<ol>
+  <li><strong>現状把握</strong>：どのチームがどの LLM・MCP を使い、キーをどこに持っているかを棚卸し。</li>
+  <li><strong>PoC</strong>：Konnect のクイックスタートで DP を立て、OpenAI 互換エンドポイント 1 本＋2 モデルのフェイルオーバーを構成。</li>
+  <li><strong>認証の統一</strong>：社内 IdP（Entra ID / Okta 等）の OIDC と連携し、コンシューマーグループを部門単位に。</li>
+  <li><strong>ガードレール</strong>：PII サニタイズ → プロンプトガード → 必要に応じてクラウドのガードレールの順に段階導入。誤検知率と追加遅延を測る。</li>
+  <li><strong>コスト統制</strong>：トークン予算・アラート・チャージバックを設定。セマンティックキャッシュの効果を測定。</li>
+  <li><strong>MCP / エージェント</strong>：承認済み MCP サーバーをレジストリに登録し、バンドル＋ACL＋OAuth で公開。</li>
+  <li><strong>運用</strong>：decK / kongctl で設定を Git 管理、OTel で既存の監視基盤に統合。</li>
+</ol>
+<div class="note">
+<strong>注意点</strong>
+<ul>
+  <li>ガードレールや埋め込み計算は<strong>遅延が増える</strong>。ストリーミング時の応答検査は制約がある。</li>
+  <li>セマンティックキャッシュは、個人ごとに答えが異なる質問で<strong>誤った使い回し</strong>が起きうる（Principal 単位のキャッシュ設定を検討）。</li>
+  <li>プロンプト本文のログは個人情報・機密を含む。保存先と保持期間を設計する。</li>
+  <li>v1 → 2.x は設定モデルが変わるため、既存 AI プラグイン利用者は移行計画が必要。</li>
+  <li>機能追加が非常に速く、名称や提供形態（プレビュー／GA）が頻繁に変わる。導入時は公式変更履歴を必ず確認。</li>
+</ul>
+</div>
+
+<h2 id="s15">15. 他製品との位置づけ・まとめ</h2>
+<div class="wrap"><table>
+<tr><th>タイプ</th><th>例</th><th>Kong との違い</th></tr>
+<tr><td>API 管理系の AI ゲートウェイ</td><td>Kong、Apigee、Azure API Management、MuleSoft、Gravitee</td><td>Kong は OSS 由来の軽量・高速なデータプレーンと豊富なプラグイン、マルチクラウド中立が強み</td></tr>
+<tr><td>AI 専業ゲートウェイ</td><td>LiteLLM、Portkey、Cloudflare AI Gateway など</td><td>手軽さでは専業が有利。Kong は既存 API 基盤と統合した全社統制・MCP/A2A まで含む範囲の広さが強み</td></tr>
+<tr><td>クラウド純正</td><td>Bedrock・Vertex・Azure の各種ガードレール</td><td>Kong はそれらを<strong>束ねる</strong>位置づけ（ガードレール連携プラグインで併用）</td></tr>
+</table></div>
+<div class="summary">
+<strong>まとめ</strong>
+<ul>
+  <li>Kong AI Gateway は「LLM 接続の一元化」から始まり、2026 年に <strong>MCP・A2A を含むエージェント時代の統制基盤</strong>へ拡張された。</li>
+  <li>強みは、Kong Gateway の性能・プラグイン資産、マルチプロバイダー中立性、Konnect による一元管理とコスト可視化。</li>
+  <li>すでに Kong を API 基盤に使っている組織、または複数 LLM・多数のエージェントを全社で統制したい組織に特に向く。</li>
+</ul>
+</div>
+
+<h2>参考</h2>
+<ul>
+  <li><a href="https://developer.konghq.com/ai-gateway/">Kong 公式ドキュメント：AI Gateway</a></li>
+  <li><a href="https://developer.konghq.com/ai-gateway/changelog/">AI Gateway changelog</a></li>
+  <li><a href="https://developer.konghq.com/ai-gateway/policies.md">AI Gateway policies 一覧</a></li>
+  <li><a href="https://konghq.com/blog/product-releases/kong-ai-gateway-2-0-ga">Kong AI Gateway 2.0 GA（ブログ）</a></li>
+  <li><a href="https://konghq.com/blog/product-releases/kong-ai-gateway-2-2">Introducing Kong AI Gateway 2.2（ブログ）</a></li>
+  <li><a href="https://konghq.com/blog/product-releases/kong-ai-gateway-3-14">Govern the Full AI Data Path with Kong AI Gateway 3.14（ブログ）</a></li>
+  <li><a href="https://developer.konghq.com/plugins/ai-sanitizer/">AI PII Sanitizer プラグイン</a></li>
+</ul>
+<p class="meta">※ 本レポートは 2026 年 12 月時点の公開情報をもとにした概要です。価格・提供状況・機能名は変わることがあるため、導入時は公式ドキュメントを確認してください。</p>
+</main>
+</body>
+</html>
