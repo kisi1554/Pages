@@ -518,4 +518,66 @@
     for (let i = 0; i < Math.floor(w / 3); i++) mb.box(-w / 2 + 1.5 + i * 3, lift + h * 0.25, d / 2 + 0.02, 1.8, h * 0.5, 0.06, rgb('#5b6f80'));
     ctx.W.addBox(ctx.x, ctx.z, w * ctx.s, d * ctx.s, ctx.rot, ctx.y + lift + h);
   };
+
+  // とけいだい（さっぽろ）
+  M.tokeidai = function (mb, ctx) {
+    const Wt = rgb('#f4f2ec'), RF = rgb('#b8473a');
+    mb.box(0, 0, 0, 22, 8, 14, Wt, 0.3);
+    mb.gable(0, 8, 0, 22, 14, 4, RF, Wt, 0.5);
+    for (let i = 0; i < 5; i++) for (const sz of [-1, 1]) mb.box(-8 + i * 4, 2, sz * 7.02, 1.4, 2.6, 0.06, rgb('#3e4a58'));
+    mb.box(0, 8, 7.5, 6, 7, 6, Wt, 0.3);
+    mb.cyl(0, 12, 10.55, 1.6, 1.6, 0.1, 16, WHITE, 1);
+    mb.box(0, 12.6, 10.62, 0.12, 1.2, 0.05, DARK); mb.box(0.4, 12.0, 10.62, 0.9, 0.12, 0.05, DARK);
+    mb.pyramid(0, 15, 7.5, 6.6, 6.6, 2.4, RF, 0.4);
+    mb.box(0, 17.2, 7.5, 2.6, 2.6, 2.6, Wt);
+    mb.pyramid(0, 19.8, 7.5, 3.2, 3.2, 2.4, RF, 0.3);
+    ctx.W.addBox(ctx.x, ctx.z, 22 * ctx.s, 20 * ctx.s, ctx.rot, ctx.y + 20);
+  };
+  // あかれんが ちょうしゃ（ほっかいどうちょう きゅうほんちょうしゃ）
+  M.akarenga = function (mb, ctx) {
+    const RB = rgb('#a9452f'), RF = rgb('#55606a');
+    mb.box(0, 0, 0, 60, 13, 22, RB, 0.2);
+    for (let i = 0; i < 14; i++) for (const sz of [-1, 1]) { mb.box(-27 + i * 4.15, 2.5, sz * 11.02, 1.4, 3, 0.06, rgb('#e6e2d6')); mb.box(-27 + i * 4.15, 8, sz * 11.02, 1.4, 3, 0.06, rgb('#e6e2d6')); }
+    mb.hip(0, 13, 0, 61, 23, 5, RF, 0.6);
+    mb.cyl(0, 17, 0, 4, 4, 6, 8, RB, 1);
+    mb.cyl(0, 23, 0, 4.6, 0.3, 4, 8, RF);
+    mb.box(0, 0, 12, 10, 15, 4, RB);
+    ctx.W.addBox(ctx.x, ctx.z, 61 * ctx.s, 26 * ctx.s, ctx.rot, ctx.y + 27);
+  };
+  // はし（len: ながさ、w: はば、rise: まんなか の たかさ、stone: いし の アーチばし、arches: アーチ の かず）
+  M.bridge = function (mb, ctx) {
+    const o = ctx.md, L = o.len || 60, w = o.w || 6, rise = o.rise || 1.5, C = o.stone ? STONE : rgb(o.color || '#b08a5a'), n = Math.ceil(L / 3);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, z = -L / 2 + t * L, y = Math.sin(t * Math.PI) * rise;
+      mb.box(0, y - (o.stone ? 1.2 : 0.4), z, w, o.stone ? 1.4 : 0.5, L / n + 0.05, C, 0.3);
+      for (const sx of [-1, 1]) mb.box(sx * (w / 2 - 0.15), y + 0.1, z, 0.3, o.stone ? 0.8 : 1.0, L / n + 0.05, o.stone ? shade(STONE, 0.9) : WOOD);
+    }
+    if (!o.stone) for (let i = 0; i <= Math.floor(L / 12); i++) { const z = -L / 2 + i * 12; for (const sx of [-1, 1]) mb.cyl(sx * (w / 2 - 0.4), -6, z, 0.35, 0.35, 6 + Math.sin((z / L + 0.5) * Math.PI) * rise, 6, WOOD); }
+    if (o.stone) {
+      const k = o.arches || 2;
+      for (let a = 0; a < k; a++) {
+        const zc = -L / 2 + (a + 0.5) * L / k, r = L / k * 0.38;
+        for (const sx of [-1, 1]) {
+          mb.box(sx * (w / 2 - 0.1), -r * 0.2 - 1.5, zc, 0.3, 1.4, L / k * 0.9, STONE);
+          mb.ball(sx * (w / 2 + 0.02), -1.6, zc, 0.06, r * 0.75, r, 10, DARK, 0, true);
+        }
+      }
+    }
+  };
+  // しんめいづくり（いせ の おみや。かやぶき、ちぎ と かつおぎ）
+  M.shinmei = function (mb, ctx) {
+    const o = ctx.md, w = o.w || 10, d = o.d || 6, h = o.h || 4, WD = rgb('#cfae80'), TH = rgb('#8f7a52'), GD = rgb('#d9b23a');
+    mb.box(0, 0, 0, w + 1, 1.6, d + 1, WD);
+    for (let i = 0; i <= 4; i++) for (const sz of [-1, 1]) mb.cyl(-w / 2 + i * w / 4, 0, sz * d / 2, 0.3, 0.3, 1.6 + h, 6, WD);
+    mb.box(0, 1.6, 0, w - 0.3, h, d - 0.3, WD, 0.4);
+    mb.gable(0, 1.6 + h, 0, w + 1.6, d + 2.4, d * 0.55, TH, WD, 0.6);
+    const top = 1.6 + h + d * 0.55;
+    for (const sx of [-1, 1]) { mb.box(sx * (w / 2 + 0.6), top - 0.6, 0.6, 0.25, 3, 0.3, WD); mb.box(sx * (w / 2 + 0.6), top - 0.6, -0.6, 0.25, 3, 0.3, WD); }
+    for (let i = 0; i < 8; i++) mb.cyl(-w / 2 + 1 + i * (w - 2) / 7, top, 0, 0.35, 0.35, 0.6, 6, WD, 1);
+    mb.box(0, top - 0.1, 0, w + 1.6, 0.4, 0.8, GD);
+    // かき（さく）
+    for (const sz of [-1, 1]) mb.box(0, 0, sz * (d / 2 + 5), w + 10, 2.4, 0.3, WD);
+    for (const sx of [-1, 1]) mb.box(sx * (w / 2 + 5), 0, 0, 0.3, 2.4, d + 10, WD);
+    ctx.W.addBox(ctx.x, ctx.z, (w + 10) * ctx.s, (d + 10) * ctx.s, ctx.rot, ctx.y + top + 2);
+  };
 })();

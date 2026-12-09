@@ -147,9 +147,9 @@
     toastQ.push({ icon, title, text, cat });
   }
   TABI.findPop = pop;
-  let lastPref = null, lastTown = null, coverHold = { t: -1, n: 0 };
+  let lastPref = null, lastTown = null, townAt = null, coverHold = { t: -1, n: 0 };
   TABI.FINDS = {
-    reset() { lastTown = null; lastPref = null; TABI.curTown = null; },
+    reset() { lastTown = null; lastPref = null; townAt = null; TABI.curTown = null; },
     update(x, z, y, lat, lon, walking) {
       if (walking) trail(lat, lon);
       // けん
@@ -164,12 +164,16 @@
           TABI.sfx.find();
         }
       }
+      // とおく へ いどう したら まえ の まち の なまえ は けす（でんしゃ など）
+      if (townAt && Math.abs(townAt[0] - lat) + Math.abs(townAt[1] - lon) > 0.08) { lastTown = null; TABI.curTown = null; townAt = null; }
       if (!WORLD.loaded(x, z)) return;
       // まち の なまえ
       const town = WORLD.labelsNear(x, z, 1800, [110])[0] || WORLD.labelsNear(x, z, 5000, [110])[0];
+      if (town && townAt && town.l.n === lastTown) townAt = [lat, lon];
       if (town && (!lastTown || town.l.n !== lastTown)) {
         lastTown = town.l.n;
         TABI.curTown = town.l;
+        townAt = [lat, lon];
         const key = 'town:' + town.l.n;
         if (!S.finds[key]) { S.finds[key] = { n: town.l.n, k: town.l.k, c: 110, t: Date.now(), la: +lat.toFixed(4), lo: +lon.toFixed(4) }; TABI.diary('🏘️', town.l.n + ' に きた'); }
       }

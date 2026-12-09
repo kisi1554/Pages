@@ -1104,7 +1104,8 @@
     const town = TABI.curTown ? (TABI.curTown.k ? '<ruby>' + TABI.esc(TABI.curTown.n) + '<rt>' + TABI.esc(TABI.curTown.k) + '</rt></ruby>' : TABI.esc(TABI.curTown.n)) : '';
     const lm = WORLD.labelsNear(P.pos[0], P.pos[2], 300, [210, 531, 532, 534, 661, 662, 413, 321, 322])[0];
     const lmT = lm ? (lm.l.k ? '<ruby>' + TABI.esc(lm.l.n) + '<rt>' + TABI.esc(lm.l.k) + '</rt></ruby>' : TABI.esc(lm.l.n)) : '';
-    $('place').innerHTML = '📍 ' + (town || '') + (lmT ? ' ' + lmT : '') + ' ・ ⛰️ ' + alt + 'm ・ ' + tname;
+    const where = (town || (TABI.curPref ? TABI.esc(TABI.curPref.name) : '')) + (lmT ? ' ' + lmT : '');
+    $('place').innerHTML = (where ? '📍 ' + where + ' ・ ' : '') + '⛰️ ' + alt + 'm ・ ' + tname;
     updateTitle();
   }
 
