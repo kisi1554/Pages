@@ -109,6 +109,7 @@
     $('loadBar').style.width = '0%';
     GEO.setOrigin(lat, lon, true);
     WORLD.clearAll(); TABI.RAIL.clearChunks();
+    if (TABI.FINDS) TABI.FINDS.reset();
     R.colliders.length = 0; R.floors.length = 0; R.boxes.length = 0;
     TABI.RAIL.floors();
     WORLD.setFocus(0, 0);
@@ -1168,7 +1169,7 @@
     $('mapStartBtn').onclick = () => { TABI.audio(); TABI.sfx.tap(); pickStart(); };
   }
   function pickStart() {
-    let h = '<div class="cardEmoji">🧭</div><h2>どこ から あるく？</h2><div class="eraList">';
+    let h = '<div class="cardEmoji">🧭</div><h2>どこ から あるく？</h2><div class="eraList pickList">';
     for (const rid of TABI.regionOrder) {
       const r = TABI.regions[rid];
       h += '<button class="eraBtn" data-r="' + rid + '"><b>' + r.emoji + ' ' + TABI.ruby(r.title) + '</b><small>' + TABI.ruby(r.pref) + '</small></button>';

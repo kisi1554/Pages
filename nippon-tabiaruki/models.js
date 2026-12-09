@@ -411,4 +411,111 @@
     mb.cyl(0, 1.8, 0, 0.9, 0.8, 2.2, 10, BRONZE); mb.ball(0, 4.0, 0, 0.8, 0.4, 0.8, 8, BRONZE);
     ctx.W.addCollider(ctx.x, ctx.z, 1.2 * ctx.s, ctx.y + 5);
   };
+
+  // おしろ の てんしゅ（n: かいすう、w/d: 1かい の はば、h: てんしゅ の たかさ、ish: いしがき の たかさ、kuro: くろい かべ、roof: 'dou' で みどり）
+  M.castle = function (mb, ctx) {
+    const o = ctx.md, n = o.n || 5, w = o.w || 30, d = o.d || 24, H = o.h || 32, ish = o.ish || 14;
+    const wall = o.kuro ? rgb('#2b2a2c') : WHITE, roof = o.roof === 'dou' ? DOU : KAWARA, sh = rgb(o.shachi || '#e0b63a');
+    // いしがき（うえ ほど ちいさく、すそ が ひろがる）
+    for (let k = 0; k < 6; k++) {
+      const f = 1 + (5 - k) * 0.06 * (o.sori || 1);
+      mb.box(0, -3 + k * (ish + 3) / 6, 0, (w + 6) * f, (ish + 3) / 6 + 0.1, (d + 6) * f, shade(STONE, 0.92 + (k % 2) * 0.06), 0.4);
+    }
+    let y = ish;
+    const fh = H / n;
+    for (let k = 0; k < n; k++) {
+      const top = k === n - 1;
+      const wk = w * (1 - k * 0.15), dk = d * (1 - k * (top ? 0.2 : 0.15));
+      mb.box(0, y, 0, wk, fh * 0.72, dk, wall, 0.3);
+      if (o.kuro) mb.box(0, y + fh * 0.5, 0, wk + 0.05, fh * 0.2, dk + 0.05, WHITE);
+      else mb.box(0, y, 0, wk + 0.05, fh * 0.12, dk + 0.05, rgb('#d8d2c4'));
+      // まど
+      for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) mb.box(-wk * 0.3 + i * wk * 0.3, y + fh * 0.3, sz * (dk / 2 + 0.03), wk * 0.08, fh * 0.16, 0.06, DARK);
+      const rh = top ? fh * 0.6 : fh * 0.35;
+      mb.hip(0, y + fh * 0.72, 0, wk + 3, dk + 3, rh, roof, 1.5, 0.6);
+      if (!top && k % 2 === 0) for (const sz of [-1, 1]) mb.pyramid(0, y + fh * 0.72, sz * (dk / 2 + 0.6), wk * 0.35, 2.5, rh * 1.2, roof, 0.4); // ちどりはふ ふう
+      if (top) {
+        const L = (wk + 3) - (dk + 3);
+        mb.box(0, y + fh * 0.72 + rh, 0, Math.max(1, L), 0.6, 0.8, roof);
+        for (const sx of [-1, 1]) { mb.ball(sx * Math.max(0.5, L / 2), y + fh * 0.72 + rh + 1.0, 0, 0.6, 1.2, 0.9, 6, sh); }
+      }
+      y += fh * (top ? 1 : 0.95);
+    }
+    ctx.W.addBox(ctx.x, ctx.z, (w + 8) * ctx.s, (d + 8) * ctx.s, ctx.rot, ctx.y + ish + H);
+  };
+  // げんばく ドーム（ひろしま。こわれた まま のこして いる たてもの）
+  M.dome = function (mb, ctx) {
+    const C = rgb('#a79c88'), C2 = rgb('#8d8270'), IR = rgb('#4a4540');
+    mb.box(0, -0.5, 0, 46, 1, 30, STONE);
+    // りょうがわ の たてもの（ところどころ くずれて いる）
+    for (const sx of [-1, 1]) {
+      mb.box(sx * 13, 0, -2, 16, 10 + (sx > 0 ? 0 : -2), 12, C, 0.2);
+      mb.box(sx * 13, 10 + (sx > 0 ? 0 : -2), -2, 10, 2, 12, C2, 0.2);
+      for (let i = 0; i < 4; i++) mb.box(sx * (7 + i * 3.6), 3, 4.05, 1.4, 2.6, 0.1, IR);
+    }
+    mb.box(0, 0, 0, 13, 16, 13, C, 0.2);
+    for (let i = 0; i < 3; i++) for (const sz of [-1, 1]) mb.box(-3.5 + i * 3.5, 5 + (i % 2) * 5, sz * 6.55, 1.4, 2.6, 0.1, IR);
+    mb.cyl(0, 16, 0, 5, 5, 3, 12, C2);
+    // ほね だけ の まるい やね
+    const R = 5, N = 12;
+    for (let k = 0; k < N; k++) {
+      const a = k / N * Math.PI * 2;
+      for (let j = 0; j < 6; j++) {
+        const t = (j + 0.5) / 6 * Math.PI / 2, r = Math.cos(t) * R, yy = 19 + Math.sin(t) * R * 1.1;
+        mb.box(Math.cos(a) * r, yy, Math.sin(a) * r, 0.3, 1.0, 0.3, IR);
+      }
+    }
+    mb.cyl(0, 24.4, 0, 1.2, 0.8, 0.4, 8, IR);
+    ctx.W.addBox(ctx.x, ctx.z, 44 * ctx.s, 26 * ctx.s, ctx.rot, ctx.y + 26);
+  };
+  // いれいひ（はにわ の いえ の かたち の やね）
+  M.ireihi = function (mb, ctx) {
+    const C = rgb('#d8d2c6');
+    mb.box(0, -0.2, 0, 10, 0.5, 6, STONE);
+    for (const sx of [-1, 1]) mb.box(sx * 3.6, 0, 0, 0.8, 3.2, 3, C);
+    mb.box(0, 3.2, 0, 9, 0.8, 3.4, C); mb.box(0, 4.0, 0, 6, 0.6, 3.2, C);
+    mb.box(0, 0.3, 0, 1.8, 1, 1.2, rgb('#5d5a56'));
+    ctx.W.addBox(ctx.x, ctx.z, 9 * ctx.s, 4 * ctx.s, ctx.rot, ctx.y + 5);
+  };
+  // かみなりもん（おおきな あかい ちょうちん の もん）
+  M.kaminarimon = function (mb, ctx) {
+    ctx.md.w = ctx.md.w || 12; ctx.md.d = ctx.md.d || 7; ctx.md.h = ctx.md.h || 6; ctx.md.two = false;
+    M.gate(mb, ctx);
+    mb.cyl(0, ctx.md.h - 3.6, 0, 1.6, 1.6, 3.3, 12, rgb('#c8261c'));
+    mb.cyl(0, ctx.md.h - 3.8, 0, 1.1, 1.1, 0.25, 10, DARK); mb.cyl(0, ctx.md.h - 0.35, 0, 1.1, 1.1, 0.25, 10, DARK);
+  };
+  // てっとう の タワー（style: 'skytree' | 'lattice'）
+  const towerOld = M.tower;
+  M.tower = function (mb, ctx) {
+    const o = ctx.md, h = o.h || 300;
+    if (o.style === 'skytree') {
+      const C = rgb('#e3ebf2'), C2 = rgb('#c4d0da');
+      mb.cyl(0, 0, 0, 34, 14, h * 0.25, 3, C2, 0, 0.4);
+      mb.cyl(0, h * 0.25, 0, 14, 9.5, h * 0.3, 12, C, 0, 0.3);
+      mb.cyl(0, h * 0.55, 0, 17, 17, h * 0.035, 16, rgb('#7f97ab'), 1, 0.6);
+      mb.cyl(0, h * 0.585, 0, 9.5, 8, h * 0.13, 12, C, 0, 0.3);
+      mb.cyl(0, h * 0.715, 0, 12, 12, h * 0.02, 14, rgb('#7f97ab'), 1, 0.6);
+      mb.cyl(0, h * 0.735, 0, 6, 2.5, h * 0.12, 10, C);
+      mb.cyl(0, h * 0.855, 0, 2, 0.4, h * 0.145, 6, C);
+      ctx.W.addCollider(ctx.x, ctx.z, 24 * ctx.s, ctx.y + h);
+    } else if (o.style === 'lattice') {
+      const C = rgb(o.color || '#ee5a24'), W2 = rgb(o.color2 || '#f4f1ea'), b = o.base || 40;
+      const bands = [0, 0.12, 0.3, 0.45, 0.6, 0.72, 0.86, 1];
+      for (let i = 0; i < bands.length - 1; i++) {
+        const y0 = h * bands[i], y1 = h * bands[i + 1];
+        const r0 = b * Math.pow(1 - bands[i], 1.6) + 2, r1 = b * Math.pow(1 - bands[i + 1], 1.6) + 2;
+        mb.cyl(0, y0, 0, r0, r1, y1 - y0, 4, i % 2 ? W2 : C, 0, 0.45);
+      }
+      if (o.deck) { mb.box(0, h * o.deck, 0, b * 0.55, h * 0.035, b * 0.55, rgb('#8fa4b6'), 0.5); }
+      ctx.W.addBox(ctx.x, ctx.z, b * ctx.s, b * ctx.s, ctx.rot, ctx.y + h);
+    } else towerOld(mb, ctx);
+  };
+  // ガラス の ビル（はくぶつかん など。lift: したが はしら）
+  M.hall = function (mb, ctx) {
+    const o = ctx.md, w = o.w || 60, d = o.d || 18, h = o.h || 10, lift = o.lift || 0, C = rgb(o.color || '#d9d6cf');
+    if (lift) for (let i = 0; i <= 5; i++) for (const sz of [-1, 1]) mb.box(-w / 2 + 2 + i * (w - 4) / 5, 0, sz * (d / 2 - 2), 1.6, lift, 1.6, C);
+    mb.box(0, lift, 0, w, h, d, C, 0.3);
+    for (let i = 0; i < Math.floor(w / 3); i++) mb.box(-w / 2 + 1.5 + i * 3, lift + h * 0.25, d / 2 + 0.02, 1.8, h * 0.5, 0.06, rgb('#5b6f80'));
+    ctx.W.addBox(ctx.x, ctx.z, w * ctx.s, d * ctx.s, ctx.rot, ctx.y + lift + h);
+  };
 })();

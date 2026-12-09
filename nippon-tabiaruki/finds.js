@@ -149,6 +149,7 @@
   TABI.findPop = pop;
   let lastPref = null, lastTown = null, coverHold = { t: -1, n: 0 };
   TABI.FINDS = {
+    reset() { lastTown = null; lastPref = null; TABI.curTown = null; },
     update(x, z, y, lat, lon, walking) {
       if (walking) trail(lat, lon);
       // けん
@@ -165,7 +166,7 @@
       }
       if (!WORLD.loaded(x, z)) return;
       // まち の なまえ
-      const town = WORLD.labelsNear(x, z, 1800, [110])[0];
+      const town = WORLD.labelsNear(x, z, 1800, [110])[0] || WORLD.labelsNear(x, z, 5000, [110])[0];
       if (town && (!lastTown || town.l.n !== lastTown)) {
         lastTown = town.l.n;
         TABI.curTown = town.l;
