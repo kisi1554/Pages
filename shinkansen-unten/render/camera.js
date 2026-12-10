@@ -100,5 +100,42 @@ export function tracksideCamera(al, route, s, length, aspect, state, styleAt, se
   const k = Math.min(1, (dt || 0.016) * 4);
   for (let i = 0; i < 3; i++) state.look[i] += (want[i] - state.look[i]) * k;
   const look = state.look;
-  return { pos: pos.slice(), dir: sub(look, pos), up: [0, 1, 0], fov: (aspect < 1 ? 55 : 42) * Math.PI / 180, near: 0.5, far: 9000, aspect };
+  return { pos: pos.slice(), dir: sub(look, pos), up: [0, 1, 0], fov: (aspect < 1 ? 55 : 42) / (state.zoom || 1) * Math.PI / 180, near: 0.5, far: 9000, aspect };
 }
+
+/**
+ * 自由カメラ: 列車の まわりを ぐるっと まわる。orb = { yaw, pitch, dist, along }
+ *   yaw: 0 = うしろ、+π/2 = 左がわ、π = まえ（線路の向きに ついていく）
+ *   pitch: 見おろす角度、dist: 列車からの きょり、along: 見る場所（0 = 先頭 … 1 = 最後尾）
+ */
+export function orbitCamera(al, s, length, orb, aspect, inTunnel) {
+  const ts = s - length * orb.along;
+  const target = al.point(ts, al.ownTrack(ts), 2.0);
+  const b = al.bearing(ts);
+  const f = [Math.sin(b), 0, -Math.cos(b)], r = [Math.cos(b), 0, Math.sin(b)];
+  let { yaw, pitch, dist } = orb;
+  const tunnel = inTunnel(ts);
+  if (tunnel) {
+    // トンネルの中は せまいので、線路の上で 前か後ろから
+    dist = Math.min(dist, 14);
+    pitch = Math.min(Math.max(pitch, 0.05), 0.2);
+    const c = Math.cos(yaw);
+    yaw = Math.atan2(Math.sin(yaw) * 0.12, c >= 0 ? Math.max(0.5, c) : Math.min(-0.5, c));
+  }
+  const h = dist * Math.cos(pitch);
+  const off = [(-Math.cos(yaw) * f[0] - Math.sin(yaw) * r[0]) * h, dist * Math.sin(pitch), (-Math.cos(yaw) * f[2] - Math.sin(yaw) * r[2]) * h];
+  const pos = [target[0] + off[0], target[1] + off[1], target[2] + off[2]];
+  // 地面に もぐらない（カメラの真下に いちばん近い 線路の 地面で しらべる）
+  const along = -Math.cos(yaw) * h;
+  const g = al.ground(ts + along);
+  if (!tunnel && pos[1] < g + 1.2) pos[1] = g + 1.2;
+  return { pos, dir: sub(target, pos), up: [0, 1, 0], fov: (aspect < 1 ? 62 : 50) * Math.PI / 180, near: 0.4, far: 9000, aspect };
+}
+
+/** 自由カメラの きまった ばしょ */
+export const ORBIT_PRESETS = [
+  { yaw: Math.PI / 2 - 0.25, pitch: 0.15, dist: 55, along: 0.35 },   // よこ
+  { yaw: Math.PI - 0.45, pitch: 0.1, dist: 45, along: 0 },          // まえ
+  { yaw: 0.9, pitch: 0.95, dist: 170, along: 0.45 },               // そら
+  { yaw: -0.35, pitch: 0.08, dist: 40, along: 1 },                 // うしろ
+];

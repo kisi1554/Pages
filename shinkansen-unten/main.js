@@ -9,7 +9,7 @@ import { computeRunTimes, buildTimetable, simulateLeader, leaderPositionAt, onco
 import { StationController, S } from "./core/station.js";
 import { GameClock } from "./core/clock.js";
 import { Scene } from "./render/scene.js";
-import { cabCamera, windowCamera, chaseCamera, tracksideCamera } from "./render/camera.js";
+import { cabCamera, windowCamera, orbitCamera, ORBIT_PRESETS, tracksideCamera } from "./render/camera.js";
 import { styleAt } from "./render/track.js";
 import { CabUI } from "./ui/cab.js";
 import { Handles } from "./ui/levers.js";
@@ -29,7 +29,6 @@ const sound = new Sound();
 const voice = new Voice();
 const WARPS = [1, 2, 4, 8];
 const VIEW_ORDER = ["cab", "window", "chase", "trackside"];
-const CHASE = ["side", "front", "sky"];
 
 class Game {
   constructor(data, vehicles, svc, fromId, toId, opts) {
@@ -79,7 +78,8 @@ class Game {
     this.hud = new Hud(opts.assist);
     this.snow = new Snow($("snow"));
     this.view = opts.view || "cab";
-    this.chaseMode = 0;
+    this.orb = Object.assign({}, ORBIT_PRESETS[0]); // 自由カメラ
+    this.orbGoal = null; this.preset = 0;
     this.camState = {};
     this.winSide = -1; this.yaw = 0;
     this.ann = { startAt: route.timetable.startTime + 4, next: null, soon: new Set() };
@@ -260,7 +260,19 @@ class Game {
     const L = this.veh.length;
     switch (this.view) {
       case "window": return windowCamera(al, train.s, train.v, t, aspect, this.winSide, this.yaw, Math.min(L * 0.45, 120));
-      case "chase": return chaseCamera(al, train.s, L, CHASE[this.chaseMode], aspect, this.camState, dt, s => al.inTunnel(s));
+      case "chase": {
+        // きまった ばしょへは なめらかに うごく
+        const g = this.orbGoal;
+        if (g) {
+          const k = Math.min(1, dt * 3);
+          let dy = g.yaw - this.orb.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          this.orb.yaw += dy * k;
+          for (const key of ["pitch", "along"]) this.orb[key] += (g[key] - this.orb[key]) * k;
+          this.orb.dist *= Math.pow(g.dist / this.orb.dist, k);
+          if (Math.abs(dy) < 0.01 && Math.abs(g.dist / this.orb.dist - 1) < 0.01) this.orbGoal = null;
+        }
+        return orbitCamera(al, train.s, L, this.orb, aspect, s => al.inTunnel(s));
+      }
       case "trackside": return tracksideCamera(al, route, train.s, L, aspect, this.camState, styleAt, (s, side) => {
         const sea = route.seas.find(x => s >= x.start && s < x.end);
         return sea && (sea.side === "L" || sea.side === "B");
@@ -277,7 +289,7 @@ class Game {
     const cam = this.camera(dt, aspect);
     // カメラの いる s（遠景・光の計算用）
     const camS = this.view === "trackside" && this.camState.spot ? this.camState.spot.sp
-      : this.view === "chase" ? train.s - this.veh.length * 0.4 : train.s;
+      : this.view === "chase" ? train.s - this.veh.length * this.orb.along : train.s;
     this.scene.prepare(camS, 1);
     const trains = this.others(t, camS);
     if (this.view === "cab" || this.view === "window") trains.shift(); // 車内からは 自分の列車は 見えない
@@ -325,7 +337,22 @@ class Game {
     $("app").dataset.view = v;
     const labels = { cab: "🧑‍✈️", window: "🪟", chase: "🎥", trackside: "📷" };
     $("viewBtn").textContent = labels[v];
-    $("viewHint").textContent = { cab: "", window: "ドラッグで みまわす・タップで はんたいの まど", chase: "タップで カメラを かえる", trackside: "せんろわきで まちぶせ" }[v];
+    $("viewHint").textContent = { cab: "", window: "ドラッグで みまわす・タップで はんたいの まど", chase: "ドラッグで まわす・ピンチで ちかく/とおく", trackside: "せんろわきで まちぶせ・ピンチで ズーム" }[v];
+  }
+
+  /** 自由カメラを うごかす（dyaw, dpitch: ラジアン、zoom: きょりの 倍率、dalong: 見る場所） */
+  moveOrbit(dyaw = 0, dpitch = 0, zoom = 1, dalong = 0) {
+    const o = this.orb;
+    this.orbGoal = null;
+    o.yaw = Math.atan2(Math.sin(o.yaw + dyaw), Math.cos(o.yaw + dyaw));
+    o.pitch = Math.max(-0.02, Math.min(1.5, o.pitch + dpitch));
+    o.dist = Math.max(10, Math.min(900, o.dist * zoom));
+    o.along = Math.max(0, Math.min(1, o.along + dalong));
+  }
+
+  nextPreset() {
+    this.preset = (this.preset + 1) % ORBIT_PRESETS.length;
+    this.orbGoal = Object.assign({}, ORBIT_PRESETS[this.preset]);
   }
 
   setAuto(on) {
@@ -427,26 +454,96 @@ window.addEventListener("keydown", e => {
   else if (e.key === "h" || e.key === "H") sound.horn();
   else if (e.key === "c" || e.key === "C") game.toggleCruise();
 });
-// 画面を さわる: まど → 見まわし・はんたいの まど、そと → カメラの ばしょ
+// 画面を さわる
+//   まど → ドラッグで見まわし・タップで はんたいの まど
+//   そと（自由カメラ）→ ドラッグで まわす・ピンチ／ホイールで ちかく・とおく・2本指で上下に見おろす・タップで きまった ばしょ
+//   せんろわき → ピンチ／ホイールで ズーム
 {
-  let drag = null;
   const view = $("view");
+  const pts = new Map(); // pointerId → {x, y}
+  let drag = null, pinch = null;
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), y: (a.y + b.y) / 2 }; };
   view.addEventListener("pointerdown", e => {
     if (!game || e.target.closest("button")) return;
-    drag = { x: e.clientX, y: e.clientY, yaw: game.yaw, moved: false };
+    try { view.setPointerCapture(e.pointerId); } catch (err) { /* */ }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, yaw: game.yaw, moved: false };
+    else if (pts.size === 2) { pinch = two(); if (drag) drag.moved = true; }
   });
-  window.addEventListener("pointermove", e => {
-    if (!drag || !game || game.view !== "window") return;
-    if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true;
-    game.yaw = Math.max(-0.5, Math.min(0.9, drag.yaw + (e.clientX - drag.x) / view.clientWidth * 1.6 * game.winSide));
+  view.addEventListener("pointermove", e => {
+    if (!game || !pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size >= 2 && pinch) {
+      const now = two();
+      const z = pinch.d / Math.max(10, now.d);
+      if (game.view === "chase") game.moveOrbit(0, (now.y - pinch.y) / view.clientHeight * 2, z);
+      else if (game.view === "trackside") game.camState.zoom = Math.max(1, Math.min(6, (game.camState.zoom || 1) / z));
+      pinch = now;
+      return;
+    }
+    if (!drag) return;
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
+    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
+    drag.lx = e.clientX; drag.ly = e.clientY;
+    if (game.view === "window") {
+      game.yaw = Math.max(-0.5, Math.min(0.9, drag.yaw + (e.clientX - drag.x) / view.clientWidth * 1.6 * game.winSide));
+    } else if (game.view === "chase") {
+      game.moveOrbit(dx / view.clientWidth * Math.PI * 1.3, dy / view.clientHeight * 1.6);
+    }
   });
-  window.addEventListener("pointerup", e => {
-    if (drag && game && !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10) {
+  const up = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (pts.size > 0) return;
+    if (drag && game && !drag.moved && e.type === "pointerup") {
       if (game.view === "window") { game.winSide = -game.winSide; game.yaw = 0; }
-      else if (game.view === "chase") { game.chaseMode = (game.chaseMode + 1) % CHASE.length; game.camState = {}; }
+      else if (game.view === "chase") game.nextPreset();
     }
     drag = null;
-  });
+  };
+  view.addEventListener("pointerup", up);
+  view.addEventListener("pointercancel", up);
+  view.addEventListener("wheel", e => {
+    if (!game) return;
+    e.preventDefault();
+    const z = Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0012);
+    if (game.view === "chase") game.moveOrbit(0, 0, z);
+    else if (game.view === "trackside") game.camState.zoom = Math.max(1, Math.min(6, (game.camState.zoom || 1) / z));
+  }, { passive: false });
+  // 自由カメラの ボタン（ながおしで つづけて うごく）
+  const hold = (id, fn) => {
+    const el = $(id);
+    let timer = null, last = 0;
+    const tick = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (game) fn(dt); timer = requestAnimationFrame(tick); };
+    const start = e => { e.preventDefault(); if (timer) return; last = performance.now(); timer = requestAnimationFrame(tick); };
+    const stop = () => { if (timer) cancelAnimationFrame(timer); timer = null; };
+    el.addEventListener("pointerdown", start);
+    el.addEventListener("pointerup", stop); el.addEventListener("pointerleave", stop); el.addEventListener("pointercancel", stop);
+  };
+  hold("orbLeft", dt => game.moveOrbit(-dt * 1.4));
+  hold("orbRight", dt => game.moveOrbit(dt * 1.4));
+  hold("orbUp", dt => game.moveOrbit(0, dt * 0.9));
+  hold("orbDown", dt => game.moveOrbit(0, -dt * 0.9));
+  hold("orbIn", dt => game.moveOrbit(0, 0, Math.exp(-dt * 1.5)));
+  hold("orbOut", dt => game.moveOrbit(0, 0, Math.exp(dt * 1.5)));
+  hold("orbFront", dt => game.moveOrbit(0, 0, 1, -dt * 0.5));
+  hold("orbBack", dt => game.moveOrbit(0, 0, 1, dt * 0.5));
+  $("orbPreset").addEventListener("click", () => game && game.nextPreset());
+  // キーボード（そとの してん）: J L まわす、I K 上下、U O ちかく・とおく、N M 見る場所
+  const keys = new Set();
+  window.addEventListener("keydown", e => keys.add(e.key.toLowerCase()));
+  window.addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+  let lastK = performance.now();
+  const keyLoop = now => {
+    const dt = Math.min(0.05, (now - lastK) / 1000); lastK = now;
+    if (game && game.view === "chase" && keys.size) {
+      const k = c => (keys.has(c) ? 1 : 0);
+      game.moveOrbit((k("l") - k("j")) * dt * 1.4, (k("i") - k("k")) * dt * 0.9, Math.exp((k("o") - k("u")) * dt * 1.5), (k("m") - k("n")) * dt * 0.5);
+    }
+    requestAnimationFrame(keyLoop);
+  };
+  requestAnimationFrame(keyLoop);
 }
 
 (async function boot() {
