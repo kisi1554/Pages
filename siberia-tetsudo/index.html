@@ -28,8 +28,18 @@
 
   /* まど */
   #stage { position: relative; min-height: 0; background: var(--cream); overflow: hidden; }
-  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  #toast { position: absolute; left: 50%; top: 10px; transform: translate(-50%, -140%); transition: transform .4s;
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #views { position: absolute; top: 6px; left: 6px; right: 6px; z-index: 6; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  #views::-webkit-scrollbar { display: none; }
+  #views button { flex: 0 0 auto; min-height: 50px; min-width: 56px; padding: 3px 8px; border-radius: 14px; background: rgba(20,14,30,.72); color: #fff;
+    font-size: 12px; line-height: 1.15; border: 2px solid rgba(255,255,255,.25); }
+  #views button b { display: block; font-size: 21px; font-weight: normal; }
+  #views button.on { background: #ffd166; color: var(--ink); border-color: #fff; font-weight: bold; }
+  #hint3d { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; pointer-events: none;
+    background: rgba(20,14,30,.75); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 16px; white-space: nowrap;
+    opacity: 0; transition: opacity .5s; }
+  #hint3d.show { opacity: 1; }
+  #toast { position: absolute; left: 50%; top: 64px; transform: translate(-50%, -140%); transition: transform .4s;
     background: rgba(255,250,235,.96); color: var(--ink); border: 3px solid var(--gold); border-radius: 18px;
     padding: 10px 16px; font-size: clamp(15px, 2.4vw, 21px); line-height: 1.5; width: min(92%, 640px); text-align: center;
     box-shadow: 0 6px 20px rgba(0,0,0,.35); pointer-events: none; z-index: 5; }
@@ -159,6 +169,8 @@
 
   <div id="stage">
     <canvas id="cv"></canvas>
+    <div id="views" role="group" aria-label="みる ばしょ"></div>
+    <div id="hint3d">☝ ドラッグで まわす ・ ✌ ピンチで ズーム</div>
     <div id="toast"></div>
     <div id="sleepOv"><div>💤 すやすや… よるの あいだも きしゃは はしるよ</div><button id="wake">おきる</button></div>
   </div>
@@ -1123,11 +1135,12 @@ function update(dt) {
     G.km = nkm; G.min += gdt / 60;
     if (arrive) startBrake(ns);
   } else if (mode === 'brake') {
-    brake.t += dt;
-    const k = Math.min(1, brake.t / brake.T);
-    v = brake.v0 * (1 - k);
+    // とまる ところ（stationS）まで はしって、 さいごの brake.Db メートルで いっていの ブレーキ
+    const rem = stationS - worldM;
+    v = rem > brake.Db ? brake.v0 : brake.v0 * Math.sqrt(Math.max(0, rem) / brake.Db);
+    if (rem > 0.4) v = Math.max(v, 2.5);
     G.min += dt * 2 / 60 * 10;
-    if (k >= 1) { v = 0; mode = 'stopped'; arriveAt(brake.st); }
+    if (rem <= 0.4) { worldM = stationS; v = 0; mode = 'stopped'; arriveAt(brake.st); }
   } else if (mode === 'stopped') {
     if (curStation && curStation.stop > 0 && !waitHold && stopTimer > 0) {
       stopTimer -= dt; G.min += dt * curStation.stop / STOP_SEC;
@@ -1153,12 +1166,16 @@ function update(dt) {
 
   // しーん（はし・トンネル）を おく / けす
   pieces = pieces.filter(pc => {
-    if (pc.t === 'freight') { pc.x -= (v / 3.6 + 22) * L_PASS * dt; return pc.x + pc.cars * 14 * L_PASS > win.x - 50; }
+    if (pc.t === 'freight') {
+      pc.x -= (v / 3.6 + 22) * L_PASS * dt; pc.wx -= 22 * dt;
+      if (!pc.sounded && (!is3D() || pc.wx < worldM + 260)) { pc.sounded = true; sPass(); }
+      return pc.x + pc.cars * 14 * L_PASS > win.x - 50 || pc.wx + pc.cars * 14 > worldM - 230;
+    }
     const end = pc.S + (pc.len || 40);
-    return (end - worldM) * L_POLE > -win.w * 2 && (end - worldM) * L_NEAR > -win.w * 2;
+    return ((end - worldM) * L_POLE > -win.w * 2 && (end - worldM) * L_NEAR > -win.w * 2) || end > worldM - 700;
   });
   if (stationS !== null && mode !== 'stopped' && mode !== 'brake') {
-    if ((worldM - stationS - 330) * L_POLE > win.w && (worldM - stationS) * L_NEAR > win.w * 1.2) { stationS = null; curStation = null; }
+    if ((worldM - stationS - 330) * L_POLE > win.w && (worldM - stationS) * L_NEAR > win.w * 1.2 && worldM - stationS > 700) { stationS = null; curStation = null; }
   }
   // すれちがう かもつれっしゃ
   if (mode === 'run' && !sleeping) {
@@ -1166,8 +1183,7 @@ function update(dt) {
     if (freightTimer <= 0 && !pieces.some(pc => pc.t !== 'obelisk') && stationS === null) {
       freightTimer = 35 + Math.random() * 50;
       const kinds = [['tank', 'tank', 'tank', 'box'], ['log', 'log', 'box', 'hop'], ['cont', 'cont', 'cont'], ['hop', 'hop', 'box']][Math.floor(Math.random() * 4)];
-      pieces.push({ t: 'freight', x: win.x + win.w + 40, cars: 18 + Math.floor(Math.random() * 10), kinds, loco: Math.random() < 0.5 ? '#c1272d' : '#2d6a4f' });
-      sPass();
+      pieces.push({ t: 'freight', x: win.x + win.w + 40, wx: worldM + (is3D() ? 950 : 20), cars: 18 + Math.floor(Math.random() * 10), kinds, loco: Math.random() < 0.5 ? '#c1272d' : '#2d6a4f' });
     }
   }
   // ゆき
@@ -1180,17 +1196,20 @@ function update(dt) {
   if (ac) setRumble();
 }
 
+function is3D() { return !!(window.V3 && V3.view !== 'window'); }
+// そとから みている ときは、 きりの むこう（れっしゃの ずっと まえ）に おく
+function aheadS(m) { return worldM + Math.max(m, is3D() ? 650 : 0); }
 function events(k0, k1) {
   for (const [k, msg] of NOTES) if (k0 < k && k1 >= k) {
-    if (k === 1777) pieces.push({ t: 'obelisk', S: worldM + (win.w / 2 + 120) / L_NEAR, len: 20 });
+    if (k === 1777) pieces.push({ t: 'obelisk', S: aheadS((win.w / 2 + 120) / L_NEAR), len: 20 });
     if (!sleeping) toast(msg);
   }
   for (const r of RIVERS) if (k0 < r.km && k1 >= r.km && !sleeping) {
-    pieces.push({ t: 'bridge', S: worldM + (win.w / 2 + 60) / L_POLE, len: r.len * 0.5 + 60 });
+    pieces.push({ t: 'bridge', S: aheadS((win.w / 2 + 60) / L_POLE), len: r.len * 0.5 + 60 });
     toast(`🌉 ${r.n}を わたるよ！${r.big ? ' 2.6キロも ある ながい はし！' : ''}`);
   }
   for (const k of TUNNELS) if (k0 < k && k1 >= k && !sleeping) {
-    pieces.push({ t: 'tunnel', S: worldM + (win.w / 2 + 60) / L_POLE, len: 150 });
+    pieces.push({ t: 'tunnel', S: aheadS((win.w / 2 + 60) / L_POLE), len: 150 });
   }
   const o0 = tzAt(k0), o1 = tzAt(k1);
   if (o1 !== o0) { sTick(); toast(`🕐 じかんたいが かわったよ！ とけいを ${o1 - o0}じかん すすめよう。 モスクワとの じさは ＋${o1}じかん`); }
@@ -1205,8 +1224,8 @@ function startBrake(st) {
   let S = worldM + vis * Math.max(5, 2 * need / (vis * L_NEAR)) / 2;
   // はし・トンネルの とちゅうで とまらないように
   for (const pc of pieces) if ((pc.t === 'bridge' || pc.t === 'tunnel') && pc.S + pc.len + 60 > S) S = pc.S + pc.len + 60;
-  const T = 2 * (S - worldM) / vis;
-  brake = { t: 0, T, v0: Math.max(20, v), st };
+  if (is3D()) S = Math.max(S, worldM + vis * 30 / 2);
+  brake = { v0: Math.max(20, v), st, Db: Math.min(S - worldM, Math.max(20, v) / 3.6 * 10) };
   stationS = S;
   curStation = st;
   if (sleeping) wake();
@@ -1315,6 +1334,7 @@ function teaAction() {
 }
 $('teaBtn').onclick = teaAction;
 cv.addEventListener('click', e => {
+  if (is3D()) return;
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   if (teaRect && x > teaRect.x && x < teaRect.x + teaRect.w && y > teaRect.y && y < teaRect.y + teaRect.h + 20) teaAction();
 });
@@ -1405,11 +1425,12 @@ function loop(t) {
   if (W !== $('stage').clientWidth || H !== $('stage').clientHeight) resize();
   update(dt);
   if (mode !== 'title') { hud(dt); saveT += dt; if (saveT > 4) { saveT = 0; save(); } }
-  render(t);
+  if (is3D() && V3.render) V3.render(t); else render(t);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 </script>
+<script src="view3d.js?v=d1fa648"></script>
 </body>
 </html>
