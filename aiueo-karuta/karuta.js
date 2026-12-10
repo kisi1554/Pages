@@ -22,6 +22,7 @@
                        speak … よみあげ（speechSynthesis）
                        play  … こうかおんで だいする（Karuta.ctx() を つかう）。ながさ ms を かえす
      info(card, s, who) → とった あとに 1びょう だす HTML（しょうりゃく可）
+     miss(card, s) → れんしゅうで まちがえた ときの ことば（しょうりゃく＝ちがうよ）
      result(G) → けっか がめんに たす HTML（しょうりゃく可）
      statKey(s) → せいかいりつを わけて きろくする キー（しょうりゃく可）
      zukan()    → [{ label, cards }]  ずかんの タブ
@@ -266,9 +267,10 @@
 
   function buildPlay() {
     const root = screens.play;
+    (buildPlay.observers || []).forEach((ro) => ro.disconnect());
     root.innerHTML = "";
     root.className = "k-screen " + (G.mode === "duo" ? "duo" : "solo");
-    G.grids = []; G.shows = []; G.areas = {};
+    G.grids = []; G.shows = []; G.areas = {}; G.observers = buildPlay.observers = [];
     const quitB = (cls) => { const b = el("button", cls, "✕ おわる"); b.addEventListener("click", askQuit); return b; };
     const againB = (cls, txt) => { const b = el("button", cls, txt); b.addEventListener("click", replay); return b; };
     const mkGrid = (side) => {
@@ -280,6 +282,8 @@
         grid.appendChild(c);
       });
       area.appendChild(grid);
+      // よみふだの たかさが かわると ばの ひろさも かわるので、そのたびに ならべなおす
+      if (window.ResizeObserver) { const ro = new ResizeObserver(() => layout()); ro.observe(grid); G.observers.push(ro); }
       G.grids.push({ side, grid });
       G.areas[side] = area;
       return area;
@@ -432,7 +436,7 @@
       G.entry.miss.push(c);
       bumpWeak(c.id, 1); bumpWeak(G.cur.id, 1);
     }
-    if (G.mode === "practice") { flash("p1", "ちがうよ"); return; }
+    if (G.mode === "practice") { flash("p1", cfg.miss ? cfg.miss(c, G.s) : "ちがうよ"); return; }
     G.lock[side] = now + 2000;
     lockOverlay(side, "おてつき<br>2びょう おやすみ", 2000);
   }
