@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えきめいひょう しゅうり こうじょう</title>
+<meta name="description" content="じが おちたり ばらばらに なった えきめいひょうを なおして、えきに もどそう。">
+<meta name="theme-color" content="#5c7cfa">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔧</text></svg>">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #edf2ff; color: #1c1f3a;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "M PLUS Rounded 1c", "BIZ UDPGothic", "Hiragino Sans", "Meiryo", sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  [hidden] { display: none !important; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: #4c6ef5; color: #fff; }
+  .bar h1 { margin: 0; font-size: 22px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .round { width: 56px; height: 56px; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); background: rgba(255,255,255,.18); font-size: 26px; flex: none; color: #fff; }
+  .chip { background: rgba(255,255,255,.2); border-radius: 99px; padding: 6px 14px; font-size: 20px; font-weight: bold; white-space: nowrap; }
+
+  /* えらぶ */
+  #pick { background: linear-gradient(#dbe4ff, #edf2ff); overflow: auto; align-items: center; padding: calc(16px + env(safe-area-inset-top)) 16px 30px; gap: 16px; }
+  #pick .logo { font-size: clamp(30px, 6vw, 52px); font-weight: bold; color: #364fc7; text-align: center; line-height: 1.25; }
+  #lines { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  .lineB { width: 260px; border: 0; border-radius: 22px; background: #fff; padding: 14px; box-shadow: 0 5px 0 #bac8ff; border-top: 14px solid var(--c); text-align: left; }
+  .lineB b { font-size: 28px; display: block; }
+  .lineB .prog { height: 14px; border-radius: 7px; background: #e9ecef; margin-top: 8px; overflow: hidden; }
+  .lineB .prog i { display: block; height: 100%; background: var(--c); }
+  .lineB small { font-size: 16px; }
+  #pickSound { position: fixed; right: 14px; top: calc(14px + env(safe-area-inset-top)); background: #4c6ef5; }
+
+  /* こうじょう */
+  #factory { background: #e9ecef; }
+  #map { display: flex; align-items: center; gap: 0; padding: 8px 12px; overflow-x: auto; background: #fff; min-height: 62px; }
+  .dot { flex: none; padding: 0 6px; display: flex; flex-direction: column; align-items: center; min-width: 50px; font-size: 13px; position: relative; }
+  .dot i { width: 18px; height: 18px; border-radius: 50%; border: 4px solid #adb5bd; background: #fff; z-index: 1; }
+  .dot::before { content: ''; position: absolute; top: 7px; left: 0; right: 0; height: 4px; background: #dee2e6; }
+  .dot.ok i { border-color: var(--c); background: var(--c); }
+  .dot.ok::before { background: var(--c); }
+  .dot.cur i { box-shadow: 0 0 0 5px #ffe066; }
+  .dot span { white-space: nowrap; margin-top: 2px; }
+  #floor { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px; position: relative; }
+  #belt { position: absolute; left: 0; right: 0; top: 50%; height: 34px; background: repeating-linear-gradient(90deg, #495057 0 30px, #343a40 30px 60px); transform: translateY(40px); opacity: .5; }
+  #belt.move { animation: belt .6s linear infinite; }
+  @keyframes belt { to { background-position: 60px 0; } }
+  /* えきめいひょう */
+  #sign { position: relative; width: min(760px, 94vw); background: #fff; border-radius: 10px; border: 4px solid #868e96; box-shadow: 0 10px 0 #adb5bd; padding: 10px 14px 0; text-align: center; transition: transform .8s cubic-bezier(.3,.1,.3,1); z-index: 2; }
+  #sign .yomi { font-size: clamp(18px, 3.4vmin, 28px); font-weight: bold; color: #495057; min-height: 1.3em; letter-spacing: .08em; }
+  #sign .name { display: flex; justify-content: center; gap: 6px; margin: 2px 0 8px; }
+  .ch { font-size: clamp(48px, 11vmin, 96px); font-weight: bold; line-height: 1.12; min-width: 1.05em; }
+  .slot { border: 4px dashed #4c6ef5; border-radius: 12px; background: #edf2ff; color: #4c6ef5; position: relative; }
+  .slot.next { background: #fff9db; border-color: #f59f00; animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.05); } }
+  .slot .ghost { opacity: .22; color: #1c1f3a; }
+  .slot.fill { border-color: transparent; background: none; color: #1c1f3a; animation: pop .35s; }
+  @keyframes pop { from { transform: scale(1.4); } }
+  #sign .band { height: 16px; background: var(--c); margin: 0 -14px; }
+  #sign .nbr { display: flex; justify-content: space-between; font-size: clamp(16px, 3vmin, 24px); font-weight: bold; padding: 6px 4px 8px; background: var(--c); color: #fff; margin: 0 -14px; padding-left: 14px; padding-right: 14px; border-radius: 0 0 6px 6px; }
+  #sign .nbr .q { background: #fff; color: #4c6ef5; border-radius: 8px; padding: 0 10px; border: 3px dashed #4c6ef5; }
+  #sign .nbr .q.on { animation: pulse 1s ease-in-out infinite; }
+  #sign.broken { transform: rotate(-2deg); }
+  #fixed { position: absolute; right: 4%; top: -18px; font-size: 26px; font-weight: bold; color: #e03131; border: 4px solid #e03131; border-radius: 12px; padding: 0 10px; transform: rotate(10deg); background: #fff; }
+  #tray { min-height: 100px; align-items: center; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; z-index: 3; }
+  .tile { min-width: 96px; height: 96px; border-radius: 18px; border: 4px solid #91a7ff; background: #fff; font-size: 58px; font-weight: bold; box-shadow: 0 5px 0 #bac8ff; padding: 0 10px; }
+  .tile.word { font-size: 28px; min-width: 150px; }
+  .tile.word small { display: block; font-size: 14px; color: #868e96; }
+  .tile:active { transform: translateY(3px); box-shadow: 0 2px 0 #bac8ff; }
+  .tile.used { visibility: hidden; }
+  .tile.shake { animation: shake .4s; border-color: #ff8787; }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  #task { font-size: clamp(20px, 3.6vmin, 28px); font-weight: bold; text-align: center; z-index: 3; display: flex; align-items: center; gap: 10px; }
+  #task .say { border: 0; background: #dbe4ff; border-radius: 50%; width: 50px; height: 50px; font-size: 22px; }
+  #msg { position: absolute; left: 50%; top: 18%; transform: translate(-50%,-50%); font-size: clamp(28px, 6vmin, 50px); font-weight: bold; color: #364fc7;
+    text-shadow: 0 3px 0 #fff, 0 0 14px #fff; pointer-events: none; z-index: 6; text-align: center; width: 94%; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(20,30,80,.45); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 14px; }
+  .panel { background: #fff; border-radius: 28px; padding: 22px; width: min(640px, 96vw); max-height: 94vh; overflow: auto; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; animation: pop2 .3s ease-out; }
+  @keyframes pop2 { from { transform: scale(.85); opacity: 0; } }
+  .panel h2 { margin: 0; font-size: 32px; color: #364fc7; }
+  .mini { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .mini span { background: #fff; border: 3px solid var(--c); border-radius: 8px; padding: 2px 10px; font-size: 22px; font-weight: bold; }
+  .go { white-space: nowrap; border: 0; border-radius: 20px; padding: 14px 26px; font-size: 24px; font-weight: bold; background: #4c6ef5; color: #fff; box-shadow: 0 5px 0 #364fc7; }
+  .go.gray { background: #868e96; box-shadow: 0 5px 0 #495057; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  @media (orientation: portrait) { .tile { min-width: 76px; height: 76px; font-size: 44px; } .tile.word { font-size: 22px; min-width: 110px; } .bar h1 { font-size: 18px; } }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section id="pick" class="screen">
+  <button class="round" id="pickSound" aria-label="おと">🔊</button>
+  <div class="logo">🔧 えきめいひょう<br>しゅうり こうじょう</div>
+  <div style="font-size:22px;text-align:center">じが おちたり、ばらばらに なった えきめいひょうを なおそう</div>
+  <div id="lines"></div>
+</section>
+
+<section id="factory" class="screen" hidden>
+  <div class="bar"><button class="round" id="homeB" aria-label="もどる">↩️</button>
+    <h1 id="fTitle"></h1><span class="chip" id="noC"></span>
+    <button class="round" id="soundB" aria-label="おと">🔊</button></div>
+  <div id="map"></div>
+  <div id="floor">
+    <div id="belt"></div>
+    <div id="task"></div>
+    <div id="sign"></div>
+    <div id="tray"></div>
+    <div id="msg"></div>
+  </div>
+</section>
+
+<div class="overlay" id="ov" hidden><div class="panel" id="panel"></div></div>
+
+<script>
+'use strict';
+/* =========================================================
+   えきめい（えきの じゅん。ekimei-sugoroku と おなじ。元は eki-stamp-rally/data.js）
+   ========================================================= */
+const DATA = {
+  blue: 'あざみ野|あざみの 中川|なかがわ センター北|せんたーきた センター南|せんたーみなみ 仲町台|なかまちだい 新羽|にっぱ 北新横浜|きたしんよこはま 新横浜|しんよこはま 岸根公園|きしねこうえん 片倉町|かたくらちょう 三ツ沢上町|みつざわかみちょう 三ツ沢下町|みつざわしもちょう 横浜|よこはま 高島町|たかしまちょう 桜木町|さくらぎちょう 関内|かんない 伊勢佐木長者町|いせざきちょうじゃまち 阪東橋|ばんどうばし 吉野町|よしのちょう 蒔田|まいた 弘明寺|ぐみょうじ 上大岡|かみおおおか 港南中央|こうなんちゅうおう 上永谷|かみながや 下永谷|しもながや 舞岡|まいおか 戸塚|とつか 踊場|おどりば 中田|なかだ 立場|たてば 下飯田|しもいいだ 湘南台|しょうなんだい',
+  toyoko: '渋谷|しぶや 代官山|だいかんやま 中目黒|なかめぐろ 祐天寺|ゆうてんじ 学芸大学|がくげいだいがく 都立大学|とりつだいがく 自由が丘|じゆうがおか 田園調布|でんえんちょうふ 多摩川|たまがわ 新丸子|しんまるこ 武蔵小杉|むさしこすぎ 元住吉|もとすみよし 日吉|ひよし 綱島|つなしま 大倉山|おおくらやま 菊名|きくな 妙蓮寺|みょうれんじ 白楽|はくらく 東白楽|ひがしはくらく 反町|たんまち 横浜|よこはま',
+  keikyu: '泉岳寺|せんがくじ 品川|しながわ 北品川|きたしながわ 新馬場|しんばんば 青物横丁|あおものよこちょう 鮫洲|さめず 立会川|たちあいがわ 大森海岸|おおもりかいがん 平和島|へいわじま 大森町|おおもりまち 梅屋敷|うめやしき 京急蒲田|けいきゅうかまた 雑色|ぞうしき 六郷土手|ろくごうどて 京急川崎|けいきゅうかわさき 八丁畷|はっちょうなわて 鶴見市場|つるみいちば 京急鶴見|けいきゅうつるみ 花月総持寺|かげつそうじじ 生麦|なまむぎ 京急新子安|けいきゅうしんこやす 子安|こやす 神奈川新町|かながわしんまち 京急東神奈川|けいきゅうひがしかながわ 神奈川|かながわ 横浜|よこはま',
+};
+const LINES = [
+  { id: 'blue', name: 'ブルーライン', color: '#0067c0' },
+  { id: 'toyoko', name: '東横線', color: '#da0442' },
+  { id: 'keikyu', name: '京急線', color: '#e2211c' },
+].map(L => ({ ...L, st: DATA[L.id].split(' ').map(x => { const [n, y] = x.split('|'); return { n, y }; }) }));
+const isKan = c => /[一-鿿]/.test(c);
+// にた かたちの 字（ひっかけ）
+const SIM = ['大犬太天', '上下土士', '川州三', '田由甲申日目白', '木本末林', '中虫', '野里', '横黄', '浜兵', '町丁', '台合', '岡同', '新親', '北比', '島鳥', '沢択', '丘岳', '寺持時', '子字', '小少', '市布', '花化', '見貝', '名各', '立辛', '山出', '平半', '生牛', '吉古', '谷合', '倉食', '橋僑', '戸声', '岸炭', '園遠', '公分', '関開', '内肉', '港巷', '泉白', '品晶', '物牧', '青清', '会合', '森林', '和私', '梅海', '屋室', '蒲浦', '鶴鳩', '見目', '安字', '東車', '神申', '丸九', '多夕', '摩磨', '自目', '由田'];
+const simOf = c => { const s = new Set(); SIM.forEach(g => { if (g.includes(c)) [...g].forEach(x => x !== c && s.add(x)); }); return [...s]; };
+// むずかしさ：ぬける字の かず・ばらばら・となりの えき・ふりがな
+const LV = [
+  { holes: 1, scramble: 0, nbr: false, yomi: 'show', tiles: 3 },
+  { holes: 2, scramble: .3, nbr: false, yomi: 'show', tiles: 3 },
+  { holes: 2, scramble: .5, nbr: true, yomi: 'smudge', tiles: 4 },
+  { holes: 3, scramble: .6, nbr: true, yomi: 'smudge', tiles: 4, quiet: true },
+];
+const PER = 6;
+
+/* =========================================================
+   保存・学習きろく・おと
+   ========================================================= */
+const KEY = 'ekimeihyo-shuri-v1';
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+const save = Object.assign({ lv: 0, fixed: {}, pos: {} }, loadJSON(KEY, {}));
+let soundOn = loadJSON(KEY + '-sound', true);
+const GAKU = 'kanji-gakushu-v1'; const INTERVAL = [0, 0, 1, 3, 7, 14];
+function today() { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function gLoad() { const g = loadJSON(GAKU, null); return g && g.items ? g : { v: 1, items: {} }; }
+function gRecord(id, ok) {
+  const g = gLoad(); const it = g.items[id] || { box: 1, due: 0, ok: 0, ng: 0 };
+  if (ok) { it.box = Math.min(5, (it.box || 1) + 1); it.ok++; } else { it.box = 1; it.ng++; }
+  it.due = today() + INTERVAL[it.box]; it.last = today(); it.app = 'ekimeihyo-shuri'; g.items[id] = it; saveJSON(GAKU, g);
+}
+let AC = null;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f, dur, type, vol, delay, slide) {
+  if (!soundOn) return; const a = ac(); if (!a) return; const t = a.currentTime + (delay || 0);
+  const o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .2, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .05);
+}
+const SE = {
+  belt() { for (let i = 0; i < 6; i++) tone(140, .05, 'square', .05, i * .12); },
+  put() { tone(1500, .04, 'square', .08); tone(700, .12, 'triangle', .14, .03); },   // カチッ
+  ok() { tone(784, .12, 'sine', .22); tone(1175, .22, 'sine', .2, .1); },
+  soft() { tone(330, .18, 'triangle', .14); tone(277, .25, 'triangle', .1, .14); },
+  stamp() { tone(120, .15, 'square', .18); tone(90, .2, 'sine', .2, .05); },
+  fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, .22, 'triangle', .2, i * .14)); },
+};
+let jaVoice = null;
+function pickVoice() { try { jaVoice = speechSynthesis.getVoices().find(v => /ja[-_]JP/i.test(v.lang)) || null; } catch (e) {} }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(t) { if (!soundOn || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = .9; if (jaVoice) u.voice = jaVoice; speechSynthesis.speak(u); } catch (e) {} }
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function setSound(on) { soundOn = on; saveJSON(KEY + '-sound', on); $('soundB').textContent = $('pickSound').textContent = on ? '🔊' : '🔇'; if (!on && window.speechSynthesis) speechSynthesis.cancel(); }
+let msgT = 0; function msg(h, ms) { $('msg').innerHTML = h; clearTimeout(msgT); if (ms) msgT = setTimeout(() => $('msg').innerHTML = '', ms); }
+
+/* =========================================================
+   えらぶ
+   ========================================================= */
+function renderPick() {
+  $('lines').innerHTML = LINES.map(L => { const f = (save.fixed[L.id] || []).length;
+    return `<button class="lineB" data-id="${L.id}" style="--c:${L.color}"><b>${L.name}</b><small>${L.st[0].n} 〜 ${L.st[L.st.length - 1].n}<br>なおした えき ${f} / ${L.st.length}${f >= L.st.length ? ' 🏆' : ''}</small><div class="prog"><i style="width:${100 * f / L.st.length}%"></i></div></button>`; }).join('');
+  $('lines').querySelectorAll('.lineB').forEach(b => b.onclick = () => start(b.dataset.id));
+}
+
+/* =========================================================
+   こうじょう
+   ========================================================= */
+let F = null;
+function start(id) {
+  ac(); const L = LINES.find(x => x.id === id);
+  // つづきから（まだ なおして いない えきを じゅんばんに）。ぜんぶ なおしたら つぎに だす日が きた えき から
+  const done = new Set(save.fixed[id] || []); const items = gLoad().items; const t = today();
+  let list = L.st.map((s, i) => i).filter(i => !done.has(L.st[i].n));
+  if (list.length < PER) { const due = L.st.map((s, i) => i).filter(i => done.has(L.st[i].n) && items['eki:' + L.st[i].n] && items['eki:' + L.st[i].n].due <= t); list = list.concat(shuffle(due)); }
+  if (list.length < PER) list = list.concat(shuffle(L.st.map((s, i) => i).filter(i => !list.includes(i))));
+  F = { L, list: list.slice(0, PER), i: 0, log: [] };
+  $('pick').hidden = true; $('factory').hidden = false; $('ov').hidden = true;
+  $('fTitle').textContent = `${L.name} の えきめいひょう`;
+  nextSign();
+}
+function drawMap(cur) {
+  const L = F.L; const done = new Set(save.fixed[L.id] || []);
+  $('map').innerHTML = L.st.map((s, i) => `<div class="dot ${done.has(s.n) ? 'ok' : ''} ${i === cur ? 'cur' : ''}" style="--c:${L.color}"><i></i><span>${done.has(s.n) || i === cur ? s.n : ''}</span></div>`).join('');
+  const c = $('map').children[cur]; if (c) $('map').scrollLeft = c.offsetLeft - $('map').clientWidth / 2;
+}
+async function nextSign() {
+  if (F.i >= F.list.length) return finish();
+  const L = F.L; const idx = F.list[F.i]; const st = L.st[idx]; const lv = LV[save.lv];
+  const kanIdx = [...st.n].map((c, i) => isKan(c) ? i : -1).filter(i => i >= 0);
+  // ばらばら（ぜんぶの 漢字が ぬける）か あなあき（いくつか ぬける）
+  const scramble = kanIdx.length >= 2 && Math.random() < lv.scramble;
+  const holes = scramble ? kanIdx : shuffle(kanIdx).slice(0, Math.min(lv.holes, kanIdx.length)).sort((a, b) => a - b);
+  const S = F.S = { st, idx, holes, scramble, filled: 0, miss: 0, wrongAt: 0, nbr: lv.nbr && idx < L.st.length - 1, phase: 'kanji' };
+  $('noC').textContent = `🔧 ${F.i + 1} / ${F.list.length}`; drawMap(idx);
+  renderSign(); $('sign').style.transition = 'none'; $('sign').style.transform = 'translateX(-120vw)'; $('sign').classList.add('broken');
+  $('tray').innerHTML = ''; $('task').innerHTML = '';
+  void $('sign').offsetWidth; $('sign').style.transition = ''; $('belt').classList.add('move'); SE.belt();
+  $('sign').style.transform = 'translateX(0) rotate(-2deg)'; await wait(900); $('belt').classList.remove('move');
+  makeTiles();
+}
+function renderSign() {
+  const S = F.S; const L = F.L; const lv = LV[save.lv]; const chars = [...S.st.n];
+  const prev = L.st[S.idx - 1], next = L.st[S.idx + 1];
+  const yomi = lv.yomi === 'show' || S.phase === 'done' ? S.st.y : '？'.repeat(Math.min(6, S.st.y.length));
+  let k = 0;
+  $('sign').style.setProperty('--c', L.color);
+  $('sign').innerHTML = `<div class="yomi">${yomi}</div>
+    <div class="name">${chars.map((c, i) => { if (!S.holes.includes(i)) return `<span class="ch">${c}</span>`;
+      const j = k++; const f = j < S.filled; const isNext = j === S.filled && S.phase === 'kanji';
+      return `<span class="ch slot ${f ? 'fill' : ''} ${isNext ? 'next' : ''}" data-j="${j}">${f ? c : (isNext && S.wrongAt >= 2 ? `<span class="ghost">${c}</span>` : '　')}</span>`; }).join('')}</div>
+    <div class="band"></div>
+    <div class="nbr"><span>${prev ? '← ' + prev.n : ''}</span><span>${next ? (S.nbr && S.phase !== 'done' ? `<span class="q ${S.phase === 'nbr' ? 'on' : ''}">？？</span> →` : next.n + ' →') : ''}</span></div>
+    ${S.phase === 'done' ? '<div id="fixed">なおった！</div>' : ''}`;
+}
+function sayTask(manual) {
+  const S = F && F.S; if (!S) return; const lv = LV[save.lv];
+  if (S.phase === 'nbr') return speak(`${S.st.y}の つぎの えきは どこかな`);
+  if (lv.quiet && manual !== true) return speak(S.scramble ? 'じを じゅんばんに ならべてね' : 'おちた じを いれてね');
+  speak(`${S.st.y}。 ${S.scramble ? 'じを じゅんばんに ならべてね' : 'おちた じを いれてね'}`);
+}
+function makeTiles() {
+  const S = F.S; const lv = LV[save.lv]; const chars = [...S.st.n];
+  const need = S.holes.map(i => chars[i]);
+  let tiles;
+  if (S.scramble) { tiles = need.slice(); if (lv.tiles >= 4) tiles.push(...decoys(need, 1)); }
+  else { const c = need[S.filled]; tiles = [c, ...decoys([c], lv.tiles - 1)]; }
+  $('tray').innerHTML = shuffle(tiles).map((c, i) => `<button class="tile" data-c="${c}">${c}</button>`).join('');
+  $('tray').querySelectorAll('.tile').forEach(b => b.onclick = () => put(b));
+  $('task').innerHTML = `${S.scramble ? '🔀 じを じゅんばんに ならべよう' : '🔧 おちた じを いれよう'} <button class="say" id="sayB2">🔈</button>`;
+  $('sayB2').onclick = () => sayTask(true); if (S.filled === 0) sayTask();
+}
+function decoys(avoid, n) {
+  const L = F.L; const out = [];
+  avoid.forEach(c => simOf(c).forEach(x => !avoid.includes(x) && !out.includes(x) && out.push(x)));
+  const lineChars = shuffle([...new Set(L.st.flatMap(s => [...s.n].filter(isKan)))]).filter(x => !avoid.includes(x) && !out.includes(x));
+  return shuffle(out).concat(lineChars).slice(0, n);
+}
+async function put(b) {
+  const S = F.S; if (S.phase !== 'kanji' || b.classList.contains('used')) return; ac();
+  const want = [...S.st.n][S.holes[S.filled]]; const c = b.dataset.c;
+  if (c !== want) {
+    S.miss++; S.wrongAt++; SE.soft(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+    msg('おしい！', 1000); if (S.wrongAt >= 2) { renderSign(); speak('うすく みえて いる じを さがしてね'); }
+    return;
+  }
+  SE.put(); S.filled++; S.wrongAt = 0;
+  if (S.scramble) b.classList.add('used');
+  renderSign();
+  if (S.filled < S.holes.length) { if (!S.scramble) makeTiles(); return; }
+  // 漢字が そろった
+  if (S.nbr) { S.phase = 'nbr'; renderSign(); return askNbr(); }
+  done();
+}
+function askNbr() {
+  const S = F.S; const L = F.L; const next = L.st[S.idx + 1];
+  const pool = shuffle(L.st.filter((s, i) => i !== S.idx && i !== S.idx + 1 && i !== S.idx - 1 && Math.abs(i - S.idx) <= 5)).slice(0, 2);
+  $('task').innerHTML = `➡ ${S.st.n}の つぎの えきは？ <button class="say" id="sayB2">🔈</button>`; $('sayB2').onclick = () => sayTask(true);
+  $('tray').innerHTML = shuffle([next, ...pool]).map(s => `<button class="tile word" data-n="${s.n}">${s.n}<small>${LV[save.lv].yomi === 'show' ? s.y : ''}</small></button>`).join('');
+  $('tray').querySelectorAll('.tile').forEach(b => b.onclick = () => pickNbr(b, next));
+  sayTask();
+}
+function pickNbr(b, next) {
+  const S = F.S; if (S.phase !== 'nbr') return; ac();
+  if (b.dataset.n !== next.n) { S.miss++; SE.soft(); b.classList.add('shake'); const s = F.L.st.find(x => x.n === b.dataset.n);
+    speak(`${s.y}は ${F.L.st.indexOf(s) < S.idx ? 'まえの ほうの えき' : 'もっと さきの えき'} だよ`); msg('おしい！', 1000); return; }
+  SE.put(); done();
+}
+async function done() {
+  const S = F.S; const L = F.L; S.phase = 'done'; renderSign(); msg(S.miss ? '' : '⭐ ぴったり！', 1500); $('sign').style.transform = 'translateX(0) rotate(0)'; $('tray').innerHTML = ''; $('task').innerHTML = '';
+  SE.stamp(); await wait(250); SE.ok(); speak(`${S.st.y}！ なおった！`);
+  gRecord('eki:' + S.st.n, S.miss === 0);
+  const fx = save.fixed[L.id] = save.fixed[L.id] || []; if (!fx.includes(S.st.n)) fx.push(S.st.n); saveJSON(KEY, save);
+  F.log.push({ n: S.st.n, miss: S.miss }); drawMap(S.idx);
+  await wait(1500); $('sign').classList.remove('broken'); $('sign').style.transform = 'translateX(120vw)'; $('belt').classList.add('move'); SE.belt(); await wait(900);
+  F.i++; nextSign();
+}
+function finish() {
+  const L = F.L; const perfect = F.log.filter(x => !x.miss).length; const prev = save.lv;
+  if (perfect === F.log.length) save.lv = Math.min(LV.length - 1, save.lv + 1); else if (perfect <= 2) save.lv = Math.max(0, save.lv - 1);
+  const total = (save.fixed[L.id] || []).length; saveJSON(KEY, save); SE.fanfare();
+  const all = total >= L.st.length;
+  speak(all ? `${L.name}の えきめいひょうを ぜんぶ なおしたね！` : `${F.log.length}まい なおしたね！`);
+  $('panel').innerHTML = `<h2>${all ? '🏆 ぜんぶの えきが なおった！' : '🔧 おつかれさま！'}</h2>
+    <div class="mini" style="--c:${L.color}">${F.log.map(x => `<span style="--c:${L.color}">${x.n}${x.miss ? '' : '⭐'}</span>`).join('')}</div>
+    <div style="font-size:22px">${L.name}：なおした えき ${total} / ${L.st.length}</div>
+    ${save.lv > prev ? '<div style="font-size:22px">🆙 つぎは もっと こわれた えきめいひょうが くるよ</div>' : ''}
+    <div class="row"><button class="go" id="againB">🔧 つづける</button><button class="go gray" id="endB">🏠</button></div>`;
+  $('ov').hidden = false; $('againB').onclick = () => start(L.id); $('endB').onclick = home;
+}
+function home() { F = null; $('ov').hidden = true; $('factory').hidden = true; $('pick').hidden = false; if (window.speechSynthesis) speechSynthesis.cancel(); renderPick(); }
+
+$('homeB').onclick = home;
+$('soundB').onclick = () => setSound(!soundOn);
+$('pickSound').onclick = () => setSound(!soundOn);
+setSound(soundOn); renderPick();
+</script>
+</body>
+</html>
