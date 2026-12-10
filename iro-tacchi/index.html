@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>いろ タッチ</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", sans-serif; }
+  body { background: #f8f9fa; color: #333; display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
+  header { width: 100%; max-width: 720px; display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; }
+  h1 { font-size: 24px; margin: 0; color: #7048e8; }
+  button { font: inherit; border: none; cursor: pointer; }
+  .small { background: #fff; border-radius: 999px; padding: 10px 16px; font-size: 18px; min-height: 48px; box-shadow: 0 2px 6px #0002; }
+  .info { font-size: 20px; margin: 4px 0; }
+  .info b { color: #7048e8; font-size: 26px; }
+  #order { margin: 10px 0 16px; font-size: 32px; font-weight: bold; background: #fff; border-radius: 20px; padding: 14px 28px; box-shadow: 0 3px 8px #0002; text-align: center; }
+  #order .word { font-size: 44px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; width: min(90vw, 56vh, 460px); }
+  .grid button { aspect-ratio: 1; border-radius: 50%; box-shadow: 0 6px 0 #0003, inset 0 -8px 0 #0002; transition: transform .1s; }
+  .grid button:active { transform: scale(.92); }
+  .grid button.ng { animation: no .3s; }
+  @keyframes no { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+  .grid button.ok { transform: scale(1.12); outline: 6px solid #fff; }
+  #msg { font-size: 28px; font-weight: bold; min-height: 1.5em; margin-top: 14px; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<header>
+  <h1>🎨 いろ タッチ</h1>
+  <button class="small" id="sound">🔊 おと</button>
+</header>
+<div class="info">せいかい <b id="ok">0</b>かい</div>
+<div id="order"><span class="word" id="word"></span> を タッチ！</div>
+<div class="grid" id="grid"></div>
+<div id="msg"></div>
+<script>
+(function () {
+  var KEY = "iro-tacchi-v1";
+  var save = { ok: 0, sound: true };
+  try { var s = JSON.parse(localStorage.getItem(KEY)); if (s) save = Object.assign(save, s); } catch (e) {}
+  function store() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} }
+
+  var COLORS = [
+    ["あか", "#fa5252"], ["あお", "#228be6"], ["きいろ", "#fcc419"], ["みどり", "#40c057"],
+    ["ピンク", "#f783ac"], ["むらさき", "#845ef7"], ["オレンジ", "#fd7e14"], ["ちゃいろ", "#8d5524"],
+    ["くろ", "#212529"], ["しろ", "#ffffff"], ["みずいろ", "#74c0fc"], ["はいいろ", "#adb5bd"]
+  ];
+  var grid = document.getElementById("grid"), wordEl = document.getElementById("word"), msg = document.getElementById("msg");
+  var okEl = document.getElementById("ok");
+  okEl.textContent = save.ok;
+  var target = null, locked = false;
+
+  var ac = null;
+  function tone(f, d, type, when) {
+    if (!save.sound) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var t = ac.currentTime + (when || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+    } catch (e) {}
+  }
+  var soundBtn = document.getElementById("sound");
+  function showSound() { soundBtn.textContent = save.sound ? "🔊 おと" : "🔇 おと"; }
+  soundBtn.addEventListener("click", function () { save.sound = !save.sound; store(); showSound(); });
+  showSound();
+
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  // せいかいが ふえると つかう いろが ふえる（4いろ → 8いろ → 12いろ）
+  function next() {
+    locked = false; msg.textContent = "";
+    var pool = COLORS.slice(0, save.ok >= 20 ? 12 : save.ok >= 8 ? 8 : 4);
+    var four = shuffle(pool.slice()).slice(0, 4);
+    target = four[Math.floor(Math.random() * 4)];
+    wordEl.textContent = target[0];
+    wordEl.style.color = "#333";
+    grid.innerHTML = "";
+    four.forEach(function (c) {
+      var b = document.createElement("button");
+      b.style.background = c[1];
+      b.setAttribute("aria-label", c[0]);
+      b.addEventListener("click", function () { pick(b, c); });
+      grid.appendChild(b);
+    });
+  }
+  function pick(b, c) {
+    if (locked) return;
+    if (c === target) {
+      locked = true; b.classList.add("ok");
+      save.ok++; store(); okEl.textContent = save.ok;
+      msg.textContent = "ぴんぽーん！ " + c[0] + "だね";
+      tone(784, 0.15); tone(1047, 0.25, "triangle", 0.15);
+      setTimeout(next, 1100);
+    } else {
+      b.classList.remove("ng"); void b.offsetWidth; b.classList.add("ng");
+      msg.textContent = "それは " + c[0] + "。もういちど！";
+      tone(200, 0.25, "sine");
+    }
+  }
+  next();
+})();
+</script>
+</body>
+</html>

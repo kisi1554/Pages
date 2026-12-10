@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>じゃんけん ぽん</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", sans-serif; }
+  body { background: #fff9db; color: #333; display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
+  header { width: 100%; max-width: 720px; display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; }
+  h1 { font-size: 24px; margin: 0; color: #e8590c; }
+  button { font: inherit; border: none; cursor: pointer; }
+  .small { background: #fff; border-radius: 999px; padding: 10px 16px; font-size: 18px; min-height: 48px; box-shadow: 0 2px 6px #0002; }
+  .stage { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 10px 0; }
+  .side { text-align: center; }
+  .side .who { font-size: 18px; color: #666; }
+  .hand { font-size: min(28vw, 150px); line-height: 1.1; width: 1.2em; height: 1.2em; display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 30px; box-shadow: 0 4px 10px #0002; }
+  .shake { animation: shake .15s infinite alternate; }
+  @keyframes shake { from { transform: translateY(-8px); } to { transform: translateY(8px); } }
+  .vs { font-size: 28px; font-weight: bold; color: #aaa; }
+  #msg { font-size: 34px; font-weight: bold; min-height: 1.4em; margin: 6px 0; text-align: center; }
+  .win { color: #e03131; } .lose { color: #1971c2; } .draw { color: #2f9e44; }
+  .choices { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; padding: 10px; }
+  .choices button { background: #ffe066; border-radius: 24px; width: 120px; padding: 12px 0; font-size: 64px; box-shadow: 0 5px 0 #f59f00; }
+  .choices button span { display: block; font-size: 20px; font-weight: bold; color: #7a4b00; }
+  .choices button:active { transform: translateY(4px); box-shadow: 0 1px 0 #f59f00; }
+  .choices button:disabled { opacity: .5; }
+  .score { font-size: 20px; text-align: center; }
+  .score b { font-size: 26px; color: #e8590c; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<header>
+  <h1>✊ じゃんけん ぽん</h1>
+  <button class="small" id="sound">🔊 おと</button>
+</header>
+<div class="stage">
+  <div class="side"><div class="who">きみ</div><div class="hand" id="me">❔</div></div>
+  <div class="vs">VS</div>
+  <div class="side"><div class="who">ロボ 🤖</div><div class="hand" id="cpu">❔</div></div>
+</div>
+<div id="msg">えらんでね！</div>
+<div class="choices">
+  <button data-h="0">✊<span>ぐー</span></button>
+  <button data-h="1">✌️<span>ちょき</span></button>
+  <button data-h="2">🖐️<span>ぱー</span></button>
+</div>
+<div class="score">
+  かち <b id="win">0</b> ・ れんしょう <b id="streak">0</b><br>
+  さいこう れんしょう <b id="best">0</b>
+</div>
+<script>
+(function () {
+  var KEY = "janken-pon-v1";
+  var save = { win: 0, best: 0, sound: true };
+  try { var s = JSON.parse(localStorage.getItem(KEY)); if (s) save = Object.assign(save, s); } catch (e) {}
+  function store() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} }
+
+  var HANDS = ["✊", "✌️", "🖐️"];
+  var meEl = document.getElementById("me"), cpuEl = document.getElementById("cpu"), msg = document.getElementById("msg");
+  var btns = document.querySelectorAll(".choices button");
+  var streak = 0, busy = false;
+  function showScore() {
+    document.getElementById("win").textContent = save.win;
+    document.getElementById("streak").textContent = streak;
+    document.getElementById("best").textContent = save.best;
+  }
+  showScore();
+
+  var ac = null;
+  function tone(f, d, type, when) {
+    if (!save.sound) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var t = ac.currentTime + (when || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+    } catch (e) {}
+  }
+  var soundBtn = document.getElementById("sound");
+  function showSound() { soundBtn.textContent = save.sound ? "🔊 おと" : "🔇 おと"; }
+  soundBtn.addEventListener("click", function () { save.sound = !save.sound; store(); showSound(); });
+  showSound();
+
+  btns.forEach(function (b) {
+    b.addEventListener("click", function () { play(+b.dataset.h); });
+  });
+
+  function play(me) {
+    if (busy) return;
+    busy = true;
+    btns.forEach(function (b) { b.disabled = true; });
+    msg.className = ""; msg.textContent = "じゃん けん…";
+    meEl.textContent = "✊"; cpuEl.textContent = "✊";
+    meEl.classList.add("shake"); cpuEl.classList.add("shake");
+    tone(520, 0.12); tone(620, 0.12, "triangle", 0.3);
+    setTimeout(function () {
+      var cpu = Math.floor(Math.random() * 3);
+      meEl.classList.remove("shake"); cpuEl.classList.remove("shake");
+      meEl.textContent = HANDS[me]; cpuEl.textContent = HANDS[cpu];
+      var r = (me - cpu + 3) % 3; // 0 あいこ, 2 かち, 1 まけ
+      if (r === 0) {
+        msg.textContent = "あいこ！ もういっかい"; msg.className = "draw";
+        tone(700, 0.15);
+      } else if (r === 2) {
+        streak++; save.win++; if (streak > save.best) save.best = streak; store();
+        msg.textContent = "かったよ！ 🎉"; msg.className = "win";
+        [660, 880, 1100].forEach(function (f, i) { tone(f, 0.18, "square", i * 0.12); });
+      } else {
+        streak = 0;
+        msg.textContent = "まけちゃった…"; msg.className = "lose";
+        tone(400, 0.2, "sine"); tone(300, 0.3, "sine", 0.18);
+      }
+      showScore();
+      btns.forEach(function (b) { b.disabled = false; });
+      busy = false;
+    }, 700);
+  }
+})();
+</script>
+</body>
+</html>
