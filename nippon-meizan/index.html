@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>にっぽんの 山 3D ずかん</title>
+<meta name="theme-color" content="#8fc3ea">
+<style>
+  :root {
+    --sky1: #6fb1e6; --sky2: #cfe5f5; --ink: #22313f; --sub: #5a6b7a; --card: #ffffff;
+    --accent: #2f7d4f; --accent2: #e8702a; --line: #dbe5ee;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "BIZ UDPGothic", "Meiryo", system-ui, sans-serif;
+    color: var(--ink); background: linear-gradient(180deg, var(--sky1), var(--sky2) 70%, #e9f1e6);
+    -webkit-user-select: none; user-select: none;
+  }
+  ruby rt { font-size: 0.5em; font-weight: normal; }
+  button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; }
+  .screen { position: absolute; inset: 0; display: none; }
+  .screen.on { display: flex; }
+
+  /* ---- ホーム ---- */
+  #home { flex-direction: column; align-items: center; overflow-y: auto; padding: max(14px, env(safe-area-inset-top)) 14px 24px; }
+  .hero { text-align: center; color: #fff; text-shadow: 0 2px 6px rgba(0,40,80,.35); margin-top: 6px; }
+  .hero h1 { margin: 0; font-size: clamp(30px, 7vw, 46px); letter-spacing: .04em; }
+  .hero p { margin: 6px 0 0; font-size: clamp(15px, 3.6vw, 19px); }
+  #homeCanvasWrap { width: min(560px, 100%); height: clamp(170px, 34vh, 300px); position: relative; margin: 8px 0 4px; }
+  #homeSil { width: 100%; height: 100%; display: block; }
+  .menu { display: grid; grid-template-columns: 1fr; gap: 12px; width: min(560px, 100%); }
+  @media (min-width: 900px) { .menu { width: 820px; } }
+  @media (min-width: 640px) { .menu { grid-template-columns: 1fr 1fr 1fr; } }
+  .big {
+    display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 22px; background: var(--card);
+    box-shadow: 0 6px 0 rgba(0,0,0,.12); font-size: 21px; font-weight: bold; text-align: left; min-height: 78px;
+  }
+  .big:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.12); }
+  .big .em { font-size: 36px; }
+  .big small { display: block; font-size: 13px; color: var(--sub); font-weight: normal; margin-top: 2px; }
+  .stamps { margin-top: 14px; background: rgba(255,255,255,.75); border-radius: 18px; padding: 10px 14px; width: min(560px, 100%); font-size: 15px; }
+  .stamps b { color: var(--accent); }
+  .credit { margin-top: 12px; font-size: 12px; color: #456; text-align: center; line-height: 1.6; }
+
+  /* ---- 上の バー ---- */
+  .bar {
+    position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) 10px 8px; pointer-events: none;
+  }
+  .bar > * { pointer-events: auto; }
+  .round {
+    width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 3px 8px rgba(0,0,0,.18);
+    font-size: 24px; display: grid; place-items: center; flex: none;
+  }
+  .round.on { background: #ffe8a3; }
+  .title-pill { background: rgba(255,255,255,.92); border-radius: 26px; padding: 6px 16px; box-shadow: 0 3px 8px rgba(0,0,0,.15); font-weight: bold; font-size: 20px; min-width: 0; }
+  .title-pill .h { color: var(--accent2); margin-left: 6px; font-size: 18px; }
+  .spacer { flex: 1; }
+
+  /* ---- ずかん（いちらん） ---- */
+  #list { flex-direction: column; }
+  #list .scroll { overflow-y: auto; padding: calc(76px + env(safe-area-inset-top)) 12px 24px; flex: 1; }
+  .sortbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 auto 10px; max-width: 980px; }
+  .chip { background: rgba(255,255,255,.85); border-radius: 18px; padding: 8px 14px; font-size: 15px; font-weight: bold; min-height: 44px; }
+  .chip.on { background: var(--accent); color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; max-width: 980px; margin: 0 auto; }
+  .mcard { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 0 rgba(0,0,0,.1); text-align: left; position: relative; }
+  .mcard:active { transform: translateY(2px); }
+  .mcard .ph { height: 96px; background: #cde center/cover; position: relative; }
+  .mcard .ph canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mcard .tx { padding: 8px 10px 10px; }
+  .mcard .nm { font-weight: bold; font-size: 18px; }
+  .mcard .ht { color: var(--accent2); font-weight: bold; font-size: 16px; }
+  .mcard .pf { color: var(--sub); font-size: 12px; margin-top: 2px; }
+  .mcard .seen { position: absolute; right: 6px; top: 6px; background: #fff; border-radius: 12px; font-size: 12px; padding: 2px 7px; font-weight: bold; color: var(--accent); box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+  .tag { display: inline-block; font-size: 11px; border-radius: 8px; padding: 1px 6px; margin-top: 4px; font-weight: bold; }
+  .tag.kazan { background: #ffe1d6; color: #b43c12; }
+  .tag.old { background: #f3e6ff; color: #6a3fa0; }
+  .tag.none { background: #e0f1e4; color: #2f7d4f; }
+
+  /* ---- 3D ---- */
+  #view { flex-direction: row; }
+  #stage { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none !important; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .plabel {
+    position: absolute; transform: translate(-50%, calc(-100% - 14px)); white-space: nowrap; font-weight: bold; font-size: 15px;
+    background: rgba(255,255,255,.9); border-radius: 12px; padding: 3px 9px; box-shadow: 0 2px 6px rgba(0,0,0,.25);
+  }
+  .plabel::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -1px; width: 2px; height: 16px; background: rgba(255,255,255,.95); box-shadow: 0 0 2px rgba(0,0,0,.4); }
+  .plabel.pin { background: #fff4cf; font-size: 14px; }
+  .plabel.pin::after { background: #fff4cf; }
+  .tools {
+    position: absolute; right: 10px; top: calc(70px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; z-index: 4;
+  }
+  .tbtn {
+    width: 64px; min-height: 58px; border-radius: 16px; background: rgba(255,255,255,.92); box-shadow: 0 3px 8px rgba(0,0,0,.18);
+    font-size: 11px; font-weight: bold; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding: 4px 2px;
+  }
+  .tbtn .i { font-size: 22px; }
+  .tbtn.on { background: #ffe8a3; }
+  .hud { position: absolute; left: 10px; bottom: 10px; z-index: 4; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
+  #compass { width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.85); position: relative; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+  #compass .n { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  #compass .n i { position: absolute; left: -7px; top: -24px; width: 14px; height: 48px; }
+  #compass .n i::before { content: ""; position: absolute; left: 0; top: 0; border: 7px solid transparent; border-bottom: 22px solid #d33; border-top: 0; }
+  #compass .n i::after { content: ""; position: absolute; left: 0; bottom: 0; border: 7px solid transparent; border-top: 22px solid #889; border-bottom: 0; }
+  #compass b { position: absolute; font-size: 11px; color: #d33; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  .scaleinfo { background: rgba(255,255,255,.85); border-radius: 12px; padding: 5px 10px; font-size: 13px; line-height: 1.4; }
+  .legend { display: none; background: rgba(255,255,255,.88); border-radius: 12px; padding: 6px 8px; font-size: 11px; }
+  .legend.on { display: block; }
+  .legend .bar2 { width: 14px; height: 110px; border-radius: 4px; display: inline-block; vertical-align: top;
+    background: linear-gradient(0deg, #5c9e5c 0%, #9ec26b 13%, #e6db85 27%, #dba361 48%, #a87b5c 67%, #9e9999 86%, #f7f7fa 100%); }
+  .legend .lb { display: inline-flex; flex-direction: column; justify-content: space-between; height: 110px; margin-left: 4px; vertical-align: top; }
+  #loading { position: absolute; inset: 0; display: none; place-items: center; z-index: 6; font-size: 20px; font-weight: bold; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.4); pointer-events: none; }
+  #loading.on { display: grid; }
+  #hint { position: absolute; left: 50%; top: calc(72px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(0,0,0,.55); color: #fff; border-radius: 14px; padding: 6px 12px; font-size: 14px; z-index: 4; pointer-events: none; transition: opacity .8s; white-space: nowrap; }
+
+  /* じょうほう パネル */
+  #info { background: #fffdf7; overflow-y: auto; z-index: 5; box-shadow: 0 -4px 16px rgba(0,0,0,.15); }
+  #info .in { padding: 14px 16px 24px; }
+  #info h2 { margin: 0; font-size: 28px; }
+  #info .sub { color: var(--sub); font-size: 15px; margin-top: 2px; }
+  .facts { margin: 12px 0 0; padding: 0; list-style: none; }
+  .facts li { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px 10px 44px; margin-bottom: 8px; font-size: 17px; line-height: 1.75; position: relative; }
+  .facts li::before { content: "⛰️"; position: absolute; left: 12px; top: 10px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .stat { background: #eef6ff; border-radius: 12px; padding: 8px 10px; font-size: 13px; color: var(--sub); }
+  .stat b { display: block; font-size: 20px; color: var(--ink); }
+  .locmap { margin-top: 10px; background: #e4f1fb; border-radius: 14px; padding: 6px; display: flex; gap: 8px; align-items: center; }
+  .locmap svg { width: 120px; height: 140px; flex: none; }
+  .locmap .t { font-size: 15px; line-height: 1.6; }
+  .grab { display: none; }
+  @media (orientation: portrait), (max-width: 760px) {
+    #view { flex-direction: column; }
+    #info { flex: none; height: 38%; border-radius: 20px 20px 0 0; margin-top: -16px; transition: height .25s; }
+    #info.small { height: 92px; overflow: hidden; }
+    .grab { display: block; width: 100%; padding: 8px 0 0; }
+    .grab i { display: block; margin: 0 auto; width: 52px; height: 6px; border-radius: 3px; background: #c9d3dc; }
+    .tools { top: auto; bottom: 26px; left: 6px; right: 6px; flex-direction: row; justify-content: center; gap: 5px; }
+    .tbtn { width: 56px; min-height: 50px; font-size: 10px; border-radius: 14px; }
+    .tbtn .i { font-size: 19px; }
+    .hud { bottom: 86px; }
+  }
+  @media (orientation: landscape) and (min-width: 761px) {
+    #info { width: 360px; flex: none; }
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    .tbtn { min-height: 44px; } .tbtn .i { font-size: 18px; }
+  }
+
+  /* クイズ */
+  #quizPanel { display: none; background: #fffdf7; z-index: 5; box-shadow: 0 -4px 16px rgba(0,0,0,.15); padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); }
+  #view.quiz #info { display: none; }
+  #view.quiz #quizPanel { display: block; }
+  #view.quiz .tools .q-hide, #view.quiz .scaleinfo { display: none; }
+  @media (orientation: portrait), (max-width: 760px) {
+    #quizPanel { border-radius: 20px 20px 0 0; margin-top: -16px; }
+  }
+  @media (orientation: landscape) and (min-width: 761px) {
+    #quizPanel { width: 360px; flex: none; overflow-y: auto; }
+  }
+  .qhead { display: flex; justify-content: space-between; font-size: 15px; color: var(--sub); font-weight: bold; }
+  .qtext { font-size: 22px; font-weight: bold; margin: 6px 0 10px; line-height: 1.6; }
+  .choices { display: grid; gap: 8px; }
+  .choice { background: #fff; border: 3px solid var(--line); border-radius: 16px; padding: 10px 14px; font-size: 20px; font-weight: bold; min-height: 56px; text-align: left; }
+  .choice.ok { border-color: #2f9e44; background: #e6f8ea; }
+  .choice.ng { border-color: #e03131; background: #ffeaea; }
+  .qnote { margin-top: 10px; font-size: 16px; line-height: 1.7; min-height: 1em; }
+  .next { margin-top: 10px; width: 100%; background: var(--accent2); color: #fff; border-radius: 16px; font-size: 20px; font-weight: bold; padding: 12px; display: none; }
+  .qmap svg { width: 150px; height: 170px; display: block; margin: 0 auto; }
+
+  /* たかさくらべ */
+  #cmp { flex-direction: column; }
+  #cmp .wrap { flex: 1; display: flex; flex-direction: column; padding: calc(72px + env(safe-area-inset-top)) 10px 10px; min-height: 0; }
+  #cmpCanvas { flex: 1; width: 100%; min-height: 0; background: rgba(255,255,255,.55); border-radius: 18px; display: block; touch-action: pan-y; }
+  .cmpnote { font-size: 14px; color: #234; padding: 6px 4px 0; line-height: 1.6; }
+  .cmplist { display: flex; gap: 6px; overflow-x: auto; padding: 8px 2px 4px; }
+  .cmplist .chip { flex: none; }
+
+  /* けっか */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; place-items: center; z-index: 20; }
+  .modal.on { display: grid; }
+  .modal .box { background: #fff; border-radius: 24px; padding: 22px; width: min(420px, 90vw); text-align: center; }
+  .modal h3 { margin: 0 0 8px; font-size: 26px; }
+  .modal .stars { font-size: 40px; letter-spacing: 4px; }
+  .modal .row { display: flex; gap: 10px; margin-top: 14px; }
+  .modal .row button { flex: 1; border-radius: 16px; padding: 12px; font-size: 18px; font-weight: bold; background: #eef2f5; }
+  .modal .row button.main { background: var(--accent2); color: #fff; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<!-- ホーム -->
+<section id="home" class="screen on">
+  <div class="hero">
+    <h1>にっぽんの <ruby>山<rt>やま</rt></ruby> 3D</h1>
+    <p>ほんものの たかさの データで できた <ruby>山<rt>やま</rt></ruby>を、ぐるっと みよう</p>
+  </div>
+  <div id="homeCanvasWrap"><canvas id="homeSil"></canvas></div>
+  <div class="menu">
+    <button class="big" data-go="list"><span class="em">🗻</span><span>やま ずかん<small>17の <ruby>山<rt>やま</rt></ruby>を 3Dで みる</small></span></button>
+    <button class="big" data-go="cmp"><span class="em">📏</span><span>たかさ くらべ<small>ほんとうの かたちで ならべる</small></span></button>
+    <button class="big" data-go="quiz"><span class="em">❓</span><span>やま クイズ<small>3Dの <ruby>山<rt>やま</rt></ruby>を みて こたえる</small></span></button>
+  </div>
+  <div class="stamps" id="stampBox"></div>
+  <div class="credit">
+    <ruby>標高<rt>ひょうこう</rt></ruby>・<ruby>空中写真<rt>くうちゅうしゃしん</rt></ruby>：<ruby>国土地理院<rt>こくどちりいん</rt></ruby>（<ruby>標高<rt>ひょうこう</rt></ruby>タイル・シームレス<ruby>空中写真<rt>くうちゅうしゃしん</rt></ruby>）を かこうして さくせい<br>
+    <button class="chip" id="soundBtn" style="margin-top:8px">🔊 おと：オン</button>
+  </div>
+</section>
+
+<!-- いちらん -->
+<section id="list" class="screen">
+  <div class="bar">
+    <button class="round" data-go="home" aria-label="もどる">⬅️</button>
+    <div class="title-pill">🗻 やま ずかん</div>
+  </div>
+  <div class="scroll">
+    <div class="sortbar">
+      <button class="chip on" data-sort="h">たかい じゅん</button>
+      <button class="chip" data-sort="n">きた から じゅん</button>
+      <button class="chip" data-sort="k">かざん だけ</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+
+<!-- 3D -->
+<section id="view" class="screen">
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <div id="labels"></div>
+    <div class="bar">
+      <button class="round" id="backBtn" aria-label="もどる">⬅️</button>
+      <div class="title-pill" id="vTitle"></div>
+    </div>
+    <div class="tools">
+      <button class="tbtn on" id="tRotate"><span class="i">🔄</span>ぐるっと</button>
+      <button class="tbtn" id="tMode"><span class="i">🎨</span>たかさの<br>いろ</button>
+      <button class="tbtn" id="tContour"><span class="i">〰️</span>とう<br>こうせん</button>
+      <button class="tbtn" id="tSnow"><span class="i">❄️</span>ふゆ</button>
+      <button class="tbtn q-hide" id="tEx"><span class="i">📐</span>たかさ<br>×1</button>
+      <button class="tbtn" id="tView"><span class="i">👁️</span>ななめ</button>
+    </div>
+    <div class="hud">
+      <div id="compass"><div class="n"><i></i></div><b>N</b></div>
+      <div class="legend" id="legend"><span class="bar2"></span><span class="lb"><span>3700m</span><span>2500m</span><span>1000m</span><span>0m</span></span></div>
+      <div class="scaleinfo" id="scaleInfo"></div>
+    </div>
+    <div id="hint">ゆびで うごかすと まわるよ・2ほんで かくだい</div>
+    <div id="loading">よみこみちゅう…</div>
+  </div>
+  <aside id="info"><button class="grab" id="grab" aria-label="ひらく"><i></i></button><div class="in" id="infoIn"></div></aside>
+  <aside id="quizPanel"></aside>
+</section>
+
+<!-- たかさくらべ -->
+<section id="cmp" class="screen">
+  <div class="bar">
+    <button class="round" data-go="home" aria-label="もどる">⬅️</button>
+    <div class="title-pill">📏 たかさ くらべ</div>
+  </div>
+  <div class="wrap">
+    <canvas id="cmpCanvas"></canvas>
+    <div class="cmplist" id="cmpList"></div>
+    <div class="cmpnote" id="cmpNote"></div>
+  </div>
+</section>
+
+<div class="modal" id="result"><div class="box">
+  <h3 id="rTitle">けっか</h3>
+  <div class="stars" id="rStars"></div>
+  <div id="rText" style="font-size:18px;margin-top:6px"></div>
+  <div class="row"><button id="rHome">おわる</button><button class="main" id="rAgain">もういちど</button></div>
+</div></div>
+
+<script src="terrain.js?v=df37769"></script>
+<script src="app.js?v=df37769"></script>
+</body>
+</html>
