@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご なぞなぞ</title>
+<meta name="description" content="「I am yellow. I am long. Monkeys love me.」えいごの ヒントを きいて こたえを あてよう！ すくない ヒントで あてるほど こうとくてん。">
+<meta name="theme-color" content="#9c36b5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❓</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=db7a260">
+<style>
+  :root { --main: #9c36b5; --main-dark: #862e9c; --bg: #f8f0fc; --bg2: #eebefa; }
+  #play { height: 100dvh; min-height: 0; }
+  .wrapq { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr auto; max-width: 980px; width: 100%; margin: 0 auto; }
+  @media (orientation: landscape) and (min-width: 760px) { .wrapq { grid-template-columns: 1.1fr 1fr; grid-template-rows: 1fr auto; } .hints { grid-row: 1 / span 2; } .opts { grid-column: 2; } }
+  .hints { padding: 10px 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .who { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: bold; color: var(--main-dark); }
+  .who .box { font-size: 44px; animation: wig 2s ease-in-out infinite; }
+  @keyframes wig { 50% { transform: rotate(-8deg) scale(1.05); } }
+  .who .pts { margin-left: auto; font-size: 15px; background: #fff; border-radius: 12px; padding: 4px 10px; color: #e67700; }
+  .hint { background: #fff; border-radius: 18px; padding: 10px 14px; box-shadow: 0 4px 0 var(--bg2); cursor: pointer; animation: hin .4s cubic-bezier(.3,1.4,.5,1); display: flex; gap: 10px; align-items: flex-start; }
+  @keyframes hin { from { transform: translateY(14px) scale(.95); opacity: 0; } }
+  .hint .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--main); color: #fff; display: grid; place-items: center; font-weight: bold; }
+  .hint .en { font-family: var(--font-en); font-size: clamp(19px, 5vw, 24px); font-weight: bold; color: #343a40; line-height: 1.3; }
+  .hint .ja { font-size: 14px; color: var(--ink-soft); margin-top: 2px; }
+  .hint.talk { box-shadow: 0 4px 0 var(--bg2), 0 0 0 3px #ffe066; }
+  .hint.hidden-text .en { color: transparent; text-shadow: 0 0 12px rgba(0,0,0,.35); }
+  .more { align-self: center; border: 3px dashed var(--bg2); background: #fff; border-radius: 16px; padding: 10px 18px; font-size: 17px; font-weight: bold; color: var(--main-dark); min-height: 52px; }
+  .opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); align-content: center; }
+  .op { border: 3px solid var(--line); background: #fff; border-radius: 20px; min-height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 5px 0 var(--bg2); padding: 6px; }
+  .op .ec-pic { font-size: clamp(46px, 12vw, 64px); }
+  .op .wd { font-family: var(--font-en); font-weight: bold; font-size: 17px; color: #495057; }
+  .op.ng { opacity: .35; border-color: #ff8787; }
+  .op.okp { border-color: #51cf66; background: #ebfbee; animation: ec-bounce .6s; }
+  .bar { display: flex; gap: 8px; padding: 6px 12px; background: #fff; border-top: 3px solid var(--bg2); align-items: center; }
+  .bar .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 15px; padding: 8px 12px; min-height: 44px; }
+  .bar .mini.on { background: var(--main); color: #fff; }
+  .bar .prog { margin-left: auto; font-weight: bold; color: var(--main-dark); }
+  .zz { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+  .zz span { background: #fff; border-radius: 12px; text-align: center; font-size: 34px; padding: 6px 0; }
+  .zz span.off { filter: grayscale(1) opacity(.25); }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div class="ec-hero-emoji">🎁❓</div>
+      <h1>えいご なぞなぞ</h1>
+      <p><span class="ec-en">“I am yellow. I am long. Monkeys love me.”</span><br>えいごの ヒントを きいて、こたえを あてよう！<br>すくない ヒントで あてるほど ポイントが おおいよ。</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>🧩 むずかしさ</h2><div id="optLv"></div></div>
+    <div class="ec-sec"><h2>👀 ヒントの もじ</h2><div id="optText"></div></div>
+    <div class="ec-sec"><h2>🇯🇵 にほんごの やく</h2><div id="optJa"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">❓ なぞなぞ スタート</button></div>
+    <div class="ec-sec"><h2>📗 といた なぞなぞ <small id="zCount"></small></h2><div class="zz" id="zz"></div></div>
+    <p class="ec-help"><b>ポイント</b>: ヒント1つで あたり → 3てん、2つ → 2てん、3つ いじょう → 1てん。まちがえると つぎの ヒントが でるよ。<br>
+      ヒントを タッチすると もういちど よむよ。</p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="bar"><button class="mini" id="tJa" type="button">🇯🇵 やく</button><button class="mini" id="tTx" type="button">👀 もじ</button><span class="prog" id="prog"></span></div>
+  <div class="wrapq">
+    <div class="hints" id="hints"></div>
+    <div class="opts" id="opts"></div>
+  </div>
+</section>
+
+<script src="eigo-core.js?v=db7a260"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-nazonazo" });
+  const ROUND = 8;
+  // こたえ（たんご ちょうの id）| レベル | ヒント「えいご＝にほんご」を ／ で くぎる
+  const RAW = `
+banana|1|I am a fruit.=くだもの だよ／I am yellow.=きいろい よ／I am long.=ながい よ／Monkeys love me.=おさるさんが だいすき
+elephant|1|I am an animal.=どうぶつ だよ／I am very big.=とても おおきい よ／I am gray.=はいいろ だよ／I have a long nose.=ながい はなが ある よ
+apple|1|I am a fruit.=くだもの だよ／I am red.=あかい よ／I am round.=まるい よ／I grow on a tree.=きに なる よ
+sun|1|I am in the sky.=そらに ある よ／I am very hot.=とても あつい よ／I am big and yellow.=おおきくて きいろい よ／You can see me in the day.=ひるまに みえる よ
+dog|1|I am an animal.=どうぶつ だよ／I like to go for a walk.=さんぽが すき／I say "woof woof."=「ワンワン」と なく よ／I am your good friend.=きみの なかよし だよ
+cat|1|I am an animal.=どうぶつ だよ／I like fish.=さかなが すき／I have whiskers.=ひげが ある よ／I say "meow."=「ニャー」と なく よ
+frog|1|I am small and green.=ちいさくて みどり だよ／I can jump.=ジャンプ できる よ／I can swim.=およげる よ／I say "ribbit."=「ケロケロ」と なく よ
+fish|1|I live in the water.=みずの なかに すんで いる よ／I can swim.=およげる よ／I have fins.=ひれが ある よ／Cats like to eat me.=ねこが たべたがる よ
+cow|1|I am an animal.=どうぶつ だよ／I live on a farm.=ぼくじょうに いる よ／I am black and white.=くろと しろ だよ／I give you milk.=ぎゅうにゅうを くれる よ
+pig|1|I am an animal.=どうぶつ だよ／I am pink.=ピンク だよ／I have a curly tail.=くるんと した しっぽ／I say "oink."=「ブーブー」と なく よ
+lion|1|I am an animal.=どうぶつ だよ／I am big and strong.=おおきくて つよい よ／I am the king of animals.=どうぶつの おうさま／I say "roar."=「ガオー」と ほえる よ
+egg|1|You can eat me.=たべられる よ／I am white or brown.=しろか ちゃいろ だよ／I am round.=まるい よ／Chickens give me to you.=にわとりが くれる よ
+carrot|1|I am a vegetable.=やさい だよ／I am orange.=オレンジいろ だよ／I am long.=ながい よ／Rabbits love me.=うさぎが だいすき
+bee|1|I am very small.=とても ちいさい よ／I am yellow and black.=きいろと くろ だよ／I can fly.=とべる よ／I make honey.=はちみつを つくる よ
+bus|1|I have wheels.=タイヤが ある よ／I am big.=おおきい よ／Many people ride me.=たくさんの ひとが のる よ／I stop at bus stops.=ていりゅうじょで とまる よ
+airplane|1|I can fly.=とべる よ／I am not a bird.=とりじゃ ない よ／I have big wings.=おおきな つばさが ある よ／I take you to far places.=とおくへ つれて いく よ
+tooth|1|I am in your mouth.=くちの なかに ある よ／I am white.=しろい よ／I am hard.=かたい よ／Brush me every day.=まいにち みがいてね
+eye|1|I am on your face.=かおに ある よ／You have two of me.=2つ ある よ／I help you see.=みる ときに つかう よ／I close when you sleep.=ねる ときに とじる よ
+rainbow|1|I am in the sky.=そらに ある よ／I come after the rain.=あめの あとに でる よ／I have seven colors.=7つの いろが ある よ／I look like a bridge.=はしみたい だよ
+snowman|1|I am white.=しろい よ／I am cold.=つめたい よ／I have a carrot nose.=はなは にんじん／I melt in the sun.=おひさまで とける よ
+icecream|1|I am sweet.=あまい よ／I am very cold.=とても つめたい よ／I melt in the sun.=おひさまで とける よ／I sit on a cone.=コーンに のって いる よ
+giraffe|1|I am an animal.=どうぶつ だよ／I am yellow and brown.=きいろと ちゃいろ だよ／I am very tall.=とても せが たかい よ／I have a very long neck.=くびが とても ながい よ
+moon|1|I am in the sky.=そらに ある よ／You can see me at night.=よるに みえる よ／Sometimes I am round.=まるい ときも ある よ／In Japanese stories, rabbits live on me.=にほんの おはなしでは うさぎが すんで いる よ
+strawberry|1|I am a fruit.=くだもの だよ／I am small and red.=ちいさくて あかい よ／I have tiny seeds on me.=ちいさな つぶつぶが ある よ／I sit on top of a cake.=ケーキの うえに のる よ
+penguin|2|I am a bird.=とり だよ／I am black and white.=くろと しろ だよ／I cannot fly.=とべない よ／I am good at swimming.=およぐのが じょうず
+owl|2|I am a bird.=とり だよ／I sleep in the day.=ひるまに ねる よ／I have big round eyes.=おおきな まるい め／I say "hoo hoo."=「ホーホー」と なく よ
+zebra|2|I am an animal.=どうぶつ だよ／I look like a horse.=うまに にて いる よ／I am black and white.=くろと しろ だよ／I have stripes.=しまもようが ある よ
+rocket|2|I am very fast.=とても はやい よ／I go up, up, up!=うえへ うえへ いく よ／I go to space.=うちゅうへ いく よ／Astronauts ride me.=うちゅうひこうしが のる よ
+firetruck|2|I am red.=あかい よ／I have a long ladder.=ながい はしごが ある よ／I make a loud sound.=おおきな おとを だす よ／I help when there is a fire.=かじの ときに たすけに いく よ
+umbrella|2|I am a thing.=もの だよ／You open me.=ひらいて つかう よ／I keep you dry.=ぬれない ように する よ／You use me on rainy days.=あめの ひに つかう よ
+clock|2|I am a thing.=もの だよ／I have two hands.=はりが 2ほん ある よ（hand は て と はり）／I have numbers.=すうじが ある よ／I tell you the time.=じかんを おしえる よ
+bed|2|I am in your room.=へやに ある よ／I am soft.=やわらかい よ／You lie on me.=うえに ねころぶ よ／You sleep on me at night.=よるに うえで ねる よ
+ear|2|I am on your head.=あたまに ある よ／You have two of me.=2つ ある よ／I help you hear.=きく ときに つかう よ／Rabbits have long ones.=うさぎは ながい よ
+pizza|2|I am food.=たべもの だよ／I am round and flat.=まるくて ひらたい よ／I have cheese on top.=うえに チーズが ある よ／I come from Italy.=イタリアから きた よ
+tree|2|I am very tall.=とても たかい よ／I am green and brown.=みどりと ちゃいろ だよ／I have many leaves.=はっぱが たくさん ある よ／Birds live in me.=とりが すんで いる よ
+cactus|2|I am a plant.=しょくぶつ だよ／I am green.=みどり だよ／I live in a hot desert.=あつい さばくに いる よ／Don't touch me! I am sharp.=さわらないで！ とげとげ だよ
+octopus|2|I live in the sea.=うみに すんで いる よ／I am soft.=やわらかい よ／I have eight legs.=あしが 8ぽん ある よ／I can shoot black ink.=くろい すみを はく よ
+kangaroo|2|I am an animal.=どうぶつ だよ／I live in Australia.=オーストラリアに いる よ／I am good at jumping.=ジャンプが じょうず／My baby lives in my pocket.=あかちゃんは おなかの ポケットに いる よ
+snail|2|I am small.=ちいさい よ／I am very slow.=とても おそい よ／I carry a shell on my back.=せなかに からを しょって いる よ／I like rainy days.=あめの ひが すき
+turtle|2|I am an animal.=どうぶつ だよ／I am slow.=おそい よ／I have a hard shell.=かたい こうらが ある よ／I can swim in the sea.=うみで およげる よ
+piano|2|I am a thing.=もの だよ／I am big and black.=おおきくて くろい よ／I have many black and white keys.=くろと しろの けんばんが たくさん／You play music on me.=おんがくを ひく よ
+key|2|I am small.=ちいさい よ／I am a thing.=もの だよ／I open doors.=ドアを あける よ／Don't lose me!=なくさないでね！
+book|2|I am a thing.=もの だよ／I have many pages.=ページが たくさん ある よ／I have words and pictures.=もじと えが ある よ／You read me.=よむ もの だよ
+pencil|2|I am a thing.=もの だよ／I am long and thin.=ながくて ほそい よ／You write with me.=これで かく よ／An eraser is my friend.=けしゴムは ともだち
+watermelon|2|I am a fruit.=くだもの だよ／I am big and round.=おおきくて まるい よ／I am green outside.=そとは みどり／I am red inside.=なかは あか
+lemon|2|I am a fruit.=くだもの だよ／I am yellow.=きいろい よ／I am very sour.=とても すっぱい よ／People make lemonade from me.=レモネードに なる よ
+snow|2|I am white.=しろい よ／I am cold.=つめたい よ／I fall from the sky in winter.=ふゆに そらから ふる よ／You can make a snowman with me.=ゆきだるまが つくれる よ
+bike|2|I have two wheels.=タイヤが 2つ ある よ／You ride me.=のる もの だよ／You push my pedals.=ペダルを こぐ よ／I have a bell. Ring ring!=ベルが ある よ。チリンチリン！
+`;
+  const RIDDLES = RAW.trim().split("\n").map((line) => {
+    const [id, lv, hs] = line.split("|");
+    const w = EC.word(id); if (!w) throw new Error("no word " + id);
+    return { w, lv: +lv, hints: hs.split("／").map((h) => { const [en, ja] = h.split("="); return { en, ja }; }) };
+  });
+  const LVS = [{ v: 1, label: "🌱 やさしい", sub: "24もん" }, { v: 2, label: "🌳 むずかしい", sub: "24もん" }, { v: 0, label: "🌈 ぜんぶ", sub: "48もん" }];
+  const TXT = [{ v: true, label: "👀 みせる", sub: "よみながら きく" }, { v: false, label: "👂 かくす", sub: "みみ だけで" }];
+  const JA = [{ v: false, label: "なし" }, { v: true, label: "あり", sub: "おうちの ひと むけ" }];
+  let S = { lv: ST.get("lv", 1), text: ST.get("text", true), ja: ST.get("ja", false) };
+
+  /* ---------- せってい ---------- */
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("❓ えいご なぞなぞ", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const put = (id, list, key) => { const d = EC.$(id); d.innerHTML = ""; d.appendChild(EC.choices(list, S[key], (v) => { S[key] = v; ST.set(key, v); })); };
+    put("#optLv", LVS, "lv"); put("#optText", TXT, "text"); put("#optJa", JA, "ja");
+    const solved = ST.get("solved", {});
+    EC.$("#zCount").textContent = `${Object.keys(solved).length} / ${RIDDLES.length}`;
+    EC.$("#zz").innerHTML = RIDDLES.map((r) => `<span class="${solved[r.w.id] ? "" : "off"}" title="${solved[r.w.id] ? r.w.en : "？"}">${EC.pic(r.w)}</span>`).join("");
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  function start(opts) {
+    opts = opts || {};
+    const pool = RIDDLES.filter((r) => !S.lv || r.lv === S.lv);
+    // まだ といて いない もんだいを さきに
+    const solved = ST.get("solved", {});
+    const fresh = EC.shuffle(pool.filter((r) => !solved[r.w.id])), old = EC.shuffle(pool.filter((r) => solved[r.w.id]));
+    G = { list: fresh.concat(old).slice(0, opts.round || ROUND), idx: 0, score: 0, shown: 0, lock: false, done: false, text: S.text, ja: S.ja, got: [] };
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar("❓ えいご なぞなぞ", () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    toggles();
+    next();
+  }
+  function cur() { return G.list[G.idx]; }
+  function toggles() {
+    EC.$("#tJa").classList.toggle("on", G.ja); EC.$("#tTx").classList.toggle("on", G.text);
+    EC.$$(".hint").forEach((h) => { h.classList.toggle("hidden-text", !G.text); EC.$(".ja", h).hidden = !G.ja; });
+  }
+  EC.$("#tJa").addEventListener("click", () => { EC.sfx.tap(); G.ja = !G.ja; S.ja = G.ja; ST.set("ja", G.ja); toggles(); });
+  EC.$("#tTx").addEventListener("click", () => { EC.sfx.tap(); G.text = !G.text; S.text = G.text; ST.set("text", G.text); toggles(); });
+
+  function options(r) {
+    const same = EC.WORDS.filter((w) => w.t === r.w.t && w.id !== r.w.id && w.id !== "orange_c" && w.en !== r.w.en);
+    // おなじ テーマから 2つ（よく きかないと わからない）＋ ほかから 1つ
+    const a = EC.sample(same, 2);
+    const other = EC.sample(EC.WORDS.filter((w) => w.t !== r.w.t && w.t !== "number" && w.t !== "color" && !a.includes(w)), 1);
+    return EC.shuffle([r.w].concat(a, other));
+  }
+  function next() {
+    if (G.done) return;
+    G.shown = 0; G.lock = false; G.wrong = 0;
+    const r = cur();
+    EC.$("#prog").textContent = `${G.idx + 1} / ${G.list.length}　⭐ ${G.score}`;
+    EC.$("#hints").innerHTML = `<div class="who"><span class="box">🎁</span>わたしは だれ？ <span class="pts" id="pts"></span></div>`;
+    const more = EC.btn("more", "💡 つぎの ヒント", () => showHint());
+    more.id = "more";
+    EC.$("#hints").appendChild(more);
+    const box = EC.$("#opts"); box.innerHTML = "";
+    options(r).forEach((w) => {
+      const b = EC.btn("op", `${EC.pic(w)}<span class="wd">${EC.esc(w.en)}</span>`, null);
+      b.dataset.id = w.id;
+      b.addEventListener("click", () => answer(w, b));
+      box.appendChild(b);
+    });
+    showHint();
+  }
+  // a / an / the / なし（Yes! I am the sun. ／ I am snow.）
+  const THE = ["sun", "moon", "sea"], NONE = ["snow", "rain", "rice", "milk", "juice", "bread", "cheese", "corn", "chocolate", "noodles", "grapes", "sushi", "fire", "glasses", "scissors"];
+  const withArt = (w) => (THE.includes(w.id) ? "the " : NONE.includes(w.id) ? "" : EC.article(w.en) + " ") + w.en;
+  function pointsNow() { return Math.max(1, 4 - G.shown); }
+  function showHint() {
+    const r = cur();
+    if (G.shown >= r.hints.length) return;
+    const h = r.hints[G.shown];
+    G.shown++;
+    const n = EC.el("div", "hint" + (G.text ? "" : " hidden-text"), `<span class="n">${G.shown}</span><div><div class="en">${EC.esc(h.en)}</div><div class="ja"${G.ja ? "" : " hidden"}>${h.ja}</div></div>`);
+    n.addEventListener("click", () => { EC.sfx.tap(); n.classList.add("talk"); EC.say(h.en).then(() => n.classList.remove("talk")); });
+    EC.$("#hints").insertBefore(n, EC.$("#more"));
+    n.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    EC.$("#more").hidden = G.shown >= r.hints.length;
+    EC.$("#pts").textContent = `いま あてたら ⭐${pointsNow()}`;
+    n.classList.add("talk");
+    EC.say(h.en).then(() => n.classList.remove("talk"));
+  }
+  async function answer(w, b) {
+    if (G.lock || G.done || b.classList.contains("ng")) return;
+    const r = cur();
+    if (w.id === r.w.id) {
+      G.lock = true;
+      const p = pointsNow();
+      G.score += p; G.got.push({ r, p });
+      b.classList.add("okp"); EC.sfx.ok();
+      EC.$(".who .box").textContent = r.w.e || "🎁";
+      if (r.w.c || r.w.n != null) EC.$(".who .box").innerHTML = EC.pic(r.w);
+      EC.$("#pts").textContent = `+⭐${p}`;
+      const solved = ST.get("solved", {}); solved[r.w.id] = Math.max(solved[r.w.id] || 0, p); ST.set("solved", solved);
+      await EC.say(`Yes! I am ${withArt(r.w)}!`);
+      await EC.wait(600);
+      G.idx++;
+      if (G.idx >= G.list.length) return finish();
+      next();
+    } else {
+      b.classList.add("ng"); EC.sfx.ng();
+      G.wrong++;
+      await EC.say(`No, I am not ${withArt(w)}.`);
+      if (G.shown < r.hints.length) showHint();
+    }
+  }
+  function finish() {
+    G.done = true;
+    const max = G.list.length * 3;
+    const stars = G.score >= max * 0.8 ? 3 : G.score >= max * 0.55 ? 2 : 1;
+    const best = ST.get("best", 0); if (G.score > best) ST.set("best", G.score);
+    EC.sfx.win(); EC.confetti(70);
+    EC.say("Great thinking!");
+    EC.modal({
+      emoji: "🧠", title: `⭐ ${G.score} / ${max} ポイント`, stars,
+      html: `<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">${G.got.map((g) => `<button type="button" class="ec-btn sub" style="min-height:44px;padding:6px 10px;font-size:16px" data-w="${g.r.w.id}">${EC.pic(g.r.w)} <span class="ec-en">${EC.esc(g.r.w.en)}</span> ${"⭐".repeat(g.p)}</button>`).join("")}</div>`,
+      buttons: [{ label: "🔁 もっと とく", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    });
+    EC.$$(".ec-modal [data-w]").forEach((b) => b.addEventListener("click", () => EC.say(EC.word(b.dataset.w).en)));
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["1", "2"],
+    async play(plan) {
+      S.lv = +plan; S.ja = plan === "2";
+      start({ round: 3 });
+      for (let i = 0; i < 200 && !G.done; i++) {
+        await EC.wait(200); if (G.done) break;
+        if (G.lock) continue;
+        const bs = EC.$$(".op:not(.ng)");
+        if (i % 3 === 1) { const w = bs.find((b) => b.dataset.id !== cur().w.id); if (w) { w.click(); continue; } }
+        const r = bs.find((b) => b.dataset.id === cur().w.id); if (r) r.click();
+      }
+      await EC.wait(500);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
