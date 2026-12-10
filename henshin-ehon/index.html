@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えが かんじに へんしん！ えほん でんしゃ</title>
+<meta name="description" content="でんしゃの まどから みえる やま・かわ・たんぼ を タッチすると、するするっと かんじに へんしん！">
+<meta name="theme-color" content="#7048e8">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f3f0ff; color: #2b2340;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "M PLUS Rounded 1c", "BIZ UDPGothic", "Hiragino Sans", "Meiryo", sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  [hidden] { display: none !important; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: #7048e8; color: #fff; }
+  .bar h1 { margin: 0; font-size: 22px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .round { width: 56px; height: 56px; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); background: rgba(255,255,255,.18); font-size: 26px; flex: none; }
+
+  /* ひょうし */
+  #cover { background: linear-gradient(#e5dbff, #f3f0ff); align-items: center; justify-content: center; gap: 16px; padding: 20px; text-align: center; }
+  #cover .logo { font-size: clamp(32px, 6.5vw, 58px); font-weight: bold; color: #5f3dc4; line-height: 1.25; }
+  .book { display: flex; flex-direction: column; gap: 10px; align-items: center; background: #fff; border-radius: 24px; padding: 16px 22px; box-shadow: 0 5px 0 #d0bfff; }
+  .book .t { font-size: 26px; font-weight: bold; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .go { border: 0; border-radius: 22px; padding: 16px 28px; font-size: 26px; font-weight: bold; background: #7048e8; color: #fff; box-shadow: 0 6px 0 #4c2ca8; }
+  .go:active { transform: translateY(3px); box-shadow: 0 3px 0 #4c2ca8; }
+  .go.alt { background: #f59f00; box-shadow: 0 6px 0 #b86e00; }
+  .go:disabled { background: #ced4da; box-shadow: 0 6px 0 #adb5bd; color: #fff; }
+  #tickets { font-size: 22px; }
+  #coverSound { position: fixed; right: 14px; top: calc(14px + env(safe-area-inset-top)); background: #7048e8; }
+
+  /* ページ */
+  #page { background: #1b1530; }
+  #dots { display: flex; gap: 6px; }
+  #dots i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.35); }
+  #dots i.on { background: #fff; }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #scene { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  .pic { cursor: pointer; }
+  .bob { animation: bob 2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes bob { 50% { transform: translateY(-2.5%) rotate(-1.5deg); } }
+  .glow { filter: drop-shadow(0 0 14px #fff59d) drop-shadow(0 0 6px #ffd43b); }
+  .foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #fffdf5; }
+  #text { flex: 1; font-size: clamp(20px, 3.4vmin, 30px); font-weight: bold; line-height: 1.45; }
+  #text ruby rt { font-size: .5em; }
+  .pill { border: 0; border-radius: 99px; padding: 12px 18px; font-size: 22px; background: #e5dbff; flex: none; }
+  #nextB { background: #7048e8; color: #fff; font-weight: bold; padding: 14px 24px; font-size: 24px; }
+  #nextB:disabled { background: #ced4da; }
+  #nextB.ready { animation: nudge 1s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(6px); } }
+  #kbar { display: flex; gap: 10px; flex-wrap: wrap; }
+  .kb { width: 72px; height: 72px; border-radius: 18px; border: 4px solid #b197fc; background: #fff; font-size: 44px; font-weight: bold; }
+  .kb:active { transform: scale(.93); }
+
+  .overlay { position: fixed; inset: 0; background: rgba(40,20,80,.45); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 14px; }
+  .panel { background: #fff; border-radius: 28px; padding: 22px; width: min(560px, 96vw); text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; animation: pop .3s ease-out; }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } }
+  .ticket { width: 300px; max-width: 80vw; border-radius: 14px; background: #fff3bf; border: 3px dashed #f59f00; padding: 14px; font-size: 22px; font-weight: bold; }
+  .ticket .ks { font-size: 40px; letter-spacing: .1em; }
+  @media (orientation: portrait) {
+    .foot { flex-wrap: wrap; } #text { flex-basis: 100%; }
+  }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section id="cover" class="screen">
+  <button class="round" id="coverSound" aria-label="おと">🔊</button>
+  <div class="logo">📖 えが かんじに へんしん！<br>えほん でんしゃ</div>
+  <div class="book">
+    <div class="t">🚃 でんしゃの いちにち</div>
+    <div>やま・かわ・たんぼ・き・ひ が かんじに へんしん</div>
+    <div class="row"><button class="go" id="readB">📖 よむ</button><button class="go alt" id="seekB">🔍 さがす よみかた</button></div>
+    <div id="seekNote" style="font-size:18px;color:#666"></div>
+  </div>
+  <div id="tickets"></div>
+</section>
+
+<section id="page" class="screen" hidden>
+  <div class="bar"><button class="round" id="homeB" aria-label="もどる">↩️</button><h1 id="pTitle"></h1><div id="dots"></div>
+    <button class="round" id="soundB" aria-label="おと">🔊</button></div>
+  <div id="stage"><svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg></div>
+  <div class="foot"><div id="text"></div><div id="kbar" hidden></div>
+    <button class="pill" id="sayB" aria-label="もういちど よむ">🔈</button><button class="pill" id="nextB">つぎ ▶</button></div>
+</section>
+
+<div class="overlay" id="ov" hidden><div class="panel" id="panel"></div></div>
+
+<script>
+'use strict';
+/* =========================================================
+   かんじの かきじゅん（0〜100 の ますめ。kanji-senro と おなじ データ）
+   と、その字の「もとの え」。
+   え の せん（PIC）は 字の かく と おなじ かずで、おなじ じゅんばん。
+   へんしんは、え の せんが 1本ずつ 書き順どおりに 字の かくへ うごく。
+   字の なりたちは 子ども向け辞典で 一般的な 説明だけ つかう（山・川・日・木・火・田 は 象形）。
+   ========================================================= */
+const STROKES = {
+  '日': [[[26,12],[26,90]], [[26,12],[74,12],[74,90]], [[26,50],[74,50]], [[26,88],[74,88]]],
+  '山': [[[50,10],[50,84]], [[18,36],[18,84],[82,84]], [[82,36],[82,84]]],
+  '川': [[[24,14],[24,60],[14,88]], [[50,22],[50,76]], [[78,12],[78,90]]],
+  '木': [[[12,34],[88,34]], [[50,10],[50,92]], [[48,36],[32,62],[12,80]], [[52,36],[70,60],[90,78]]],
+  '火': [[[26,34],[36,52]], [[76,30],[64,50]], [[50,10],[50,52],[38,74],[16,90]], [[52,56],[70,76],[88,90]]],
+  '田': [[[22,14],[22,88]], [[22,14],[78,14],[78,88]], [[22,50],[78,50]], [[50,14],[50,88]], [[22,86],[78,86]]],
+};
+function arc(cx, cy, r, a0, a1, n = 10) { const out = []; for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return out; }
+const PIC = {
+  '日': { color: '#e67700', name: 'おひさま',
+    lines: [arc(50, 50, 34, -110, -250), arc(50, 50, 34, -110, 70, 16), [[36, 56], [50, 64], [64, 56]], arc(50, 50, 34, 110, 70, 4)],
+    decor: `<circle cx="50" cy="50" r="34" fill="#ffe066"/>` + Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return `<line x1="${50 + 40 * Math.cos(a)}" y1="${50 + 40 * Math.sin(a)}" x2="${50 + 49 * Math.cos(a)}" y2="${50 + 49 * Math.sin(a)}" stroke="#fab005" stroke-width="5" stroke-linecap="round"/>`; }).join('') +
+      `<circle cx="38" cy="42" r="4" fill="#5c3d00"/><circle cx="62" cy="42" r="4" fill="#5c3d00"/>` },
+  '山': { color: '#2b8a3e', name: 'やま',
+    lines: [[[32, 60], [50, 8], [68, 60]], [[18, 40], [8, 88], [92, 88]], [[82, 40], [95, 82]]],
+    decor: `<polygon points="0,88 18,40 32,60 50,8 68,60 82,40 100,88" fill="#8ce99a"/><polygon points="43,22 50,8 57,22 53,26 50,22 47,26" fill="#fff"/>` },
+  '川': { color: '#1971c2', name: 'かわ',
+    lines: [[[22, 6], [30, 30], [18, 56], [26, 80], [14, 94]], [[50, 12], [58, 34], [46, 56], [54, 80]], [[80, 6], [88, 30], [76, 56], [86, 80], [80, 96]]],
+    decor: `<path d="M8,0 C34,30 2,60 22,100 L90,100 C70,60 100,30 74,0 Z" fill="#a5d8ff"/>` },
+  '木': { color: '#5c940d', name: 'き',
+    lines: [[[22, 40], [50, 30], [78, 40]], [[50, 20], [50, 92]], [[48, 72], [34, 84], [18, 92]], [[52, 72], [66, 84], [82, 92]]],
+    decor: `<rect x="43" y="40" width="14" height="52" fill="#c08457"/><circle cx="50" cy="34" r="30" fill="#8ce99a"/><circle cx="34" cy="28" r="5" fill="#ff8787"/><circle cx="64" cy="40" r="5" fill="#ff8787"/>` },
+  '火': { color: '#e8590c', name: 'ひ',
+    lines: [[[20, 30], [27, 42], [34, 54]], [[82, 26], [73, 40], [64, 52]], [[50, 6], [40, 40], [24, 68], [30, 90]], [[54, 40], [76, 66], [70, 90]]],
+    decor: `<path d="M50,4 C30,30 14,50 22,74 C28,94 72,94 78,74 C86,50 70,30 50,4 Z" fill="#ffa94d"/><path d="M50,40 C40,56 34,66 38,78 C42,88 58,88 62,78 C66,66 60,56 50,40 Z" fill="#ffe066"/>` +
+      `<rect x="20" y="88" width="60" height="8" rx="4" fill="#8d5524" transform="rotate(-8 50 92)"/><rect x="20" y="88" width="60" height="8" rx="4" fill="#a0522d" transform="rotate(8 50 92)"/>` },
+  '田': { color: '#5c940d', name: 'たんぼ',
+    lines: [[[18, 18], [22, 50], [16, 86]], [[18, 18], [50, 14], [82, 18], [86, 50], [82, 86]], [[18, 52], [50, 46], [84, 52]], [[50, 14], [54, 50], [48, 86]], [[16, 86], [50, 90], [82, 86]]],
+    decor: `<rect x="12" y="12" width="76" height="80" rx="8" fill="#c0eb75"/>` +
+      [[28, 30], [38, 34], [64, 28], [72, 36], [30, 66], [38, 72], [64, 64], [74, 72]].map(([x, y]) => `<path d="M${x},${y + 8} L${x},${y} M${x},${y + 4} L${x - 4},${y - 2} M${x},${y + 4} L${x + 4},${y - 2}" stroke="#2b8a3e" stroke-width="2.5" fill="none" stroke-linecap="round"/>`).join('') },
+};
+const READ = { '日': 'ひ', '山': 'やま', '川': 'かわ', '木': 'き', '火': 'ひ', '田': 'た' };
+
+/* =========================================================
+   おはなし（1わ・6ページ ＋ さいごの ページ）
+   ========================================================= */
+const STORY = {
+  title: 'でんしゃの いちにち',
+  pages: [
+    { k: '日', sky: ['#ffd8a8', '#fff4e6'], ground: '#b2f2bb', text: 'あさです。 でんしゃが しゅっぱつ！ そらに まあるい おひさまが のぼって きたよ。', at: [1050, 90] },
+    { k: '山', sky: ['#a5d8ff', '#e7f5ff'], ground: '#8ce99a', text: 'でんしゃは おおきな やまの まえに つきました。', at: [1000, 150] },
+    { k: '川', sky: ['#a5d8ff', '#e7f5ff'], ground: '#8ce99a', text: 'てっきょうを わたるよ。 したには ひろい かわが ながれて いる。', at: [1020, 200], sound: 'river' },
+    { k: '田', sky: ['#c5f6fa', '#f8f9fa'], ground: '#d8f5a2', text: 'まどの そとには、 みどりの たんぼが ひろがって いるよ。', at: [1000, 170] },
+    { k: '木', sky: ['#ffe8cc', '#fff9db'], ground: '#a9e34b', text: 'えきの まえに、 おおきな きが たって いました。', at: [1030, 130] },
+    { k: '火', sky: ['#364fc7', '#5c7cfa'], ground: '#5c940d', text: 'よるに なりました。 キャンプの ひが ぱちぱち あたたかい。', at: [1030, 170], sound: 'fire', night: true },
+  ],
+  last: { sky: ['#ffc9c9', '#fff0f6'], ground: '#b2f2bb', text: 'おはなしの つづきを つくろう！ じを タッチすると、 けしきに でて くるよ。' },
+};
+
+/* =========================================================
+   保存・学習きろく・おと
+   ========================================================= */
+const KEY = 'henshin-ehon-v1';
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+const save = Object.assign({ reads: 0, seeks: 0, tickets: 0 }, loadJSON(KEY, {}));
+let soundOn = loadJSON(KEY + '-sound', true);
+const GAKU = 'kanji-gakushu-v1'; const INTERVAL = [0, 0, 1, 3, 7, 14];
+function today() { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function gLoad() { const g = loadJSON(GAKU, null); return g && g.items ? g : { v: 1, items: {} }; }
+function gRecord(id, ok) {
+  const g = gLoad(); const it = g.items[id] || { box: 1, due: 0, ok: 0, ng: 0 };
+  if (ok) { it.box = Math.min(5, (it.box || 1) + 1); it.ok++; } else { it.box = 1; it.ng++; }
+  it.due = today() + INTERVAL[it.box]; it.last = today(); it.app = 'henshin-ehon'; g.items[id] = it; saveJSON(GAKU, g);
+}
+let AC = null;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f, dur, type, vol, delay, slide) {
+  if (!soundOn) return; const a = ac(); if (!a) return; const t = a.currentTime + (delay || 0);
+  const o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .2, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .05);
+}
+function noiseBuf(a, sec) { const b = a.createBuffer(1, a.sampleRate * sec, a.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+const SE = {
+  page() { if (!soundOn) return; const a = ac(); if (!a) return; const s = a.createBufferSource(); s.buffer = noiseBuf(a, .35); const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400;
+    const g = a.createGain(); const t = a.currentTime; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.25, t + .08); g.gain.exponentialRampToValueAtTime(.0001, t + .33);
+    s.connect(f); f.connect(g); g.connect(a.destination); s.start(); },
+  magic(i) { tone(660 + i * 110, .2, 'sine', .14); tone(1320 + i * 220, .14, 'triangle', .05, .05); },
+  done() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, .25, 'sine', .16, i * .09)); },
+  soft() { tone(330, .18, 'triangle', .14); tone(277, .25, 'triangle', .1, .14); },
+  pop() { tone(500, .14, 'sine', .18, 0, 900); },
+  fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, .22, 'triangle', .2, i * .14)); },
+};
+// けしきの おと（ノイズから つくる）
+let amb = null;
+function ambStart(kind) {
+  ambStop(); if (!soundOn || !kind) return; const a = ac(); if (!a) return;
+  const s = a.createBufferSource(); s.buffer = noiseBuf(a, 2); s.loop = true; const f = a.createBiquadFilter(); const g = a.createGain();
+  if (kind === 'river') { f.type = 'lowpass'; f.frequency.value = 700; g.gain.value = .05; }
+  else { f.type = 'highpass'; f.frequency.value = 3000; g.gain.value = .012; }
+  s.connect(f); f.connect(g); g.connect(a.destination); s.start(); amb = { s, timer: 0 };
+  if (kind === 'fire') amb.timer = setInterval(() => { if (Math.random() < .5) tone(1800 + Math.random() * 2000, .03, 'square', .03); }, 180);
+}
+function ambStop() { if (amb) { try { amb.s.stop(); } catch (e) {} clearInterval(amb.timer); amb = null; } }
+let jaVoice = null;
+function pickVoice() { try { jaVoice = speechSynthesis.getVoices().find(v => /ja[-_]JP/i.test(v.lang)) || null; } catch (e) {} }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(t) { if (!soundOn || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = .9; if (jaVoice) u.voice = jaVoice; speechSynthesis.speak(u); } catch (e) {} }
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function setSound(on) { soundOn = on; saveJSON(KEY + '-sound', on); $('soundB').textContent = $('coverSound').textContent = on ? '🔊' : '🔇'; if (!on) { ambStop(); if (window.speechSynthesis) speechSynthesis.cancel(); } }
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function anim(ms, f) { return new Promise(r => { const t0 = performance.now(); (function g(now) { const t = Math.min(1, (now - t0) / ms); f(t); t < 1 ? requestAnimationFrame(g) : r(); })(t0); }); }
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+/* =========================================================
+   せんの かたちの へんけい（おなじ てんの かずに そろえて まぜる）
+   ========================================================= */
+function resample(pts, n = 40) {
+  const seg = []; let L = 0; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  const out = []; for (let j = 0; j < n; j++) { let t = L * j / (n - 1), i = 0; while (i < seg.length - 1 && t > seg[i]) { t -= seg[i]; i++; } const f = seg[i] ? Math.min(1, t / seg[i]) : 0;
+    out.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]); }
+  return out;
+}
+const pathD = pts => 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L');
+const mix = (a, b, t) => a.map((p, i) => [p[0] + (b[i][0] - p[0]) * t, p[1] + (b[i][1] - p[1]) * t]);
+function hexMix(a, b, t) { const pa = [1, 3, 5].map(i => parseInt(a.substr(i, 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.substr(i, 2), 16)); return 'rgb(' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',') + ')'; }
+
+// え を かく。asKanji なら はじめから 字の すがた。
+function drawPic(parent, k, x, y, size, asKanji) {
+  const outer = el('g', { transform: `translate(${x},${y}) scale(${size / 100})`, class: 'pic' }, parent);
+  const g = el('g', { class: 'bob' }, outer);
+  el('rect', { x: -6, y: -6, width: 112, height: 112, fill: 'transparent' }, g);
+  const card = el('rect', { x: -4, y: -4, width: 108, height: 108, rx: 14, fill: '#fffdf5', stroke: '#e5dbff', 'stroke-width': 3, opacity: asKanji ? 1 : 0 }, g);
+  const decor = el('g', { opacity: asKanji ? 0 : 1 }, g); decor.innerHTML = PIC[k].decor;
+  const P = PIC[k].lines.map(l => resample(l)), K = STROKES[k].map(l => resample(l));
+  const paths = P.map((p, i) => el('path', { d: pathD(asKanji ? K[i] : p), fill: 'none', stroke: asKanji ? '#222' : PIC[k].color, 'stroke-width': asKanji ? 9 : 4.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g));
+  const label = el('text', { x: 50, y: 128, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 'bold', fill: '#fff', stroke: '#2b2340', 'stroke-width': 5, 'paint-order': 'stroke', opacity: 0 }, g);
+  return { outer, g, card, decor, paths, P, K, k, label };
+}
+// え → 字（dir=1）／ 字 → え（dir=-1）
+async function morph(o, dir = 1) {
+  o.g.classList.remove('bob'); const col = PIC[o.k].color;
+  if (dir > 0) await anim(450, t => { o.decor.setAttribute('opacity', 1 - t); o.card.setAttribute('opacity', t); });
+  for (let i = 0; i < o.paths.length; i++) {
+    const from = dir > 0 ? o.P[i] : o.K[i], to = dir > 0 ? o.K[i] : o.P[i];
+    SE.magic(i);
+    await anim(650, t => { const e = ease(t); const c = dir > 0 ? e : 1 - e;
+      o.paths[i].setAttribute('d', pathD(mix(from, to, e))); o.paths[i].setAttribute('stroke', hexMix(col, '#222222', c)); o.paths[i].setAttribute('stroke-width', 4.5 + 4.5 * c); });
+  }
+  if (dir < 0) await anim(450, t => { o.decor.setAttribute('opacity', t); o.card.setAttribute('opacity', 1 - t); });
+}
+
+/* =========================================================
+   けしき
+   ========================================================= */
+let train = null;
+function drawScene(pg, stickers) {
+  const s = $('scene'); s.innerHTML = '';
+  const defs = el('defs', {}, s); const lg = el('linearGradient', { id: 'sky', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el('stop', { offset: 0, 'stop-color': pg.sky[0] }, lg); el('stop', { offset: 1, 'stop-color': pg.sky[1] }, lg);
+  el('rect', { x: 0, y: 0, width: 1600, height: 900, fill: 'url(#sky)' }, s);
+  if (pg.night) for (let i = 0; i < 40; i++) el('circle', { cx: (i * 397) % 1600, cy: (i * 151) % 420, r: 2 + (i % 3), fill: '#fff', opacity: .8 }, s);
+  el('path', { d: 'M0,620 C200,540 400,600 600,560 C800,520 1000,600 1200,550 C1400,510 1500,560 1600,540 L1600,900 L0,900 Z', fill: pg.ground, opacity: .6 }, s);
+  el('rect', { x: 0, y: 660, width: 1600, height: 240, fill: pg.ground }, s);
+  // せんろ
+  for (let x = 0; x < 1600; x += 40) el('rect', { x, y: 812, width: 24, height: 14, fill: '#8d6e57' }, s);
+  el('rect', { x: 0, y: 806, width: 1600, height: 6, fill: '#868e96' }, s);
+  // でんしゃ
+  const tg = el('g', { transform: 'translate(-700,0)' }, s);
+  el('rect', { x: 40, y: 640, width: 620, height: 160, rx: 30, fill: '#fff', stroke: '#495057', 'stroke-width': 6 }, tg);
+  el('rect', { x: 40, y: 750, width: 620, height: 22, fill: '#7048e8' }, tg);
+  el('path', { d: 'M660,660 q60,10 70,90 l0,40 l-70,10 z', fill: '#fff', stroke: '#495057', 'stroke-width': 6 }, tg);
+  const wins = [];
+  for (let i = 0; i < 6; i++) { const wx = 70 + i * 96; el('rect', { x: wx, y: 664, width: 80, height: 70, rx: 10, fill: '#d0ebff', stroke: '#495057', 'stroke-width': 4 }, tg);
+    const t = el('text', { x: wx + 40, y: 722, 'text-anchor': 'middle', 'font-size': 54, 'font-weight': 'bold', fill: '#5f3dc4' }, tg); t.textContent = stickers[i] || ''; wins.push(t); }
+  [120, 540].forEach(cx => { el('circle', { cx, cy: 806, r: 22, fill: '#343a40' }, tg); el('circle', { cx: cx + 60, cy: 806, r: 22, fill: '#343a40' }, tg); });
+  train = { g: tg, wins, x: -700 };
+  return s;
+}
+async function trainTo(x, ms) { const x0 = train.x; await anim(ms, t => { train.x = x0 + (x - x0) * ease(t); train.g.setAttribute('transform', `translate(${train.x},0)`); }); }
+async function stickTo(i, k) { const w = train.wins[i]; if (!w) return; w.textContent = k; await anim(400, t => w.setAttribute('font-size', 54 + 30 * Math.sin(t * Math.PI))); }
+
+/* =========================================================
+   よむ（え → 字）／ さがす（字 → え）
+   ========================================================= */
+let R = null;
+function begin(mode) {
+  ac(); R = { mode, i: 0, got: [], miss: 0 };
+  $('cover').hidden = true; $('page').hidden = false; $('ov').hidden = true;
+  $('dots').innerHTML = STORY.pages.concat([0]).map(() => '<i></i>').join('');
+  showPage();
+}
+function setText(t) { $('text').textContent = t; }
+async function showPage() {
+  const total = STORY.pages.length; [...$('dots').children].forEach((d, j) => d.classList.toggle('on', j === R.i));
+  if (R.i >= total) return lastPage();
+  const pg = STORY.pages[R.i]; R.busy = true; R.done = false; R.tries = 0;
+  $('pTitle').textContent = R.mode === 'seek' ? '🔍 さがす よみかた' : STORY.title;
+  $('nextB').disabled = true; $('nextB').classList.remove('ready'); $('kbar').hidden = true; $('text').hidden = false;
+  SE.page(); drawScene(pg, R.got); ambStart(pg.sound);
+  const s = $('scene');
+  if (R.mode === 'read') {
+    const o = drawPic(s, pg.k, pg.at[0], pg.at[1], 400, false); R.pics = [o];
+    o.outer.onclick = () => tapRead(o);
+    setText(pg.text); speak(pg.text);
+    await trainTo(-30, 2600);
+    o.g.classList.add('glow'); if (!R.done) setText(pg.text + '　👆 ' + PIC[pg.k].name + 'を タッチ！');
+  } else {
+    // 字が さきに でる → もとの え を さがす
+    const others = shuffle(Object.keys(PIC).filter(k => k !== pg.k)).slice(0, R.i < 2 ? 1 : 2);
+    const ks = shuffle([pg.k, ...others]); const xs = ks.length === 2 ? [640, 1140] : [520, 900, 1290];
+    R.pics = ks.map((k, j) => { const o = drawPic(s, k, xs[j] - 150, 150 + (j % 2) * 60, 300, false); o.outer.onclick = () => tapSeek(o); return o; });
+    const sign = el('g', {}, s); el('rect', { x: 30, y: 30, width: 230, height: 230, rx: 30, fill: '#fff', stroke: '#7048e8', 'stroke-width': 8 }, sign);
+    const tk = el('text', { x: 145, y: 205, 'text-anchor': 'middle', 'font-size': 180, 'font-weight': 'bold', fill: '#2b2340' }, sign); tk.textContent = pg.k;
+    setText(`「${pg.k}」の もとに なった え は どれかな？`); speak(`${READ[pg.k]}。 この じの もとに なった え は どれかな`);
+    // 1かいめの さがす よみかた だけ、こたえが ひかる
+    if (save.seeks === 0) R.pics.find(o => o.k === pg.k).g.classList.add('glow');
+    trainTo(-30, 2600);
+  }
+  R.busy = false;
+}
+async function tapRead(o) {
+  if (!R || R.done) return; R.done = true; ac();
+  o.g.classList.remove('glow'); await morph(o, 1); finishPic(o);
+}
+async function tapSeek(o) {
+  if (!R || R.done || R.locked) return; ac(); const pg = STORY.pages[R.i];
+  if (o.k === pg.k) { R.done = true; R.pics.forEach(p => p.g.classList.remove('glow'));
+    gRecord('kanji:' + pg.k, R.tries === 0);
+    R.pics.filter(p => p !== o).forEach(p => p.outer.setAttribute('opacity', .25));
+    await morph(o, 1); finishPic(o); return; }
+  // ちがう え：その え が どんな 字に なるか ちらっと みせて もどす
+  R.tries++; R.miss++; R.locked = true; SE.soft(); speak(`それは ${PIC[o.k].name}。 ${READ[o.k]}の じに なるよ`);
+  setText(`それは ${PIC[o.k].name}。「${o.k}」に なるよ`);
+  await morph(o, 1); await wait(500); await morph(o, -1); o.g.classList.add('bob');
+  if (R.tries >= 2) R.pics.find(p => p.k === pg.k).g.classList.add('glow');
+  setText(`「${pg.k}」の もとに なった え は どれかな？`); R.locked = false;
+}
+async function finishPic(o) {
+  const k = o.k; o.label.textContent = READ[k] === PIC[k].name ? READ[k] : `${READ[k]}（${PIC[k].name}）`;
+  o.label.setAttribute('opacity', 1); SE.done(); speak(`${READ[k]}！`);
+  setText(`${PIC[k].name}が「${k}」に へんしん！`);
+  await wait(900);
+  R.got.push(k); await stickTo(R.got.length - 1, k);
+  $('nextB').disabled = false; $('nextB').classList.add('ready');
+}
+function next() { if (!R || $('nextB').disabled) return; ac(); R.i++; showPage(); }
+
+// さいごの ページ：あつめた 字で けしきを つくる
+const SLOTS = [[150, 120], [480, 60], [820, 110], [1150, 70], [330, 330], [980, 330]];
+async function lastPage() {
+  const pg = STORY.last; ambStop(); SE.page(); drawScene(pg, R.got);
+  trainTo(-30, 2000); R.placed = 0;
+  $('pTitle').textContent = 'おはなしの つづき'; setText(pg.text); speak(pg.text);
+  $('kbar').hidden = false; $('kbar').innerHTML = R.got.map(k => `<button class="kb" data-k="${k}">${k}</button>`).join('');
+  $('kbar').querySelectorAll('.kb').forEach(b => b.onclick = () => place(b.dataset.k));
+  $('nextB').disabled = false; $('nextB').textContent = 'おしまい 🎫'; $('nextB').onclick = endStory;
+  $('text').hidden = innerWidth < innerHeight;
+}
+async function place(k) {
+  if (R.placing) return; R.placing = true; ac(); SE.pop(); speak(READ[k]);
+  const [x, y] = SLOTS[R.placed % SLOTS.length]; R.placed++;
+  const o = drawPic($('scene'), k, x, y, 260, true);
+  await wait(200); await morph(o, -1); o.g.classList.add('bob'); R.placing = false;
+}
+function endStory() {
+  if (!R) return; const seek = R.mode === 'seek';
+  if (seek) save.seeks++; else save.reads++; save.tickets++; saveJSON(KEY, save);
+  ambStop(); SE.fanfare(); speak('おしまい。 きっぷを どうぞ');
+  $('panel').innerHTML = `<div style="font-size:30px;font-weight:bold;color:#5f3dc4">📖 おしまい！</div>
+    <div class="ticket">🎫 ものがたり きっぷ<br>「${STORY.title}」<div class="ks">${R.got.join(' ')}</div>${seek ? `🔍 さがす よみかた${R.miss === 0 ? ' ぜんぶ いっかいで！' : ''}` : '📖 よんだ'}<br><small>${save.tickets}まいめ</small></div>
+    <div class="row"><button class="go" id="againB">📖 もういちど</button><button class="go alt" id="toCover">🏠</button></div>`;
+  $('ov').hidden = false;
+  $('againB').onclick = () => begin(seek ? 'seek' : 'read'); $('toCover').onclick = home;
+}
+function home() {
+  R = null; ambStop(); if (window.speechSynthesis) speechSynthesis.cancel();
+  $('ov').hidden = true; $('page').hidden = true; $('cover').hidden = false;
+  $('nextB').textContent = 'つぎ ▶'; $('nextB').onclick = next; renderCover();
+}
+function renderCover() {
+  const open = save.reads > 0;
+  $('seekB').disabled = !open; $('seekNote').textContent = open ? '字を みて、もとの え を さがすよ' : '「よむ」を 1かい よむと あそべるよ';
+  $('tickets').textContent = save.tickets ? `🎫 きっぷ ${save.tickets}まい` : '';
+}
+
+$('readB').onclick = () => begin('read');
+$('seekB').onclick = () => begin('seek');
+$('homeB').onclick = home;
+$('nextB').onclick = next;
+$('sayB').onclick = () => { if (!R) return; const pg = STORY.pages[R.i] || STORY.last; speak(R.mode === 'seek' && STORY.pages[R.i] ? `${READ[pg.k]}。 この じの もとに なった え は どれかな` : pg.text); };
+$('soundB').onclick = () => setSound(!soundOn);
+$('coverSound').onclick = () => setSound(!soundOn);
+setSound(soundOn); renderCover();
+</script>
+</body>
+</html>
