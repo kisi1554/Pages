@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>たしざん かるた</title>
+<meta name="description" content="「3 たす 4 は？」こたえの かずの ふだを とる けいさん かるた。くりあがり・ひきざんも。">
+<meta name="theme-color" content="#1971c2">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>➕</text></svg>">
+<link rel="stylesheet" href="karuta.css?v=5858f72">
+<style>
+  :root { --k-main: #1971c2; --k-main-dark: #114f88; --k-bg: #e3eefa; --k-bg2: #cfe0f3; --k-edge: #9fbfe0; --k-p2: #e8590c; }
+  .tf { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqh; }
+  .tf-num { font-size: 56cqmin; font-weight: bold; line-height: 1; color: #1864ab; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif; }
+  .tf-num.two { font-size: 44cqmin; letter-spacing: -.04em; }
+  .tf-dots { display: grid; grid-template-columns: repeat(5, 9cqw); gap: 1.6cqw; }
+  .tf-dots i { width: 9cqw; height: 9cqw; border-radius: 50%; background: #f59f00; display: block; }
+  .tf-dots i.t { background: #e64980; }
+  .tf-dots i.e { background: transparent; border: 1px solid #ced4da; }
+  .shiki { font-size: 1.25em; letter-spacing: .04em; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif; }
+  .shiki .q { color: #e8590c; }
+  .blocks { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 260px; justify-content: center; vertical-align: middle; }
+  .blocks i { width: 16px; height: 16px; border-radius: 3px; display: block; }
+  .blocks i.a { background: #f59f00; } .blocks i.b { background: #339af0; } .blocks i.x { background: #dee2e6; position: relative; }
+  .blocks i.x::after { content: "×"; position: absolute; inset: 0; font-size: 14px; line-height: 16px; text-align: center; color: #c92a2a; font-weight: bold; }
+  .blocks i.gap { width: 8px; background: none; }
+  .mis { background: #fff; border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
+  .mis .ex { font-size: 24px; font-weight: bold; }
+  .mis .why { font-size: 16px; color: #495057; }
+  .ten { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+  .ten .frame { display: grid; grid-template-columns: repeat(5, 16px); gap: 3px; padding: 4px; border: 2px solid #adb5bd; border-radius: 6px; }
+  .ten .frame i { width: 16px; height: 16px; border-radius: 50%; display: block; background: #f1f3f5; }
+  .ten .frame i.a { background: #f59f00; } .ten .frame i.b { background: #339af0; } .ten .frame i.x { background: #dee2e6; outline: 2px solid #fa5252; outline-offset: -2px; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<script src="karuta.js?v=5858f72"></script>
+<script>
+"use strict";
+const R = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+
+/* レベルごとの こたえの はんいと しきの つくりかた */
+const LEVELS = {
+  l10: { label: "こたえ 10まで", sub: "3＋4 など", ans: [1, 10], make(ans) {   // 0 を たす しきは こたえ 1 の ときだけ
+    const a = ans === 1 ? R(0, 1) : R(Math.max(1, ans - 9), Math.min(9, ans - 1)); return { op: "+", a, b: ans - a };
+  } },
+  l20: { label: "20まで", sub: "くりあがり なし", ans: [11, 20], make(ans) {
+    if (ans === 20) return { op: "+", a: 10, b: 10 };
+    const one = ans - 10;                    // 1けたの ぶぶん
+    const b = R(1, one), a = ans - b;        // 1x + y（くりあがらない）
+    return Math.random() < 0.5 ? { op: "+", a, b } : { op: "+", a: b, b: a };
+  } },
+  carry: { label: "くりあがり", sub: "8＋5 など", ans: [11, 18], make(ans) { const a = R(ans - 9, 9), b = ans - a; return { op: "+", a, b }; } },
+  sub: { label: "ひきざん", sub: "12−5 など", ans: [0, 9], make(ans) { const b = R(1, 9), a = ans + b; return { op: "-", a, b }; } },
+  mix: { label: "まぜる", sub: "たしざんも ひきざんも", ans: [0, 20], make(ans) {
+    const ways = [];
+    if (ans >= 1 && ans <= 10) ways.push("l10");
+    if (ans >= 11) ways.push("l20");
+    if (ans >= 11 && ans <= 18) ways.push("carry");
+    if (ans <= 9) ways.push("sub");
+    return LEVELS[Karuta.pick(ways)].make(ans);
+  } },
+};
+const NUM = []; for (let i = 0; i <= 20; i++) NUM.push({ id: i, n: i });
+const isCarry = (e) => e.op === "+" && e.a < 10 && e.b < 10 && e.a + e.b >= 11;
+const isBorrow = (e) => e.op === "-" && e.a >= 10 && (e.a % 10) < e.b;
+const val = (e) => (e.op === "+" ? e.a + e.b : e.a - e.b);
+const sym = (op) => (op === "+" ? "＋" : "−");
+const word = (op) => (op === "+" ? "たす" : "ひく");
+
+function dots(n) {
+  let h = "";
+  const total = n > 10 ? 20 : 10;
+  for (let i = 0; i < total; i++) h += i < n ? `<i class="${i >= 10 ? "t" : ""}"></i>` : `<i class="e"></i>`;
+  return `<div class="tf-dots">${h}</div>`;
+}
+/** 10の まとまり（10わく）で しきを えに する */
+function tenFrames(e) {
+  const cells = [];
+  if (e.op === "+") { for (let i = 0; i < e.a; i++) cells.push("a"); for (let i = 0; i < e.b; i++) cells.push("b"); }
+  else { for (let i = 0; i < e.a; i++) cells.push(i >= e.a - e.b ? "x" : "a"); }
+  const frames = Math.max(1, Math.ceil(cells.length / 10));
+  let h = "";
+  for (let f = 0; f < frames; f++) {
+    h += '<div class="frame">';
+    for (let i = 0; i < 10; i++) { const c = cells[f * 10 + i]; h += `<i class="${c || ""}"></i>`; }
+    h += "</div>";
+  }
+  return `<div class="ten">${h}</div>`;
+}
+function explain(e) {
+  if (isCarry(e)) { const need = 10 - e.a; return `${e.a} は あと ${need} で 10。${e.b} を ${need} と ${e.b - need} に わけて、10 と ${e.b - need} で ${val(e)}。`; }
+  if (isBorrow(e)) { const r = 10 - e.b; return `10 から ${e.b} を ひくと ${r}。${r} と ${e.a - 10} で ${val(e)}。`; }
+  if (e.op === "+") return `${e.a} と ${e.b} を あわせると ${val(e)}。`;
+  return `${e.a} から ${e.b} を とると、のこりは ${val(e)}。`;
+}
+
+Karuta.init({
+  id: "tashizan-karuta",
+  title: "➕ たしざん かるた",
+  lead: "「3 たす 4 は？」<br>こたえの かずの ふだを はやく タッチ！",
+  cardAspect: 0.74,
+  options: [
+    { key: "lv", label: "レベル", def: "l10", choices: Object.keys(LEVELS).map((k) => ({ v: k, label: LEVELS[k].label, sub: LEVELS[k].sub })) },
+    { key: "dot", label: "ふだの ドット（●の かず）", def: "on", choices: [{ v: "on", label: "あり", sub: "はじめての こ むけ" }, { v: "off", label: "なし" }] },
+  ],
+  pool(s) { const [lo, hi] = LEVELS[s.lv].ans; return NUM.filter((c) => c.n >= lo && c.n <= hi); },
+  face(c, s) {
+    return `<div class="tf"><div class="tf-num${c.n >= 10 ? " two" : ""}">${c.n}</div>${s.dot === "on" && !s.mini ? dots(c.n) : ""}</div>`;
+  },
+  prompt(c, s) {
+    const e = LEVELS[s.lv].make(c.n);
+    return {
+      e,
+      show: `<div class="shiki">${e.a} ${sym(e.op)} ${e.b} ＝ <span class="q">？</span></div>`,
+      speak: [{ text: `${e.a} ${word(e.op)} ${e.b} は？`, rate: s.mode === "practice" ? 0.8 : 0.95 }],
+    };
+  },
+  info(c, s) {
+    const G = Karuta._game();
+    const e = G && G.prompt && G.prompt.e && val(G.prompt.e) === c.n ? G.prompt.e : null;
+    if (!e) return `<div class="shiki">${c.n}</div>`;
+    return `<div class="shiki">${e.a} ${sym(e.op)} ${e.b} ＝ <span class="q">${c.n}</span></div>${s.mode === "practice" ? tenFrames(e) : ""}`;
+  },
+  result(G) {
+    const miss = G.log.filter((x) => x.miss.length || x.who !== "p1");
+    if (!miss.length) return G.mode === "duo" ? "" : `<div class="k-note">💯 ぜんぶ じぶんで まちがえずに とれたよ！</div>`;
+    return `<div style="font-weight:bold;font-size:20px">🔍 ふりかえり（${miss.length}もん）</div>` + miss.map((x) => {
+      const e = x.prompt.e;
+      const wrong = x.miss.length ? `<span style="color:#c92a2a">（${x.miss.map((m) => m.n).join("・")} を おしちゃった）</span>` : "";
+      return `<div class="mis"><div class="ex">${e.a} ${sym(e.op)} ${e.b} ＝ ${val(e)} ${wrong}</div>${tenFrames(e)}<div class="why">${explain(e)}</div></div>`;
+    }).join("");
+  },
+  statKey: (s) => s.lv,
+  zukan: () => [{ label: "0〜20", cards: NUM }],
+  zukanTap(c) {
+    const ov = document.createElement("div");
+    ov.className = "k-overlay";
+    const exs = [];
+    Object.keys(LEVELS).filter((k) => k !== "mix").forEach((k) => { const [lo, hi] = LEVELS[k].ans; if (c.n >= lo && c.n <= hi) exs.push(LEVELS[k].make(c.n)); });
+    ov.innerHTML = `<div class="k-panel"><div style="font-size:64px;font-weight:bold;color:#1864ab">${c.n}</div>${dots(c.n)}
+      <div style="font-size:24px;font-weight:bold">${exs.map((e) => `${e.a} ${sym(e.op)} ${e.b} ＝ ${c.n}`).join("<br>")}</div></div>`;
+    ov.addEventListener("click", () => ov.remove());
+    document.body.appendChild(ov);
+    if (Karuta.canSpeak("ja")) Karuta.speak([{ text: String(c.n) }]);
+  },
+  note(s, st) {
+    const rows = Object.keys(LEVELS).map((k) => { const x = (st.stats || {})[k]; return x && x.n ? `${LEVELS[k].label}：${Math.round((x.ok / x.n) * 100)}%（${x.n}もん）` : ""; }).filter(Boolean);
+    const lim = LEVELS[s.lv].ans[1] - LEVELS[s.lv].ans[0] + 1;
+    let h = rows.length ? "📊 せいかいりつ<br>" + rows.join("<br>") : "";
+    if (+s.count > lim) h += (h ? "<br>" : "") + `※ この レベルの ふだは ${lim}まい なので ${lim}まいで あそぶよ`;
+    return h;
+  },
+});
+</script>
+</body>
+</html>
