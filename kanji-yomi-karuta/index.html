@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>かんじ よみ かるた</title>
+<meta name="description" content="「やま」と よまれたら「山」の ふだを とる！ 1ねんせい 80じ・2ねんせい 160じの かんじ かるた。">
+<meta name="theme-color" content="#6741d9">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛰️</text></svg>">
+<link rel="stylesheet" href="karuta.css?v=e711baf">
+<style>
+  :root { --k-main: #6741d9; --k-main-dark: #47299e; --k-bg: #ece6fa; --k-bg2: #ddd3f5; --k-edge: #b9a8e6; --k-p2: #e8590c; }
+  .kj { font-family: "UD デジタル 教科書体 N-R", "UD Digi Kyokasho N-R", "UD デジタル 教科書体 NK-R", "YuKyokasho", "Klee", "Hiragino Mincho ProN", "BIZ UDMincho", "Yu Mincho", serif; }
+  .kf { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 66cqmin; line-height: 1; color: #2b2410; }
+  .kf .gr { position: absolute; left: 5cqw; top: 3cqh; font-size: 10cqw; color: #9775fa; font-family: sans-serif; font-weight: bold; }
+  .yomi { font-size: 1.3em; letter-spacing: .08em; }
+  .bun { font-size: .9em; }
+  .bun b, .inf-ex b { color: #e8590c; text-decoration: underline; text-underline-offset: 4px; }
+  .inf-k { font-size: 84px; line-height: 1.05; }
+  .inf-r { font-size: 22px; }
+  .inf-ex { font-size: 20px; margin-top: 4px; }
+  .pair { display: inline-flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 4px 12px; margin: 4px; }
+  .pair .kj { font-size: 40px; }
+  .pair small { font-size: 15px; display: block; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<script src="karuta.js?v=e711baf"></script>
+<script src="kanji.js?v=e711baf"></script>
+<script>
+"use strict";
+const bunText = (c) => c.ex.replace(/[\[\]]/g, "");
+const bunHTML = (c) => c.ex.replace(/\[([^\]]+)\]/, "<b>$1</b>");
+const byId = (id) => KANJI.find((c) => c.id === id);
+
+Karuta.init({
+  id: "kanji-yomi-karuta",
+  title: "⛰️ かんじ よみ かるた",
+  lead: "よまれた よみの <b>かんじ</b> は どれかな？<br>「やま」なら「<span class=\"kj\">山</span>」の ふだを タッチ！",
+  cardAspect: 0.74,
+  options: [
+    { key: "set", label: "どの かんじ？", def: "g1", choices: [
+      { v: "g1", label: "1ねんせい", sub: "80じ" },
+      { v: "g2", label: "2ねんせい", sub: "160じ" },
+      { v: "g12", label: "1・2ねん", sub: "240じ" },
+      { v: "niteru", label: "にている かんじ", sub: "人・入・八 など 17くみ" },
+    ] },
+    { key: "yomi", label: "よみかた", def: "word", choices: [
+      { v: "word", label: "ことばだけ", sub: "「やま」" },
+      { v: "bun", label: "ぶんで（じょうきゅう）", sub: "「たかい やま」" },
+    ] },
+  ],
+  pool: (s) => KANJI.filter((c) => s.set === "g12" || s.set === "niteru" || (s.set === "g1" ? c.gr === 1 : c.gr === 2)),
+  // よみあげる よみが あいての よみにも ある ときは おなじ ばに ださない（日と火、三と山 など）
+  conflict: (a, b) => b.r.includes(a.r[0]) || a.r.includes(b.r[0]),
+  field(s, n, weak) {
+    const out = [];
+    const ok = (c) => !out.some((o) => o.id === c.id || o.r.includes(c.r[0]) || c.r.includes(o.r[0]));
+    if (s.set === "niteru") {
+      Karuta.shuffle(NITERU).forEach((g) => { g.forEach((k) => { const c = byId(k); if (out.length < n && ok(c)) out.push(c); }); });
+      return out;
+    }
+    const pool = Karuta.shuffle(this.pool(s));
+    pool.filter((c) => weak[c.id]).sort((a, b) => weak[b.id] - weak[a.id]).slice(0, Math.ceil(n / 3)).forEach((c) => { if (out.length < n && ok(c)) out.push(c); });
+    pool.forEach((c) => { if (out.length < n && ok(c)) out.push(c); });
+    return out;
+  },
+  face: (c) => `<div class="kf kj"><span class="gr">${c.gr}</span>${c.k}</div>`,
+  prompt(c, s) {
+    const slow = s.mode === "practice" ? 0.8 : 0.95;
+    if (s.yomi === "bun") {
+      return { show: `<div class="bun">${bunHTML(c)}</div>`, speak: [{ text: bunText(c), rate: slow }, { text: c.r[0], rate: slow }] };
+    }
+    return { show: `<div class="yomi">${c.r[0]}</div>`, speak: [{ text: c.r[0], rate: slow }] };
+  },
+  info: (c) => `<div class="inf-k kj">${c.k}</div><div class="inf-r">よみ：${c.r.join("・")}</div><div class="inf-ex">${bunHTML(c)}</div>`,
+  result(G) {
+    const pairs = [];
+    G.log.forEach((e) => e.miss.forEach((m) => pairs.push([e.card, m])));
+    if (!pairs.length) return "";
+    return `<div style="font-weight:bold;font-size:20px">🔍 これと まちがえたよ</div>` + pairs.map(([a, b]) =>
+      `<span class="pair"><span><span class="kj">${a.k}</span><small>${a.r[0]}</small></span>⇔<span><span class="kj">${b.k}</span><small>${b.r[0]}</small></span></span>`).join("");
+  },
+  statKey: (s) => s.set,
+  zukan: () => [
+    { label: "1ねんせい", cards: KANJI.filter((c) => c.gr === 1) },
+    { label: "2ねんせい", cards: KANJI.filter((c) => c.gr === 2) },
+  ],
+  note(s, st) {
+    const labels = { g1: "1ねんせい", g2: "2ねんせい", g12: "1・2ねん", niteru: "にている かんじ" };
+    const rows = Object.keys(labels).map((k) => { const x = (st.stats || {})[k]; return x && x.n ? `${labels[k]}：${Math.round((x.ok / x.n) * 100)}%（${x.n}もん）` : ""; }).filter(Boolean);
+    const weak = Object.keys(st.weak || {}).filter(byId).sort((a, b) => st.weak[b] - st.weak[a]).slice(0, 10);
+    let h = rows.length ? "📊 せいかいりつ<br>" + rows.join("<br>") : "";
+    if (weak.length) h += (h ? "<br>" : "") + `にがてな かんじ：<span class="kj" style="font-size:26px">${weak.join(" ")}</span>`;
+    return h;
+  },
+});
+</script>
+</body>
+</html>
