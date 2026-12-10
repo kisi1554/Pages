@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご ぬりえ</title>
+<meta name="description" content="「Color the sun purple!」きいた とおりに クレヨンで ぬろう！ いろと ものの えいご。">
+<meta name="theme-color" content="#d6336c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=465886c">
+<style>
+  :root { --main: #d6336c; --main-dark: #a61e4d; --bg: #fff0f6; --bg2: #fcc2d7; }
+  #play { height: 100dvh; min-height: 0; }
+  .ask { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #fff; border-bottom: 3px solid var(--bg2); min-height: 62px; }
+  .ask .say { flex: 1; font-size: 18px; font-weight: bold; color: var(--main-dark); cursor: pointer; }
+  .ask .say .ec-en { font-size: 22px; }
+  .ask .say .ec-en b { padding: 0 4px; border-radius: 6px; }
+  .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 16px; padding: 8px 12px; min-height: 46px; white-space: nowrap; }
+  .canvas { flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px; background: #f8f9fa; }
+  .canvas svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; background: #fff; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.12); touch-action: none; }
+  svg .p { stroke: #343a40; stroke-width: 3; stroke-linejoin: round; cursor: pointer; transition: fill .35s; }
+  svg .fx { pointer-events: none; }
+  svg .target .p, svg .p.target { animation: tgt 1s infinite; }
+  @keyframes tgt { 50% { stroke: #fab005; stroke-width: 6; } }
+  svg .wrongp { animation: wr .4s; }
+  @keyframes wr { 50% { opacity: .4; } }
+  .crayons { display: flex; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #fff; border-top: 3px solid var(--bg2); overflow-x: auto; justify-content: safe center; }
+  .cr { flex: none; border: 0; background: none; padding: 0; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .15s; }
+  .cr .stick { width: 30px; height: 64px; border-radius: 6px 6px 8px 8px; background: var(--c); position: relative; box-shadow: inset -6px 0 0 rgba(0,0,0,.15), 0 0 0 2px rgba(0,0,0,.12); margin-top: 16px; }
+  .cr .stick::before { content: ""; position: absolute; left: 0; top: -16px; border-left: 15px solid transparent; border-right: 15px solid transparent; border-bottom: 17px solid var(--c); filter: brightness(.92); }
+  .cr .stick::after { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 22px; background: rgba(255,255,255,.35); }
+  .cr .nm { font-family: var(--font-en); font-weight: bold; font-size: 12px; color: #495057; }
+  .cr.sel { transform: translateY(-10px); }
+  .cr.sel .stick { box-shadow: inset -6px 0 0 rgba(0,0,0,.15), 0 0 0 3px #fff, 0 0 0 6px var(--main); }
+  .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .scn { border: 3px solid var(--line); border-radius: 16px; background: #fff; padding: 6px; font-weight: bold; font-size: 16px; }
+  .scn svg { width: 100%; height: auto; display: block; border-radius: 10px; pointer-events: none; }
+  .scn.on { border-color: var(--main); box-shadow: inset 0 0 0 2px var(--main); }
+  .scn small { color: #f59f00; }
+  .gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .gal .it { background: #fff; border-radius: 14px; padding: 6px; box-shadow: 0 4px 0 var(--bg2); text-align: center; font-size: 13px; color: var(--ink-soft); }
+  .gal svg { width: 100%; height: auto; display: block; border-radius: 8px; pointer-events: none; }
+  .gal .del { border: 0; background: none; font-size: 18px; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div class="ec-hero-emoji">🖍️🎨</div>
+      <h1>えいご ぬりえ</h1>
+      <p>「Color the sun purple!」<br>えいごを きいて、いわれた とおりに ぬろう！</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>🖼️ どの え？</h2><div class="scenes" id="optScene"></div></div>
+    <div class="ec-sec"><h2>👂 なにを きく？</h2><div id="optLv"></div></div>
+    <div class="ec-sec"><h2>🖍️ クレヨンに もじ</h2><div id="optLabel"></div></div>
+    <div class="ec-start">
+      <button class="ec-btn big" id="go" type="button">🖍️ ぬりはじめる</button>
+      <button class="ec-btn sub" id="toGal" type="button">🖼️ ギャラリー</button>
+    </div>
+    <p class="ec-help"><b>あそびかた</b>: クレヨンを えらんで、ぬる ところを タッチ。ぜんぶ ぬれたら じゆうに ぬって ギャラリーに かざれるよ。<br>
+      うえの ぶんを タッチすると もういちど きけるよ。</p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="ask"><div class="say" id="say"></div><button class="mini" id="again" type="button">👂 もういちど</button></div>
+  <div class="canvas" id="canvas"></div>
+  <div class="crayons" id="crayons"></div>
+</section>
+
+<section class="ec-screen" id="gallery" hidden>
+  <div id="galTop"></div>
+  <div class="ec-body"><p class="ec-help" id="galNote"></p><div class="gal" id="gal"></div></div>
+</section>
+
+<script src="eigo-core.js?v=465886c"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-nurie" });
+  const INK = "#343a40";
+  // ぬれる ところ（data-id）と、ぬれない かざり（class fx）。viewBox 400×300
+  function star(cx, cy, r) { let p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; p.push((cx + Math.cos(a) * rr).toFixed(1) + "," + (cy + Math.sin(a) * rr).toFixed(1)); } return p.join(" "); }
+  const SCENES = {
+    town: {
+      name: "🏠 まち", parts: { sky: ["sky", "そら"], grass: ["grass", "くさ"], sun: ["sun", "たいよう"], cloud: ["cloud", "くも"], house: ["house", "いえ"], roof: ["roof", "やね"], door: ["door", "ドア"], tree: ["tree", "き"], flower: ["flower", "はな"] },
+      svg: `<rect class="p" data-id="sky" x="0" y="0" width="400" height="205"/>
+        <rect class="p" data-id="grass" x="0" y="205" width="400" height="95"/>
+        <g class="fx" stroke="${INK}" stroke-width="3" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const r = a * Math.PI / 180; return `<line x1="${62 + Math.cos(r) * 36}" y1="${58 + Math.sin(r) * 36}" x2="${62 + Math.cos(r) * 48}" y2="${58 + Math.sin(r) * 48}"/>`; }).join("")}</g>
+        <circle class="p" data-id="sun" cx="62" cy="58" r="30"/>
+        <path class="p" data-id="cloud" d="M232,82 Q218,60 244,56 Q250,32 278,38 Q302,26 314,50 Q340,52 332,82 Z"/>
+        <rect class="p" data-id="house" x="140" y="128" width="120" height="92"/>
+        <polygon class="p" data-id="roof" points="126,132 200,76 274,132"/>
+        <rect class="p" data-id="door" x="186" y="166" width="30" height="54" rx="3"/>
+        <rect class="fx" x="153" y="146" width="26" height="22" fill="#d0ebff" stroke="${INK}" stroke-width="3"/>
+        <rect class="fx" x="322" y="168" width="16" height="58" fill="#a0522d" stroke="${INK}" stroke-width="3"/>
+        <path class="p" data-id="tree" d="M300,175 Q282,150 305,135 Q305,108 330,105 Q358,104 358,132 Q382,145 366,172 Q350,186 330,178 Q312,188 300,175 Z"/>
+        <line class="fx" x1="80" y1="270" x2="80" y2="226" stroke="#2f9e44" stroke-width="5"/>
+        <g data-id="flower">${[0, 72, 144, 216, 288].map((a) => { const r = (a - 90) * Math.PI / 180; return `<circle class="p" cx="${80 + Math.cos(r) * 12}" cy="${218 + Math.sin(r) * 12}" r="9"/>`; }).join("")}</g>
+        <circle class="fx" cx="80" cy="218" r="6" fill="#ffd43b" stroke="${INK}" stroke-width="2"/>`,
+    },
+    sea: {
+      name: "🌊 うみ", parts: { sky: ["sky", "そら"], sun: ["sun", "たいよう"], cloud: ["cloud", "くも"], island: ["island", "しま"], sea: ["sea", "うみ"], boat: ["boat", "ボート"], fish: ["fish", "さかな"], crab: ["crab", "かに"] },
+      svg: `<rect class="p" data-id="sky" x="0" y="0" width="400" height="145"/>
+        <circle class="p" data-id="sun" cx="335" cy="50" r="26"/>
+        <path class="p" data-id="cloud" d="M60,72 Q48,52 72,48 Q80,26 106,32 Q128,22 138,44 Q162,46 154,72 Z"/>
+        <path class="p" data-id="island" d="M18,146 Q80,100 160,146 Z"/>
+        <path class="p" data-id="sea" d="M0,142 Q50,130 100,142 T200,142 T300,142 T400,142 L400,300 L0,300 Z"/>
+        <g data-id="boat"><polygon class="p" points="204,150 300,150 284,178 220,178"/><polygon class="p" points="250,90 250,146 294,146"/></g>
+        <line class="fx" x1="248" y1="88" x2="248" y2="150" stroke="${INK}" stroke-width="3"/>
+        <g data-id="fish"><polygon class="p" points="146,235 170,218 170,252"/><ellipse class="p" cx="118" cy="235" rx="32" ry="18"/></g>
+        <circle class="fx" cx="102" cy="230" r="3.5" fill="${INK}"/>
+        <g class="fx" stroke="${INK}" stroke-width="3">${[-1, 1].map((s) => [0, 1, 2].map((k) => `<line x1="${300 + s * 18}" y1="${270 + k * 5}" x2="${300 + s * 36}" y2="${276 + k * 8}"/>`).join("")).join("")}<line x1="290" y1="252" x2="288" y2="242"/><line x1="310" y1="252" x2="312" y2="242"/></g>
+        <g data-id="crab"><circle class="p" cx="266" cy="250" r="10"/><circle class="p" cx="334" cy="250" r="10"/><ellipse class="p" cx="300" cy="268" rx="28" ry="16"/></g>
+        <circle class="fx" cx="288" cy="240" r="4" fill="${INK}"/><circle class="fx" cx="312" cy="240" r="4" fill="${INK}"/>`,
+    },
+    space: {
+      name: "🚀 うちゅう", parts: { sky: ["sky", "そら"], moon: ["moon", "つき"], star: ["star", "ほし"], planet: ["planet", "わくせい"], rocket: ["rocket", "ロケット"], fire: ["fire", "ほのお"] },
+      svg: `<rect class="p" data-id="sky" x="0" y="0" width="400" height="300"/>
+        <path class="p" data-id="moon" d="M86,34 A44,44 0 1 0 130,108 A34,34 0 1 1 86,34 Z"/>
+        <g data-id="star"><polygon class="p" points="${star(175, 50, 18)}"/><polygon class="p" points="${star(360, 230, 15)}"/><polygon class="p" points="${star(60, 230, 14)}"/><polygon class="p" points="${star(250, 30, 11)}"/></g>
+        <ellipse class="fx" cx="308" cy="96" rx="60" ry="15" fill="none" stroke="${INK}" stroke-width="3"/>
+        <circle class="p" data-id="planet" cx="308" cy="96" r="34"/>
+        <path class="fx" d="M250,98 Q308,124 366,98" fill="none" stroke="${INK}" stroke-width="3"/>
+        <path class="p" data-id="fire" d="M192,252 Q200,292 210,266 Q216,296 226,252 Z"/>
+        <g data-id="rocket"><polygon class="p" points="188,212 168,252 188,252"/><polygon class="p" points="230,212 250,252 230,252"/><path class="p" d="M188,252 L188,170 Q209,108 230,170 L230,252 Z"/></g>
+        <circle class="fx" cx="209" cy="182" r="11" fill="#d0ebff" stroke="${INK}" stroke-width="3"/>`,
+    },
+    room: {
+      name: "🛏️ おへや", parts: { wall: ["wall", "かべ"], floor: ["floor", "ゆか"], window: ["window", "まど"], clock: ["clock", "とけい"], bed: ["bed", "ベッド"], table: ["table", "テーブル"], cup: ["cup", "カップ"], ball: ["ball", "ボール"], cat: ["cat", "ねこ"] },
+      svg: `<rect class="p" data-id="wall" x="0" y="0" width="400" height="212"/>
+        <rect class="p" data-id="floor" x="0" y="212" width="400" height="88"/>
+        <rect class="p" data-id="window" x="40" y="34" width="110" height="78"/>
+        <g class="fx" stroke="${INK}" stroke-width="3"><line x1="95" y1="34" x2="95" y2="112"/><line x1="40" y1="73" x2="150" y2="73"/></g>
+        <circle class="p" data-id="clock" cx="318" cy="66" r="30"/>
+        <g class="fx" stroke="${INK}" stroke-width="3" stroke-linecap="round"><line x1="318" y1="66" x2="318" y2="46"/><line x1="318" y1="66" x2="332" y2="72"/></g>
+        <g data-id="bed"><rect class="p" x="30" y="140" width="16" height="84" rx="3"/><rect class="p" x="46" y="176" width="150" height="32" rx="4"/><rect class="p" x="186" y="196" width="10" height="28"/></g>
+        <ellipse class="fx" cx="72" cy="171" rx="20" ry="8" fill="#fff" stroke="${INK}" stroke-width="3"/>
+        <g data-id="table"><rect class="p" x="250" y="162" width="114" height="12" rx="3"/><rect class="p" x="262" y="174" width="9" height="56"/><rect class="p" x="343" y="174" width="9" height="56"/></g>
+        <path class="fx" d="M312,142 Q326,146 314,158" fill="none" stroke="${INK}" stroke-width="3"/>
+        <path class="p" data-id="cup" d="M286,136 L290,162 L310,162 L314,136 Z"/>
+        <circle class="p" data-id="ball" cx="230" cy="262" r="21"/>
+        <path class="fx" d="M209,262 Q230,250 251,262" fill="none" stroke="${INK}" stroke-width="3"/>
+        <path class="fx" d="M160,266 Q188,262 178,240" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
+        <g data-id="cat"><ellipse class="p" cx="140" cy="268" rx="28" ry="16"/><polygon class="p" points="96,236 100,218 112,232"/><polygon class="p" points="124,232 136,218 136,238"/><circle class="p" cx="116" cy="250" r="19"/></g>
+        <g class="fx" fill="${INK}"><circle cx="109" cy="248" r="2.5"/><circle cx="123" cy="248" r="2.5"/></g>`,
+    },
+  };
+  const COLORS = ["red", "blue", "yellow", "green", "pink", "purple", "orange_c", "brown", "black", "gray", "white"].map((id) => EC.word(id));
+  const ASK_COLORS = COLORS.filter((c) => c.id !== "white");
+  const LEVELS = [{ v: 1, label: "🎨 いろ だけ", sub: "ぬる ところは ひかる" }, { v: 2, label: "🎨＋🏠 いろ と もの", sub: "どこを ぬるかも きく" }];
+  const LABELS = [{ v: true, label: "red あり" }, { v: false, label: "いろ だけ" }];
+  let S = { scene: ST.get("scene", "town"), lv: ST.get("lv", 1), label: ST.get("label", true) };
+
+  function svgOf(scene, fills, cls) {
+    const sc = SCENES[scene];
+    return `<svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg" class="${cls || ""}">${sc.svg}</svg>`;
+  }
+  function applyFills(svg, fills) {
+    EC.$$("[data-id]", svg).forEach((g) => {
+      const f = (fills && fills[g.dataset.id]) || "#ffffff";
+      (g.classList.contains("p") ? [g] : EC.$$(".p", g)).forEach((p) => p.setAttribute("fill", f));
+    });
+  }
+  function thumb(scene, fills) { const d = EC.el("div", "", svgOf(scene)); applyFills(d.firstChild, fills); return d.innerHTML; }
+
+  /* ---------- せってい ---------- */
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🎨 えいご ぬりえ", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const done = ST.get("done", {});
+    const box = EC.$("#optScene"); box.innerHTML = "";
+    Object.keys(SCENES).forEach((k) => {
+      const b = EC.btn("scn" + (S.scene === k ? " on" : ""), thumb(k, ST.get("last", {})[k]) + `${SCENES[k].name} ${done[k] ? `<small>${EC.stars(done[k])}</small>` : ""}`, () => { S.scene = k; ST.set("scene", k); EC.$$(".scn", box).forEach((x) => x.classList.toggle("on", x === b)); });
+      box.appendChild(b);
+    });
+    const put = (id, list, key) => { const d = EC.$(id); d.innerHTML = ""; d.appendChild(EC.choices(list, S[key], (v) => { S[key] = v; ST.set(key, v); })); };
+    put("#optLv", LEVELS, "lv"); put("#optLabel", LABELS, "label");
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+  EC.$("#toGal").addEventListener("click", () => { EC.sfx.tap(); openGallery(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  function start() {
+    const sc = SCENES[S.scene];
+    const ids = Object.keys(sc.parts);
+    // 1つの いろは なるべく 1かいずつ。となりあう ところは おなじ いろに しない
+    const cols = EC.shuffle(ASK_COLORS);
+    const tasks = EC.shuffle(ids).map((id, i) => ({ id, color: cols[i % cols.length] }));
+    G = { scene: S.scene, lv: S.lv, label: S.label, tasks, idx: 0, fills: {}, sel: null, miss: 0, missNow: 0, free: false, done: false, lock: false };
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🎨 " + sc.name, () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    EC.$("#again").onclick = null; EC.$("#again").textContent = "👂 もういちど";
+    EC.$("#canvas").innerHTML = svgOf(S.scene);
+    G.svg = EC.$("#canvas svg");
+    applyFills(G.svg, {});
+    G.svg.addEventListener("pointerdown", (e) => { const t = e.target.closest("[data-id]"); if (t) { e.preventDefault(); tapPart(t.dataset.id, t); } });
+    buildCrayons();
+    setTimeout(ask, 300);
+  }
+  function buildCrayons() {
+    const box = EC.$("#crayons"); box.innerHTML = "";
+    COLORS.forEach((c) => {
+      const b = EC.btn("cr", `<span class="stick" style="--c:${c.c}"></span>${G.label ? `<span class="nm">${c.en}</span>` : ""}`, null);
+      b.dataset.id = c.id;
+      b.setAttribute("aria-label", c.en);
+      b.addEventListener("click", () => pickColor(c, b));
+      box.appendChild(b);
+    });
+  }
+  function task() { return G.tasks[G.idx]; }
+  function partName(id) { return SCENES[G.scene].parts[id][0]; }
+  function sentence(t) { return `Color the ${partName(t.id)} ${t.color.en}.`; }
+  function renderAsk(showText) {
+    const t = task();
+    EC.$("#say").innerHTML = showText
+      ? `🔊 <span class="ec-en">Color the <b style="background:#fff3bf">${partName(t.id)}</b> <b style="background:${t.color.c};color:${/yellow|white|pink|orange/.test(t.color.en) ? INK : "#fff"}">${t.color.en}</b>.</span>`
+      : `🔊 <span>${G.lv === 1 ? "ひかって いる ところを、なにいろで ぬる？" : "どこを なにいろで ぬる？"}</span>`;
+  }
+  async function ask() {
+    if (G.done || G.free) return;
+    const t = task();
+    G.missNow = 0; G.sel = null; selUI();
+    EC.$$(".target", G.svg).forEach((n) => n.classList.remove("target"));
+    if (G.lv === 1) markTarget(t.id);
+    renderAsk(false);
+    await EC.say(sentence(t));
+  }
+  function markTarget(id) { const n = EC.$(`[data-id="${id}"]`, G.svg); if (n) n.classList.add("target"); }
+  EC.$("#say").addEventListener("click", () => { if (G && !G.done && !G.free) EC.say(sentence(task())); });
+  EC.$("#again").addEventListener("click", () => { if (G && !G.done && !G.free) EC.say(sentence(task())); });
+
+  function selUI() { EC.$$(".cr").forEach((b) => b.classList.toggle("sel", !!G.sel && b.dataset.id === G.sel.id)); }
+  function pickColor(c, b) {
+    if (!G || G.done || G.lock) return;
+    G.sel = c; selUI();
+    EC.say(c.en, { rate: 1 });
+    if (!G.free && G.lv === 1) tryPaint(task().id);   // いろ だけ: えらんだら すぐ ぬる
+  }
+  function tapPart(id, node) {
+    if (!G || G.done || G.lock) return;
+    if (G.free) {
+      if (!G.sel) { EC.toast("さきに クレヨンを えらんでね"); return; }
+      paint(id, G.sel.c);
+      EC.say(`${G.sel.en} ${partName(id)}`, { rate: 1 });
+      saveLast();
+      return;
+    }
+    if (G.lv === 1 && id !== task().id) { EC.say(partName(id)); EC.toast("ひかって いる ところを ぬろう"); return; }
+    if (!G.sel) { EC.say(partName(id)); EC.toast("さきに クレヨンを えらんでね"); return; }
+    tryPaint(id, node);
+  }
+  async function tryPaint(id, node) {
+    const t = task();
+    if (id === t.id && G.sel.id === t.color.id) {
+      G.lock = true;
+      paint(id, t.color.c);
+      EC.sfx.paint(); setTimeout(() => EC.sfx.ok(), 200);
+      EC.$$(".target", G.svg).forEach((n) => n.classList.remove("target"));
+      renderAsk(true);
+      await EC.say(`${t.color.en} ${partName(id)}!`);
+      G.idx++; G.lock = false;
+      if (G.idx >= G.tasks.length) complete(); else ask();
+      return;
+    }
+    G.miss++; G.missNow++;
+    EC.sfx.ng();
+    const n = node || EC.$(`[data-id="${id}"]`, G.svg);
+    if (n) { n.classList.add("wrongp"); setTimeout(() => n.classList.remove("wrongp"), 450); }
+    if (id !== t.id) await EC.say(`That's the ${partName(id)}.`);
+    else await EC.say(`That's ${G.sel.en}.`);
+    if (G.missNow >= 2) { markTarget(t.id); renderAsk(true); }
+    await EC.say(sentence(t));
+  }
+  function paint(id, col) {
+    G.fills[id] = col;
+    const g = EC.$(`[data-id="${id}"]`, G.svg);
+    (g.classList.contains("p") ? [g] : EC.$$(".p", g)).forEach((p) => p.setAttribute("fill", col));
+  }
+  function saveLast() { const l = ST.get("last", {}); l[G.scene] = G.fills; ST.set("last", l); }
+  function complete() {
+    const stars = EC.starsFor(G.miss, 3);
+    const done = ST.get("done", {}); if (stars > (done[G.scene] || 0)) { done[G.scene] = stars; ST.set("done", done); }
+    saveLast();
+    EC.sfx.win(); EC.confetti(70);
+    EC.say("Beautiful! Great job!");
+    EC.modal({
+      emoji: "🖼️", title: "できあがり！", stars,
+      html: `<p>まちがい: ${G.miss}かい</p><p>こんどは じゆうに ぬって みよう！<br>ぬった ところの えいごを よむよ。</p>`,
+      buttons: [{ label: "🖍️ じゆうに ぬる", fn: freeMode }, { label: "💾 かざる", cls: "sub", fn: () => { saveWork(); openGallery(); } }],
+    });
+  }
+  function freeMode() {
+    G.free = true;
+    EC.$("#say").innerHTML = `🖍️ じゆうに ぬろう！`;
+    EC.$("#again").textContent = "💾 かざる";
+    EC.$("#again").onclick = () => { saveWork(); openGallery(); };
+  }
+  function saveWork() {
+    const g = ST.get("gallery", []);
+    g.unshift({ scene: G.scene, fills: Object.assign({}, G.fills), t: Date.now() });
+    ST.set("gallery", g.slice(0, 12));
+    G.done = true;
+    EC.sfx.star();
+  }
+
+  /* ---------- ギャラリー ---------- */
+  function openGallery() {
+    EC.show("gallery");
+    const top = EC.$("#galTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🖼️ ギャラリー", () => { renderSetup(); EC.show("setup"); }));
+    const g = ST.get("gallery", []);
+    EC.$("#galNote").textContent = g.length ? `かざった え: ${g.length}まい（さいだい 12まい）` : "まだ かざった えが ないよ。ぬりえを さいごまで ぬって「かざる」を おしてね。";
+    const box = EC.$("#gal"); box.innerHTML = "";
+    g.forEach((w, i) => {
+      const it = EC.el("div", "it", thumb(w.scene, w.fills) + `<div>${SCENES[w.scene].name}　${new Date(w.t).getMonth() + 1}/${new Date(w.t).getDate()}</div>`);
+      const del = EC.btn("del", "🗑️", () => { if (confirm("この えを けしますか？")) { const a = ST.get("gallery", []); a.splice(i, 1); ST.set("gallery", a); openGallery(); } });
+      del.setAttribute("aria-label", "けす");
+      it.appendChild(del);
+      box.appendChild(it);
+    });
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["town-1", "space-2", "room-2"],
+    async play(plan) {
+      const [scene, lv] = plan.split("-");
+      S.scene = scene; S.lv = +lv;
+      start();
+      await EC.wait(400);
+      let k = 0;
+      while (!G.done && G.idx < G.tasks.length && k++ < 60) {
+        await EC.wait(150);
+        if (G.lock) continue;
+        const t = task();
+        if (k % 5 === 2) { EC.$(`.cr[data-id="${t.color.id === "red" ? "blue" : "red"}"]`).click(); await EC.wait(50); if (G.lv === 2) EC.$(`[data-id="${t.id}"]`, G.svg).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await EC.wait(300); continue; }
+        EC.$(`.cr[data-id="${t.color.id}"]`).click();
+        await EC.wait(50);
+        if (G.lv === 2) { const n = EC.$(`[data-id="${t.id}"]`, G.svg); (n.classList.contains("p") ? n : EC.$(".p", n)).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); }
+        await EC.wait(200);
+      }
+      await EC.wait(800);
+      if (!EC.$(".ec-modal")) return "result not shown";
+      EC.$$(".ec-modal .ec-btn")[0].click();   // じゆうに ぬる
+      EC.$(`.cr[data-id="pink"]`).click(); EC.$(`[data-id="sky"]`, G.svg) && EC.$(`[data-id="sky"]`, G.svg).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await EC.wait(300);
+      EC.$("#again").click();
+      await EC.wait(300);
+      return EC.$("#gallery").hidden ? "gallery not shown" : true;
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; EC.$("#again").onclick = null; EC.$("#again").textContent = "👂 もういちど"; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
