@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>じぶんで つくる かるた</title>
+<meta name="description" content="よみふだを かいて、えふだを ゆびで かいて、かぞくの オリジナル かるたを つくろう！ いんさつも できる。">
+<meta name="theme-color" content="#0c8599">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✏️</text></svg>">
+<link rel="stylesheet" href="karuta.css?v=83dcaf4">
+<style>
+  :root { --k-main: #0c8599; --k-main-dark: #085f6d; --k-bg: #e3f6f8; --k-bg2: #cdecf0; --k-edge: #8fd0da; --k-p2: #e8590c; }
+  /* ふだ */
+  .tk { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .tk img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .tk .emo { font-size: 58cqmin; line-height: 1; }
+  .tk .only { font-size: 60cqmin; font-weight: bold; color: #c92a2a; }
+  .tk .h { position: absolute; left: 3cqw; top: 2cqh; width: 26cqw; height: 26cqw; border-radius: 50%; background: #e03131; color: #fff;
+    font-size: 18cqw; font-weight: bold; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 1cqw #fff; }
+  .yomi { font-size: .85em; }
+  .yomi b { color: #e03131; font-size: 1.3em; }
+  .inf-pic { width: 150px; height: 190px; margin: 0 auto 6px; position: relative; container-type: size; border: 2px solid #8fd0da; border-radius: 10px; overflow: hidden; background: #fff; }
+  /* セットの いちらん（じゅんび がめん） */
+  .sets { display: flex; flex-direction: column; gap: 8px; }
+  .setrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .setrow .k-opt { flex: 1; min-width: 200px; text-align: left; }
+  .tool { border: 3px solid var(--k-edge); background: #fff; border-radius: 14px; font-size: 18px; font-weight: bold; padding: 8px 12px; min-height: 52px; }
+  .tool.main { border-color: var(--k-main); color: var(--k-main); }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  /* へんしゅう */
+  .ed { position: fixed; inset: 0; z-index: 35; background: var(--k-bg); display: flex; flex-direction: column; }
+  .ed .k-bar input { flex: 1; min-width: 0; font: inherit; font-size: 20px; font-weight: bold; border: 0; border-radius: 12px; padding: 8px 12px; }
+  .ed-list { flex: 1; overflow: auto; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px; align-content: flex-start; justify-content: center; }
+  .ed-card { width: 120px; display: flex; flex-direction: column; gap: 4px; align-items: center; border: 0; background: none; padding: 0; }
+  .ed-card .k-mini { --mini-w: 120px; }
+  .ed-card span { font-size: 14px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ed-add { width: 120px; height: 150px; border: 4px dashed var(--k-edge); border-radius: 10px; background: #fff; font-size: 22px; font-weight: bold; color: var(--k-main); }
+  .ed-foot { flex: none; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  /* ふだを かく */
+  .draw { width: min(560px, 96vw); gap: 8px; }
+  .draw label { font-size: 18px; font-weight: bold; align-self: flex-start; }
+  .draw input[type=text] { width: 100%; font: inherit; font-size: 20px; padding: 10px 12px; border: 3px solid var(--k-edge); border-radius: 14px; }
+  .cv-wrap { position: relative; width: min(300px, 70vw, 42vh); aspect-ratio: 4 / 5; }
+  .cv-wrap canvas { width: 100%; height: 100%; border: 3px solid var(--k-edge); border-radius: 12px; background: #fff; touch-action: none; display: block; }
+  .cv-wrap .h { position: absolute; left: 6px; top: 6px; width: 54px; height: 54px; border-radius: 50%; background: #e03131; color: #fff; font-size: 34px;
+    font-weight: bold; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: .9; }
+  .pal { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .pal button { width: 46px; height: 46px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #ced4da; padding: 0; font-size: 22px; }
+  .pal button.on { box-shadow: 0 0 0 4px var(--k-main); }
+  .msg { color: #c92a2a; font-weight: bold; min-height: 1.2em; }
+  #print { display: none; }
+  @media print {
+    @page { size: A4; margin: 10mm; }
+    html, body { overflow: visible !important; height: auto !important; background: #fff !important; }
+    body > *:not(#print) { display: none !important; }
+    #print { display: block; }
+    .pg { break-after: page; }
+    .pg:last-child { break-after: auto; }
+    .pg h3 { margin: 0 0 3mm; font-size: 12pt; text-align: center; }
+    .pgg { display: grid; grid-template-columns: repeat(3, 58mm); grid-auto-rows: 78mm; gap: 4mm; justify-content: center; }
+    .pc { border: 1px dashed #999; border-radius: 3mm; position: relative; overflow: hidden; container-type: size; }
+    .pc.y { display: flex; align-items: center; justify-content: center; padding: 6mm; font-size: 15pt; font-weight: bold; line-height: 1.6; text-align: left; }
+    .pc.y .hy { position: absolute; left: 3mm; top: 3mm; font-size: 20pt; color: #c92a2a; border: 2px solid #c92a2a; border-radius: 50%; width: 12mm; height: 12mm; display: flex; align-items: center; justify-content: center; }
+  }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div id="print"></div>
+<script src="karuta.js?v=83dcaf4"></script>
+<script>
+"use strict";
+const MAX_CARDS = 24, MAX_SETS = 5, KEY = "tsukuru-karuta:v1";
+const COLORS = ["#212529", "#e03131", "#1c7ed6", "#2f9e44", "#f59f00", "#ae3ec9"];
+const esc = Karuta.esc;
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/** よみふだの あたまの もじ（すきま・きごうは とばす） */
+function headOf(t) { const m = Array.from(String(t || "").trim()).find((ch) => !/[\s、。！？!?「」・ー〜]/.test(ch)); return m || "？"; }
+
+/* はじめての ひとの ための おためし セット（えは えもじ。なおせば じぶんの えに なる） */
+const SAMPLE = {
+  name: "おためし どうぶつ", cards: [
+    ["いぬが わんわん おさんぽ だいすき", "🐶"], ["ねこが ごろごろ ひなたぼっこ", "🐱"], ["うさぎが ぴょんぴょん にんじん たべた", "🐰"],
+    ["ぞうさんの おはなは ながい ながい", "🐘"], ["かえるが けろけろ あめが すき", "🐸"], ["ぱんだが ささを もぐもぐ", "🐼"],
+    ["ひよこが ぴよぴよ おかあさんと いっしょ", "🐥"], ["くまさん もりで はちみつ さがし", "🐻"],
+  ].map(([t, e]) => ({ id: uid(), t, emo: e })),
+};
+
+/* ---------- ほぞん（えが おおきいので いっぱいに なったら しらせる） ---------- */
+function st() { const s = Karuta.store(); if (!s.sets) { s.sets = [Object.assign({ id: uid() }, SAMPLE)]; persist(); } return s; }
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(Karuta.store())); return true; }
+  catch (e) { return false; }
+}
+function sets() { return st().sets; }
+function curSet() { const S = Karuta.settings(); return sets().find((x) => x.id === S.set) || sets()[0] || null; }
+function selectSet(id) { const S = Karuta.settings(); S.set = id; st().settings = S; persist(); }
+
+/* ---------- ふだの え ---------- */
+function picHTML(c) {
+  if (c.img) return `<img src="${c.img}" alt="">`;
+  if (c.emo) return `<span class="emo">${esc(c.emo)}</span>`;
+  return `<span class="only">${esc(headOf(c.t))}</span>`;
+}
+function faceHTML(c) { return `<div class="tk">${picHTML(c)}${c.img || c.emo ? `<span class="h">${esc(headOf(c.t))}</span>` : ""}</div>`; }
+
+/* ---------- じゅんび がめんの セット いちらん ---------- */
+function setupExtra(box, S, rerender) {
+  const all = sets();
+  if (!S.set || !all.some((x) => x.id === S.set)) S.set = all[0] ? all[0].id : null;
+  box.innerHTML = `<h2>どの かるたで あそぶ？</h2><div class="sets"></div><div class="tools"></div>`;
+  const list = box.querySelector(".sets");
+  all.forEach((x) => {
+    const row = document.createElement("div");
+    row.className = "setrow";
+    const b = document.createElement("button");
+    b.className = "k-opt" + (x.id === S.set ? " on" : "");
+    b.innerHTML = `🎴 ${esc(x.name)} <small>${x.cards.length}まい</small>`;
+    b.addEventListener("click", () => { selectSet(x.id); Karuta.sfx.tap(); rerender(); });
+    const e = document.createElement("button");
+    e.className = "tool main"; e.textContent = "✏️ つくる・なおす";
+    e.addEventListener("click", () => { selectSet(x.id); openEditor(x.id); });
+    row.appendChild(b); row.appendChild(e);
+    list.appendChild(row);
+  });
+  const tools = box.querySelector(".tools");
+  const tool = (txt, fn, dis) => { const b = document.createElement("button"); b.className = "tool"; b.textContent = txt; b.disabled = !!dis; b.addEventListener("click", fn); tools.appendChild(b); };
+  tool("➕ あたらしい かるた", () => {
+    const x = { id: uid(), name: "かるた " + (all.length + 1), cards: [] };
+    all.push(x); selectSet(x.id);
+    if (!persist()) { all.pop(); full(); return; }
+    openEditor(x.id);
+  }, all.length >= MAX_SETS);
+  const cur = curSet();
+  tool("🖨 いんさつ", () => printSet(cur), !cur || !cur.cards.length);
+  tool("💾 かきだす", () => exportSet(cur), !cur);
+  tool("📂 よみこむ", importSet, all.length >= MAX_SETS);
+  if (all.length >= MAX_SETS) box.appendChild(Object.assign(document.createElement("div"), { className: "k-note", textContent: `かるたは ${MAX_SETS}こ まで。あたらしく つくるときは ✏️ から いらない かるたを けしてね。` }));
+}
+function full() { alert("ほぞんする ばしょが いっぱいです。いらない かるたや ふだを けしてね。"); }
+
+/* ---------- へんしゅう がめん ---------- */
+function openEditor(setId) {
+  const x = sets().find((s) => s.id === setId);
+  if (!x) return;
+  const ed = document.createElement("div");
+  ed.className = "ed";
+  ed.innerHTML = `<div class="k-bar"><button class="k-pill back">← もどる</button><input type="text" maxlength="20" aria-label="かるたの なまえ"></div>
+    <div class="ed-list"></div>
+    <div class="ed-foot"><button class="tool del">🗑 この かるたを けす</button></div>`;
+  const name = ed.querySelector("input");
+  name.value = x.name;
+  name.addEventListener("change", () => { x.name = name.value.trim() || "なまえなし"; persist(); });
+  ed.querySelector(".back").addEventListener("click", () => { x.name = name.value.trim() || "なまえなし"; persist(); ed.remove(); Karuta.rerender(); });
+  ed.querySelector(".del").addEventListener("click", () => {
+    if (!confirm(`「${x.name}」を けしますか？（もとに もどせません）`)) return;
+    const all = sets(); all.splice(all.indexOf(x), 1); persist(); ed.remove(); Karuta.rerender();
+  });
+  const render = () => {
+    const list = ed.querySelector(".ed-list");
+    list.innerHTML = "";
+    x.cards.forEach((c) => {
+      const b = document.createElement("button");
+      b.className = "ed-card";
+      b.innerHTML = `<div class="k-mini" style="--mini-h:150px">${faceHTML(c)}</div><span>${esc(c.t || "（よみふだ なし）")}</span>`;
+      b.addEventListener("click", () => openCard(x, c, render));
+      list.appendChild(b);
+    });
+    if (x.cards.length < MAX_CARDS) {
+      const a = document.createElement("button");
+      a.className = "ed-add"; a.innerHTML = `➕<br>ふだを<br>ふやす<br><small>${x.cards.length}/${MAX_CARDS}</small>`;
+      a.addEventListener("click", () => openCard(x, null, render));
+      list.appendChild(a);
+    }
+  };
+  render();
+  document.body.appendChild(ed);
+}
+
+/* ---------- 1まいを かく ---------- */
+function openCard(set, card, done) {
+  const isNew = !card;
+  const ov = document.createElement("div");
+  ov.className = "k-overlay";
+  ov.style.zIndex = 50;
+  ov.innerHTML = `<div class="k-panel draw">
+    <label>① よみふだ（ひらがなで かこう）</label>
+    <input type="text" maxlength="40" placeholder="れい：いぬが わんわん おさんぽ だいすき">
+    <label>② えふだ（ゆびで かこう）</label>
+    <div class="cv-wrap"><canvas width="320" height="400"></canvas><div class="h"></div></div>
+    <div class="pal"></div>
+    <div class="pal tools2"></div>
+    <div class="msg"></div>
+    <div class="k-row"><button class="k-go sub cancel">やめる</button>${isNew ? "" : '<button class="k-go sub delc">🗑 けす</button>'}<button class="k-go save">✅ できた</button></div></div>`;
+  document.body.appendChild(ov);
+  const input = ov.querySelector("input"), cv = ov.querySelector("canvas"), hEl = ov.querySelector(".h"), msg = ov.querySelector(".msg");
+  const ctx = cv.getContext("2d");
+  input.value = card ? card.t : "";
+  const upd = () => { hEl.textContent = headOf(input.value); };
+  input.addEventListener("input", upd); upd();
+  // え の じゅんび
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (card && card.img) { const im = new Image(); im.onload = () => { ctx.drawImage(im, 0, 0, cv.width, cv.height); snap(); }; im.src = card.img; }
+  else if (card && card.emo) { ctx.font = "200px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(card.emo, cv.width / 2, cv.height / 2 + 10); }
+  let color = COLORS[0], width = 8, erase = false, drawing = false, last = null, drew = !!(card && (card.img || card.emo));
+  const undo = [];
+  function snap() { undo.push(ctx.getImageData(0, 0, cv.width, cv.height)); if (undo.length > 20) undo.shift(); }
+  snap();
+  // いろ・ふとさ・けしごむ
+  const pal = ov.querySelector(".pal"), t2 = ov.querySelector(".tools2");
+  const mark = () => { pal.querySelectorAll("button").forEach((b) => b.classList.toggle("on", !erase && b.dataset.c === color)); t2.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === (erase ? "erase" : "w" + width))); };
+  COLORS.forEach((c) => { const b = document.createElement("button"); b.style.background = c; b.dataset.c = c; b.setAttribute("aria-label", "いろ"); b.addEventListener("click", () => { color = c; erase = false; mark(); }); pal.appendChild(b); });
+  [["w4", "✏️", () => { width = 4; erase = false; }], ["w12", "🖌️", () => { width = 12; erase = false; }], ["erase", "🧽", () => { erase = true; }],
+    ["undo", "↩️", () => { if (undo.length > 1) { undo.pop(); ctx.putImageData(undo[undo.length - 1], 0, 0); } }],
+    ["clear", "🗑", () => { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); snap(); drew = false; }]].forEach(([k, txt, fn]) => {
+    const b = document.createElement("button"); b.dataset.k = k; b.textContent = txt; b.style.background = "#fff";
+    b.setAttribute("aria-label", { w4: "ほそい", w12: "ふとい", erase: "けしごむ", undo: "ひとつ もどす", clear: "ぜんぶ けす" }[k]);
+    b.addEventListener("click", () => { fn(); mark(); }); t2.appendChild(b);
+  });
+  mark();
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); drawing = true; last = pos(e); line(last, last); });
+  cv.addEventListener("pointermove", (e) => { if (!drawing) return; e.preventDefault(); const p = pos(e); line(last, p); last = p; });
+  const end = () => { if (drawing) { drawing = false; snap(); } };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  function line(a, b) {
+    ctx.strokeStyle = erase ? "#fff" : color; ctx.lineWidth = erase ? 28 : width; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0] + 0.01, b[1]); ctx.stroke();
+    if (!erase) drew = true;
+  }
+  ov.querySelector(".cancel").addEventListener("click", () => ov.remove());
+  if (!isNew) ov.querySelector(".delc").addEventListener("click", () => {
+    if (!confirm("この ふだを けしますか？")) return;
+    set.cards.splice(set.cards.indexOf(card), 1); persist(); ov.remove(); done();
+  });
+  ov.querySelector(".save").addEventListener("click", () => {
+    const t = input.value.trim();
+    if (!t) { msg.textContent = "よみふだを かいてね"; input.focus(); return; }
+    // えは ちいさくした JPEG に して ほぞん（ばしょを とらない ように）
+    const small = document.createElement("canvas"); small.width = 240; small.height = 300;
+    const sx = small.getContext("2d"); sx.fillStyle = "#fff"; sx.fillRect(0, 0, 240, 300); sx.drawImage(cv, 0, 0, 240, 300);
+    const img = drew ? small.toDataURL("image/jpeg", 0.8) : "";
+    const before = card ? { t: card.t, img: card.img, emo: card.emo } : null;
+    const c = card || { id: uid() };
+    c.t = t; c.img = img; delete c.emo;
+    if (isNew) set.cards.push(c);
+    if (!persist()) {
+      if (isNew) set.cards.pop(); else Object.assign(c, before);
+      msg.textContent = "ほぞんする ばしょが いっぱいです。いらない ふだを けしてね。";
+      return;
+    }
+    ov.remove(); done();
+  });
+}
+
+/* ---------- かきだし・よみこみ ---------- */
+function exportSet(x) {
+  const data = JSON.stringify({ app: "tsukuru-karuta", v: 1, name: x.name, cards: x.cards.map((c) => ({ t: c.t, img: c.img || "", emo: c.emo || "" })) });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  a.download = "karuta-" + x.name.replace(/[\\/:*?"<>|\s]/g, "_") + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function importSet() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".json,application/json";
+  inp.addEventListener("change", () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const d = JSON.parse(r.result);
+        if (!d || d.app !== "tsukuru-karuta" || !Array.isArray(d.cards)) throw new Error("bad");
+        const cards = d.cards.slice(0, MAX_CARDS).filter((c) => c && typeof c.t === "string").map((c) => ({
+          id: uid(), t: c.t.slice(0, 40),
+          img: typeof c.img === "string" && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(c.img) ? c.img : "",
+          emo: typeof c.emo === "string" ? c.emo.slice(0, 8) : "",
+        }));
+        const x = { id: uid(), name: String(d.name || "よみこんだ かるた").slice(0, 20), cards };
+        sets().push(x); selectSet(x.id);
+        if (!persist()) { sets().pop(); full(); }
+        Karuta.rerender();
+      } catch (e) { alert("この ファイルは よみこめませんでした（じぶんで つくる かるた で かきだした ファイルを えらんでね）"); }
+    };
+    r.readAsText(f);
+  });
+  inp.click();
+}
+
+/* ---------- いんさつ（A4 に 9まいずつ。えふだ → よみふだ の じゅん） ---------- */
+function printSet(x) {
+  const P = document.getElementById("print");
+  const pages = [];
+  for (let i = 0; i < x.cards.length; i += 9) pages.push(x.cards.slice(i, i + 9));
+  P.innerHTML = pages.map((pg, i) => `<div class="pg"><h3>${esc(x.name)} えふだ ${i + 1}</h3><div class="pgg">${pg.map((c) => `<div class="pc">${faceHTML(c)}</div>`).join("")}</div></div>`).join("") +
+    pages.map((pg, i) => `<div class="pg"><h3>${esc(x.name)} よみふだ ${i + 1}</h3><div class="pgg">${pg.map((c) => `<div class="pc y"><span class="hy">${esc(headOf(c.t))}</span>${esc(c.t)}</div>`).join("")}</div></div>`).join("");
+  setTimeout(() => window.print(), 100);
+}
+
+/* ---------- かるた エンジン ---------- */
+Karuta.init({
+  id: "tsukuru-karuta",
+  title: "✏️ じぶんで<br>つくる かるた",
+  lead: "よみふだを かいて、えふだを ゆびで かこう。<br>かぞくの オリジナル かるたで あそべるよ！",
+  cardAspect: 0.8,
+  options: [],
+  setupExtra,
+  extraFirst: true,
+  canStart(s) {
+    const x = curSet();
+    if (!x) return "✏️ まず かるたを つくってね";
+    if (x.cards.length < 3) return "ふだが 3まい いじょう あると あそべるよ（✏️ つくる・なおす で ふやしてね）";
+    return null;
+  },
+  pool: () => (curSet() ? curSet().cards : []),
+  face: (c) => faceHTML(c),
+  prompt(c, s) {
+    const t = c.t, h = headOf(t), i = t.indexOf(h);
+    const marked = esc(t.slice(0, i)) + `<b>${esc(h)}</b>` + esc(t.slice(i + h.length));
+    return {
+      show: s.mode === "practice" ? `<div class="yomi">${marked}</div>` : "🗣️ よむよ…",
+      text: s.mode === "practice" ? "" : t,
+      speak: [{ text: t, rate: s.mode === "practice" ? 0.85 : 0.95 }],
+    };
+  },
+  info: (c) => `<div class="inf-pic">${faceHTML(c)}</div><div>${esc(c.t)}</div>`,
+  note(s) {
+    const x = curSet();
+    return x ? `いま えらんでいる かるた：<b>${esc(x.name)}</b>（${x.cards.length}まい）` + (x.cards.length && x.cards.length < (+s.count || 6) ? `<br>※ ふだが ${x.cards.length}まい なので ${x.cards.length}まいで あそぶよ` : "") : "";
+  },
+});
+</script>
+</body>
+</html>

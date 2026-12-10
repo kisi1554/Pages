@@ -27,7 +27,7 @@
      statKey(s) → せいかいりつを わけて きろくする キー（しょうりゃく可）
      zukan()    → [{ label, cards }]  ずかんの タブ
      zukanTap(card) → ずかんで ふだを おした とき（しょうりゃく＝prompt を よむ）
-     setupExtra(el, s, rerender) → じゅんび がめんに じぶんの UI を たす（しょうりゃく可）
+     setupExtra(el, s, rerender) → じゅんび がめんに じぶんの UI を たす（しょうりゃく可。extraFirst: true なら せっていの まえに）
      note(s, store) → じゅんび がめんの したに だす HTML
    })
    ============================================================= */
@@ -203,6 +203,8 @@
     root.appendChild(el("h1", null, cfg.title));
     if (cfg.lead) root.appendChild(el("p", "k-lead", cfg.lead));
     fixSettings();
+    const extraBox = () => { if (!cfg.setupExtra) return; const box = el("div", "k-box"); cfg.setupExtra(box, S, renderSetup); if (box.childNodes.length) root.appendChild(box); };
+    if (cfg.extraFirst) extraBox();
     allOptions().forEach((o) => {
       if (o.show && !o.show(S)) return;
       const box = el("div", "k-box"), opts = el("div", "k-opts");
@@ -215,7 +217,7 @@
       box.appendChild(opts);
       root.appendChild(box);
     });
-    if (cfg.setupExtra) { const box = el("div", "k-box"); cfg.setupExtra(box, S, renderSetup); if (box.childNodes.length) root.appendChild(box); }
+    if (!cfg.extraFirst) extraBox();
     let msg = null;
     if (cfg.needsSound && !K.soundOn()) msg = "🔇 おとが オフに なっているよ。みぎうえの ボタンで おとを オンに してね。";
     else if (cfg.canStart) msg = cfg.canStart(S);
