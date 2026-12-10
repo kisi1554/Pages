@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご かるた</title>
+<meta name="description" content="「apple!」えいごを きいて えの ふだを とる！ どうぶつ・たべもの・いろ など 60ご の えいご かるた。">
+<meta name="theme-color" content="#d6336c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍎</text></svg>">
+<link rel="stylesheet" href="karuta.css?v=e36de21">
+<style>
+  :root { --k-main: #d6336c; --k-main-dark: #9c2350; --k-bg: #fbe4ec; --k-bg2: #f5cfdc; --k-edge: #eaa3bd; --k-p2: #1c7ed6; }
+  .ef { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 58cqmin; line-height: 1; }
+  .ef .swatch { width: 70cqmin; height: 70cqmin; border-radius: 50%; border: 1.5cqmin solid rgba(0,0,0,.15); }
+  .ef .num { font-weight: bold; color: #d6336c; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif; }
+  .en { font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Segoe UI", sans-serif; }
+  .listen { font-size: 1.05em; }
+  .listen b { display: inline-block; animation: wob 1s infinite; }
+  @keyframes wob { 50% { transform: scale(1.15) rotate(-8deg); } }
+  .inf-pic { width: 110px; height: 110px; margin: 0 auto; position: relative; container-type: size; }
+  .inf-w { font-size: 40px; color: #d6336c; }
+  .inf-j { font-size: 18px; color: #868e96; font-weight: normal; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<script src="karuta.js?v=e36de21"></script>
+<script>
+"use strict";
+/* テーマ｜えいご｜え（えもじ / #いろ / 数字）｜にほんごの いみ */
+const WORDS = `
+animal|dog|🐶|いぬ
+animal|cat|🐱|ねこ
+animal|rabbit|🐰|うさぎ
+animal|bear|🐻|くま
+animal|lion|🦁|ライオン
+animal|elephant|🐘|ぞう
+animal|monkey|🐵|さる
+animal|pig|🐷|ぶた
+animal|cow|🐮|うし
+animal|frog|🐸|かえる
+food|apple|🍎|りんご
+food|banana|🍌|バナナ
+food|grapes|🍇|ぶどう
+food|orange|🍊|オレンジ
+food|strawberry|🍓|いちご
+food|bread|🍞|パン
+food|egg|🥚|たまご
+food|milk|🥛|ぎゅうにゅう
+food|rice|🍚|ごはん
+food|cake|🍰|ケーキ
+color|red|#e03131|あか
+color|blue|#1c7ed6|あお
+color|yellow|#fcc419|きいろ
+color|green|#2f9e44|みどり
+color|pink|#f783ac|ピンク
+color|purple|#7048e8|むらさき
+color|black|#212529|くろ
+color|white|#ffffff|しろ
+color|brown|#8b5a2b|ちゃいろ
+color|gray|#adb5bd|はいいろ
+ride|car|🚗|くるま
+ride|bus|🚌|バス
+ride|train|🚃|でんしゃ
+ride|bike|🚲|じてんしゃ
+ride|ship|🚢|ふね
+ride|airplane|✈️|ひこうき
+ride|taxi|🚕|タクシー
+ride|truck|🚚|トラック
+ride|rocket|🚀|ロケット
+ride|helicopter|🚁|ヘリコプター
+number|one|1|いち
+number|two|2|に
+number|three|3|さん
+number|four|4|よん
+number|five|5|ご
+number|six|6|ろく
+number|seven|7|なな
+number|eight|8|はち
+number|nine|9|きゅう
+number|ten|10|じゅう
+body|eye|👁️|め
+body|ear|👂|みみ
+body|nose|👃|はな
+body|mouth|👄|くち
+body|hand|✋|て
+body|foot|🦶|あし
+body|leg|🦵|あし（ももから した）
+body|tooth|🦷|は
+body|arm|💪|うで
+body|tongue|👅|した`;
+const CARDS = WORDS.trim().split("\n").map((l) => { const [t, w, p, j] = l.split("|"); return { id: w + "@" + t, t, w, p, j }; });
+const THEMES = [
+  { v: "all", label: "🌈 ぜんぶ", sub: "60ご" },
+  { v: "animal", label: "🐶 どうぶつ" }, { v: "food", label: "🍎 たべもの" }, { v: "color", label: "🎨 いろ" },
+  { v: "ride", label: "🚗 のりもの" }, { v: "number", label: "🔢 かず" }, { v: "body", label: "👂 からだ" },
+];
+const pic = (c) => {
+  if (c.t === "color") return `<div class="swatch" style="background:${c.p}"></div>`;
+  if (c.t === "number") return `<div class="num">${c.p}</div>`;
+  return c.p;
+};
+
+Karuta.init({
+  id: "eigo-karuta",
+  title: "🍎 えいご かるた",
+  lead: "えいごを よく きいてね。<br>「apple!」なら 🍎 の ふだを タッチ！",
+  cardAspect: 0.78,
+  options: [{ key: "theme", label: "テーマ", def: "animal", choices: THEMES.map((t) => ({ v: t.v, label: t.label, sub: t.sub || "10ご" })) }],
+  pool: (s) => CARDS.filter((c) => s.theme === "all" || c.t === s.theme),
+  // おなじ えいご（orange の いろと くだもの など）は いっしょに ださない
+  conflict: (a, b) => a.w === b.w,
+  face: (c) => `<div class="ef">${pic(c)}</div>`,
+  prompt(c, s) {
+    const items = s.mode === "practice"
+      ? [{ text: c.w, lang: "en", rate: 0.65 }, { text: c.w, lang: "en", rate: 0.65 }]
+      : [{ text: c.w, lang: "en", rate: 0.85 }];
+    return { show: `<div class="listen"><b>👂</b> English</div>`, text: c.w, speak: items };
+  },
+  info: (c) => `<div class="inf-pic"><div class="ef">${pic(c)}</div></div><div class="inf-w en">${c.w}</div><div class="inf-j">${c.j}</div>`,
+  statKey: (s) => s.theme,
+  zukan: () => THEMES.slice(1).map((t) => ({ label: t.label, cards: CARDS.filter((c) => c.t === t.v) })),
+  zukanTap(c) {
+    const ov = document.createElement("div");
+    ov.className = "k-overlay";
+    ov.innerHTML = `<div class="k-panel">${this.info(c)}<button class="k-go sub">🔁 もういちど きく</button></div>`;
+    const say = () => { if (Karuta.canSpeak("en")) Karuta.speak([{ text: c.w, lang: "en", rate: 0.75 }]); };
+    ov.querySelector("button").addEventListener("click", (e) => { e.stopPropagation(); say(); });
+    ov.addEventListener("click", () => ov.remove());
+    document.body.appendChild(ov);
+    say();
+  },
+  note(s, st) {
+    let h = "";
+    if (!("speechSynthesis" in window)) h = "⚠️ この ブラウザは よみあげが できないので、えいごは もじで でるよ。";
+    else if (!Karuta.hasEnglishVoice() && window.speechSynthesis.getVoices().length) h = "⚠️ この たんまつには えいごの こえが ないので、えいごは もじで でるよ。（せっていで えいごの こえを ついかすると きこえるよ）";
+    const x = (st.stats || {})[s.theme];
+    if (x && x.n) h += (h ? "<br>" : "") + `この テーマの せいかいりつ：${Math.round((x.ok / x.n) * 100)}%（${x.n}もん）`;
+    return h;
+  },
+});
+// えいごの こえは あとから とどく ことが あるので、とどいたら じゅんび がめんを かきなおす
+if (window.speechSynthesis) {
+  try { window.speechSynthesis.addEventListener("voiceschanged", () => { if (!document.getElementById("k-setup").hidden) setTimeout(Karuta.rerender, 50); }); } catch (e) { /* */ }
+}
+</script>
+</body>
+</html>
