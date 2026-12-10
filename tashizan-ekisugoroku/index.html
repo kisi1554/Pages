@@ -77,6 +77,8 @@
     border-radius: 14px; background: #fff; border: 4px dashed #ffa94d; }
   .ansbox.ok { border-style: solid; border-color: #2f9e44; background: #ebfbee; }
   #msg { font-size: clamp(18px, 3vh, 26px); min-height: 1.4em; text-align: center; }
+  .here { font-size: clamp(17px, 2.6vh, 22px); background: #fff; border-radius: 999px; padding: 2px 14px; }
+  .here rt { font-size: 55%; }
   .qkind { font-size: 18px; background: #e7f5ff; color: #1864ab; border-radius: 999px; padding: 2px 12px; display: none; }
   .qkind.on { display: inline-block; }
   .dicebtn { width: clamp(92px, 15vh, 130px); height: clamp(92px, 15vh, 130px); border-radius: 22px; border: none;
@@ -199,7 +201,7 @@
 <section id="game" class="screen">
   <div class="top">
     <button class="icobtn" id="homeBtn" aria-label="もどる">🏠</button>
-    <div class="ttl" id="lineName">にじいろせん</div>
+    <div class="ttl" id="lineName"></div>
     <span class="score" id="turnInfo"></span>
     <button class="icobtn" id="snd" aria-label="おと">🔊</button>
   </div>
@@ -209,6 +211,7 @@
   </div>
   <div class="panel">
     <div class="qside">
+      <div class="here" id="here"></div>
       <span class="qkind" id="qkind">🔁 ふくしゅう もんだい</span>
       <div class="eq" id="eq">
         <span id="qa">1</span><span class="op">＋</span><span id="qb">?</span><span class="op">＝</span><span class="ansbox" id="ans"></span>
@@ -233,17 +236,44 @@
 /* ================= せってい ================= */
 var LS_KEY = 'tashizan-ekisugoroku-v1';
 var LEVELS = [
-  { name: 'はじめて', icon: '🎲', max: 3, goal: 20, card: false, desc: 'サイコロ 1〜3・20えき' },
-  { name: 'ふつう', icon: '🎲', max: 6, goal: 30, card: false, desc: 'サイコロ 1〜6・30えき' },
-  { name: 'カード', icon: '🃏', max: 10, goal: 30, card: true, desc: 'すうじカード 1〜10・30えき' }
+  { name: 'はじめて', icon: '🎲', max: 3, card: false, desc: 'サイコロ 1〜3' },
+  { name: 'ふつう', icon: '🎲', max: 6, card: false, desc: 'サイコロ 1〜6' },
+  { name: 'カード', icon: '🃏', max: 10, card: true, desc: 'すうじカード 1〜10' }
 ];
 var PASS_RATE = 0.9, PASS_MS = 3000, PASS_GAMES = 3, SLOW_MS = 6000;
+/* じつざいの ろせん（えきナンバリングの じゅん）。[かんじ, よみ] */
+var RAIL = {
+  toyoko: { name: 'とうきゅう とうよこせん', kanji: '東急東横線', mark: 'TY', color: '#da0442', st: '渋谷/しぶや 代官山/だいかんやま 中目黒/なかめぐろ 祐天寺/ゆうてんじ 学芸大学/がくげいだいがく 都立大学/とりつだいがく 自由が丘/じゆうがおか 田園調布/でんえんちょうふ 多摩川/たまがわ 新丸子/しんまるこ 武蔵小杉/むさしこすぎ 元住吉/もとすみよし 日吉/ひよし 綱島/つなしま 大倉山/おおくらやま 菊名/きくな 妙蓮寺/みょうれんじ 白楽/はくらく 東白楽/ひがしはくらく 反町/たんまち 横浜/よこはま' },
+  dt: { name: 'とうきゅう でんえんとしせん', kanji: '東急田園都市線', mark: 'DT', color: '#20a288', st: '渋谷/しぶや 池尻大橋/いけじりおおはし 三軒茶屋/さんげんぢゃや 駒沢大学/こまざわだいがく 桜新町/さくらしんまち 用賀/ようが 二子玉川/ふたこたまがわ 二子新地/ふたこしんち 高津/たかつ 溝の口/みぞのくち 梶が谷/かじがや 宮崎台/みやざきだい 宮前平/みやまえだいら 鷺沼/さぎぬま たまプラーザ/たまプラーザ あざみ野/あざみの 江田/えだ 市が尾/いちがお 藤が丘/ふじがおか 青葉台/あおばだい 田奈/たな 長津田/ながつた つくし野/つくしの すずかけ台/すずかけだい 南町田グランベリーパーク/みなみまちだグランベリーパーク つきみ野/つきみの 中央林間/ちゅうおうりんかん' },
+  yamanote: { name: 'JR やまのてせん', kanji: 'JR山手線', mark: 'JY', color: '#7ac143', st: '東京/とうきょう 神田/かんだ 秋葉原/あきはばら 御徒町/おかちまち 上野/うえの 鶯谷/うぐいすだに 日暮里/にっぽり 西日暮里/にしにっぽり 田端/たばた 駒込/こまごめ 巣鴨/すがも 大塚/おおつか 池袋/いけぶくろ 目白/めじろ 高田馬場/たかだのばば 新大久保/しんおおくぼ 新宿/しんじゅく 代々木/よよぎ 原宿/はらじゅく 渋谷/しぶや 恵比寿/えびす 目黒/めぐろ 五反田/ごたんだ 大崎/おおさき 品川/しながわ 高輪ゲートウェイ/たかなわゲートウェイ 田町/たまち 浜松町/はままつちょう 新橋/しんばし 有楽町/ゆうらくちょう' },
+  blue: { name: 'よこはま しえいちかてつ ブルーライン', kanji: '横浜市営地下鉄ブルーライン', mark: 'B', color: '#0070c0', st: '湘南台/しょうなんだい 下飯田/しもいいだ 立場/たてば 中田/なかだ 踊場/おどりば 戸塚/とつか 舞岡/まいおか 下永谷/しもながや 上永谷/かみながや 港南中央/こうなんちゅうおう 上大岡/かみおおおか 弘明寺/ぐみょうじ 蒔田/まいた 吉野町/よしのちょう 阪東橋/ばんどうばし 伊勢佐木長者町/いせざきちょうじゃまち 関内/かんない 桜木町/さくらぎちょう 高島町/たかしまちょう 横浜/よこはま 三ツ沢下町/みつざわしもちょう 三ツ沢上町/みつざわかみちょう 片倉町/かたくらちょう 岸根公園/きしねこうえん 新横浜/しんよこはま 北新横浜/きたしんよこはま 新羽/にっぱ 仲町台/なかまちだい センター南/センターみなみ センター北/センターきた 中川/なかがわ あざみ野/あざみの' },
+  meguro: { name: 'とうきゅう めぐろせん', kanji: '東急目黒線', mark: 'MG', color: '#009cd2', st: '目黒/めぐろ 不動前/ふどうまえ 武蔵小山/むさしこやま 西小山/にしこやま 洗足/せんぞく 大岡山/おおおかやま 奥沢/おくさわ 田園調布/でんえんちょうふ 多摩川/たまがわ 新丸子/しんまるこ 武蔵小杉/むさしこすぎ 元住吉/もとすみよし 日吉/ひよし' },
+  sotetsu: { name: 'そうてつ ほんせん', kanji: '相鉄本線', mark: 'SO', color: '#1e4c9a', st: '横浜/よこはま 平沼橋/ひらぬまばし 西横浜/にしよこはま 天王町/てんのうちょう 星川/ほしかわ 和田町/わだまち 上星川/かみほしかわ 西谷/にしや 鶴ケ峰/つるがみね 二俣川/ふたまたがわ 希望ケ丘/きぼうがおか 三ツ境/みつきょう 瀬谷/せや 大和/やまと 相模大塚/さがみおおつか さがみ野/さがみの かしわ台/かしわだい 海老名/えびな' },
+  ginza: { name: 'とうきょうメトロ ぎんざせん', kanji: '東京メトロ銀座線', mark: 'G', color: '#ff9500', st: '渋谷/しぶや 表参道/おもてさんどう 外苑前/がいえんまえ 青山一丁目/あおやまいっちょうめ 赤坂見附/あかさかみつけ 溜池山王/ためいけさんのう 虎ノ門/とらのもん 新橋/しんばし 銀座/ぎんざ 京橋/きょうばし 日本橋/にほんばし 三越前/みつこしまえ 神田/かんだ 末広町/すえひろちょう 上野広小路/うえのひろこうじ 上野/うえの 稲荷町/いなりちょう 田原町/たわらまち 浅草/あさくさ' },
+  marunouchi: { name: 'とうきょうメトロ まるのうちせん', kanji: '東京メトロ丸ノ内線', mark: 'M', color: '#f62e36', st: '荻窪/おぎくぼ 南阿佐ケ谷/みなみあさがや 新高円寺/しんこうえんじ 東高円寺/ひがしこうえんじ 新中野/しんなかの 中野坂上/なかのさかうえ 西新宿/にししんじゅく 新宿/しんじゅく 新宿三丁目/しんじゅくさんちょうめ 新宿御苑前/しんじゅくぎょえんまえ 四谷三丁目/よつやさんちょうめ 四ツ谷/よつや 赤坂見附/あかさかみつけ 国会議事堂前/こっかいぎじどうまえ 霞ケ関/かすみがせき 銀座/ぎんざ 東京/とうきょう 大手町/おおてまち 淡路町/あわじちょう 御茶ノ水/おちゃのみず 本郷三丁目/ほんごうさんちょうめ 後楽園/こうらくえん 茗荷谷/みょうがだに 新大塚/しんおおつか 池袋/いけぶくろ' },
+  odakyu: { name: 'おだきゅう おだわらせん', kanji: '小田急小田原線', mark: 'OH', color: '#2288cc', st: '新宿/しんじゅく 南新宿/みなみしんじゅく 参宮橋/さんぐうばし 代々木八幡/よよぎはちまん 代々木上原/よよぎうえはら 東北沢/ひがしきたざわ 下北沢/しもきたざわ 世田谷代田/せたがやだいた 梅ヶ丘/うめがおか 豪徳寺/ごうとくじ 経堂/きょうどう 千歳船橋/ちとせふなばし 祖師ヶ谷大蔵/そしがやおおくら 成城学園前/せいじょうがくえんまえ 喜多見/きたみ 狛江/こまえ 和泉多摩川/いずみたまがわ 登戸/のぼりと 向ヶ丘遊園/むこうがおかゆうえん 生田/いくた' },
+  tokaido: { name: 'JR とうかいどうせん', kanji: 'JR東海道線', mark: 'JT', color: '#f68b1e', st: '東京/とうきょう 新橋/しんばし 品川/しながわ 川崎/かわさき 横浜/よこはま 戸塚/とつか 大船/おおふな 藤沢/ふじさわ 辻堂/つじどう 茅ケ崎/ちがさき 平塚/ひらつか 大磯/おおいそ 二宮/にのみや 国府津/こうづ 鴨宮/かものみや 小田原/おだわら 早川/はやかわ 根府川/ねぶかわ 真鶴/まなづる 湯河原/ゆがわら 熱海/あたみ' }
+};
+Object.keys(RAIL).forEach(function (k) {
+  var L = RAIL[k];
+  L.id = k;
+  L.stations = L.st.split(' ').map(function (s, i) {
+    var p = s.split('/'), n = i + 1;
+    return { kanji: p[0], kana: p[1], n: n, code: L.mark ? L.mark + (n < 10 ? '0' : '') + n : '' };
+  });
+});
+
+// すごろくに つかう ろせん（えきばんごう＝マスの ばんごう）。スタンプで ふえる
 var THEMES = [
-  { id: 'machi', name: '🏠 まちの せん', need: 0, sky: '#e6f7d9', deco: ['🏠', '🌳', '🏫', '🌷', '🏪'] },
-  { id: 'umi', name: '🌊 うみの せん', need: 3, sky: '#d0ebff', deco: ['🌊', '🐟', '⛵', '🐚', '🦀'] },
-  { id: 'yama', name: '⛰️ やまの せん', need: 6, sky: '#e3f2e6', deco: ['⛰️', '🌲', '🦌', '🍄', '🌲'] },
-  { id: 'chika', name: '🌙 よるの ちかてつ', need: 10, sky: '#2b2d52', deco: ['✨', '🌙', '⭐', '🏙️', '✨'] }
+  { id: 'toyoko', need: 0, sky: '#ffe8ec', deco: ['🏠', '🌳', '🏫', '🌷', '🏪'] },
+  { id: 'dt', need: 3, sky: '#e3f6ef', deco: ['🌳', '🏡', '🌲', '🌷', '🏞️'] },
+  { id: 'yamanote', need: 6, sky: '#ebf7dc', deco: ['🏢', '🏬', '🗼', '🏙️', '🌳'] },
+  { id: 'blue', need: 10, sky: '#2b2d52', dark: true, deco: ['✨', '🌙', '⭐', '🏙️', '✨'] }
 ];
+THEMES.forEach(function (T) { var L = RAIL[T.id]; T.line = L; T.name = '🚃 ' + L.name; T.color = L.color; });
+function curTheme() { return THEMES.filter(function (t) { return t.id === S.theme; })[0] || THEMES[0]; }
+function stName(n) { var st = G.line.stations[n - 1]; return st ? st.code + ' ' + st.kana : ''; }
+function stRuby(n) { var st = G.line.stations[n - 1]; return st ? st.code + ' <ruby>' + st.kanji + '<rt>' + st.kana + '</rt></ruby>' : ''; }
 
 /* ================= ほぞん ================= */
 function load() {
@@ -255,7 +285,7 @@ S.sound = S.sound !== false;
 S.unlocked = S.unlocked || 0;
 S.level = Math.min(S.level || 0, S.unlocked);
 S.stamps = S.stamps || 0;
-S.theme = S.theme || 'machi';
+if (!/^(toyoko|dt|yamanote|blue)$/.test(S.theme || '')) S.theme = 'toyoko';
 S.streak = S.streak || [0, 0, 0];
 S.facts = S.facts || {};   // "a+b": [だした, いっぱつせいかい, せいかいの じかん合計]
 S.rev = S.rev || {};       // "a+b": {due: ひにち, step: 0..}
@@ -342,7 +372,8 @@ function renderTitle() {
     var b = document.createElement('button');
     b.className = 'thbtn' + (S.theme === T.id ? ' sel' : '');
     b.disabled = S.stamps < T.need;
-    b.textContent = S.stamps < T.need ? '🔒 スタンプ ' + T.need + 'こ' : T.name;
+    b.textContent = S.stamps < T.need ? '🔒 スタンプ ' + T.need + 'こ' : T.name + '（' + T.line.stations.length + 'えき）';
+    if (S.stamps >= T.need) b.style.borderColor = S.theme === T.id ? T.color : '';
     b.onclick = function () { S.theme = T.id; save(); SFX.key(); renderTitle(); };
     th.appendChild(b);
   });
@@ -370,8 +401,8 @@ function pointAt(i, t) { // えき i と i+1 の あいだ
   return { x: a.x + (right ? 1 : -1) * R * Math.sin(ang), y: cy - R * Math.cos(ang) };
 }
 function buildBoard() {
-  var L = LEVELS[G.level], N = L.goal, rows = Math.ceil(N / 10);
-  var T = THEMES.filter(function (t) { return t.id === S.theme; })[0] || THEMES[0];
+  var N = G.goal, rows = Math.ceil(N / 10);
+  var T = curTheme();
   var H = Y0 + (rows - 1) * DY + 92;
   var svg = $('board'); svg.innerHTML = '';
   svg.setAttribute('viewBox', '0 0 1000 ' + H);
@@ -381,7 +412,7 @@ function buildBoard() {
   var dg = el('g', { 'font-size': 34, 'text-anchor': 'middle', opacity: 0.85 }, svg);
   for (var r = 0; r < rows - 1; r++) {
     for (var c = 0; c < 6; c++) {
-      var t = el('text', { x: 170 + c * 135 + (r % 2) * 50, y: Y0 + r * DY + DY / 2 + 12 }, dg);
+      var t = el('text', { x: 170 + c * 135 + (r % 2) * 50, y: Y0 + r * DY + DY / 2 + 30 }, dg);
       t.textContent = T.deco[(c + r) % T.deco.length];
     }
   }
@@ -394,7 +425,7 @@ function buildBoard() {
   }
   el('path', { d: d, fill: 'none', stroke: '#a68a64', 'stroke-width': 26, 'stroke-dasharray': '6 9' }, svg);
   el('path', { d: d, fill: 'none', stroke: '#6b6b6b', 'stroke-width': 13 }, svg);
-  el('path', { d: d, fill: 'none', stroke: T.sky, 'stroke-width': 6 }, svg);
+  el('path', { d: d, fill: 'none', stroke: T.color, 'stroke-width': 6 }, svg);
   // えき
   G.stnEls = [];
   for (i = 0; i < N; i++) {
@@ -402,13 +433,15 @@ function buildBoard() {
     var g = el('g', { 'class': 'stn' }, svg);
     var sp = G.specials[n];
     if (sp) { var s = el('text', { x: p.x, y: p.y - 34, 'font-size': 30, 'text-anchor': 'middle' }, g); s.textContent = sp === 'star' ? '⭐' : '🔁'; }
-    el('circle', { 'class': 'ring', cx: p.x, cy: p.y, r: isGoal ? 38 : 30, fill: '#fff', stroke: isGoal ? '#e03131' : '#ff8a3d', 'stroke-width': 7 }, g);
-    var tx = el('text', { x: p.x, y: p.y + 11, 'font-size': isGoal ? 32 : 30, 'font-weight': 'bold', 'text-anchor': 'middle', fill: '#333' }, g);
-    tx.textContent = n;
-    if (n === 1 || isGoal) {
-      var lb = el('text', { x: p.x, y: p.y + (isGoal ? 66 : 58), 'font-size': 20, 'text-anchor': 'middle', fill: T.id === 'chika' ? '#fff' : '#333', 'font-weight': 'bold' }, g);
-      lb.textContent = n === 1 ? 'しはつ' : '🏁 しゅうてん';
-    }
+    var st = G.line.stations[i];
+    el('circle', { 'class': 'ring', cx: p.x, cy: p.y, r: isGoal ? 36 : 31, fill: '#fff', stroke: isGoal ? '#e03131' : T.color, 'stroke-width': 7 }, g);
+    var mk = el('text', { x: p.x, y: p.y - 9, 'font-size': 13, 'font-weight': 'bold', 'text-anchor': 'middle', fill: T.color }, g);
+    mk.textContent = G.line.mark;
+    var tx = el('text', { x: p.x, y: p.y + 17, 'font-size': 27, 'font-weight': 'bold', 'text-anchor': 'middle', fill: '#333' }, g);
+    tx.textContent = (n < 10 ? '0' : '') + n;
+    var nm = el('text', { x: p.x, y: p.y + (isGoal ? 58 : 52), 'font-size': 15, 'text-anchor': 'middle', fill: T.dark ? '#fff' : '#333', 'font-weight': 'bold' }, g);
+    nm.textContent = (isGoal ? '🏁' : '') + st.kana;
+    if (st.kana.length > 5) { nm.setAttribute('textLength', 80); nm.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
     G.stnEls.push(g);
   }
   G.fx = el('g', {}, svg);
@@ -433,7 +466,7 @@ function makeTrain(svg, body, win, label) {
 }
 function trainEl(who) { return who === 'player' ? G.playerEl : G.rivalEl; }
 function setTrainXY(who, x, y, dx) {
-  var e = trainEl(who), oy = who === 'player' ? -44 : 50, ox = who === 'player' ? -6 : 6;
+  var e = trainEl(who), oy = who === 'player' ? -46 : -40, ox = who === 'player' ? -14 : 16;
   if (dx > 0.5) e._flip = 1; else if (dx < -0.5) e._flip = -1;
   e.setAttribute('transform', 'translate(' + (x + ox) + ' ' + (y + oy) + ')');
   e._inner.setAttribute('transform', 'scale(' + e._flip + ' 1)');
@@ -524,20 +557,24 @@ document.addEventListener('keydown', function (e) {
 
 /* ================= ゲーム ================= */
 function specialsFor(N) {
-  return N === 20 ? { 6: 'star', 10: 'rev', 14: 'star', 17: 'rev' } : { 6: 'star', 10: 'rev', 14: 'star', 19: 'rev', 23: 'star', 27: 'rev' };
+  var o = {};
+  [0.25, 0.5, 0.72, 0.9].forEach(function (f, i) { var n = Math.round(N * f); if (n > 1 && n < N) o[n] = i % 2 ? 'rev' : 'star'; });
+  if (N >= 25) o[Math.round(N * 0.38)] = 'rev';
+  return o;
 }
 function startGame() {
   var L = LEVELS[S.level];
-  G = { level: S.level, pos: 1, rival: 1, phase: 'roll', specials: specialsFor(L.goal), q: null,
+  var line = curTheme().line, N = line.stations.length;
+  G = { level: S.level, line: line, goal: N, pos: 1, rival: 1, phase: 'roll', specials: specialsFor(N), q: null,
         total: 0, first: 0, times: [], turns: 0, padOn: false };
-  $('lineName').textContent = (THEMES.filter(function (t) { return t.id === S.theme; })[0] || THEMES[0]).name + '（' + L.name + '）';
+  $('lineName').innerHTML = '<span style="color:' + line.color + '">■</span> ' + line.kanji + '（' + L.name + '）';
   $('title').classList.remove('on'); $('game').classList.add('on');
   buildBoard(); drawDice(0); $('qa').textContent = 1; $('qb').textContent = '?'; input = ''; showInput();
   $('qkind').classList.remove('on');
   SFX.whistle();
   playerTurn();
 }
-function updateInfo() { $('turnInfo').textContent = '🚃 ' + G.pos + 'ばん　🚋 ' + G.rival + 'ばん'; }
+function updateInfo() { $('turnInfo').textContent = '🚃 ' + stName(G.pos) + '　🚋 ' + stName(G.rival); $('here').innerHTML = 'いま 🚃 ' + stRuby(G.pos); }
 function playerTurn() {
   G.phase = 'roll'; updateInfo(); padOn(false); clearFlash(); hideHint();
   $('qkind').classList.remove('on');
@@ -597,9 +634,9 @@ async function wrong(q, v) {
   G.phase = 'hint';
   if (q.tries === 1) {
     msg('おしい！ いっしょに かぞえて みよう');
-    if (q.kind === 'move' && v > q.a && v <= LEVELS[G.level].goal && v !== q.ans) {
+    if (q.kind === 'move' && v > q.a && v <= G.goal && v !== q.ans) {
       await moveTrain('player', q.a, v, 170);
-      popText(v, 'ここは ' + v, '#1971c2'); msg('あれ？ ここは <b>' + v + '</b>ばんの えきだね');
+      popText(v, 'ここは ' + v, '#1971c2'); msg('あれ？ ここは <b>' + v + '</b>ばん ' + stRuby(v) + ' だね');
       await wait(1100);
       await moveTrain('player', v, q.a, 120);
     }
@@ -618,7 +655,7 @@ async function wrong(q, v) {
 }
 // ヒント: えきを 1つずつ ひからせて かぞえる（ばんの そとなら ●の え）
 async function countHint(q) {
-  var goal = LEVELS[G.level].goal;
+  var goal = G.goal;
   if (q.kind === 'move' && q.ans <= goal) {
     for (var i = 1; i <= q.b; i++) {
       flashStation(q.a + i, true);
@@ -649,11 +686,11 @@ function hideHint() { $('hint').classList.remove('on'); }
 
 async function afterCorrect(q, ms) {
   G.phase = 'moving'; hideHint(); clearFlash();
-  var goal = LEVELS[G.level].goal;
+  var goal = G.goal;
   if (q.kind === 'move') {
     var to = Math.min(q.ans, goal);
     await moveTrain('player', G.pos, to, 330, function (n, k) { SFX.step(k); popText(n, n); });
-    G.pos = to;
+    G.pos = to; msg(stRuby(to) + ' に とうちゃく！');
   } else {
     msg('ふくしゅう せいかい！ 2えき すすむよ');
     var to2 = Math.min(G.pos + 2, goal);
@@ -703,11 +740,11 @@ async function rivalTurn() {
   await wait(700);
   var r = rnd(1, L.max), lazy = Math.random() < 0.35;
   if (lazy) { r = 1; msg('🚋 ふわぁ… ねむい。1えきだけ'); } else msg('🚋 のんびりごうは ' + r + ' すすむよ');
-  var to = Math.min(G.rival + r, L.goal);
+  var to = Math.min(G.rival + r, G.goal);
   await moveTrain('rival', G.rival, to, 200, function () { SFX.rival(); });
   G.rival = to; updateInfo();
   await wait(400);
-  if (G.rival >= L.goal) return endGame(false);
+  if (G.rival >= G.goal) return endGame(false);
   playerTurn();
 }
 
@@ -730,7 +767,7 @@ function endGame(win) {
   var h = '';
   if (win) {
     SFX.fanfare(); confetti();
-    h += '<div class="stampbig">🏁</div><h2>しゅうてん とうちゃく！</h2><p>しゅうてん スタンプを ポン！（ぜんぶで <b>' + S.stamps + '</b>こ）</p>';
+    h += '<div class="stampbig">🏁</div><h2>' + stRuby(G.goal) + ' に とうちゃく！</h2><p>しゅうてん スタンプを ポン！（ぜんぶで <b>' + S.stamps + '</b>こ）</p>';
   } else {
     SFX.whistle();
     h += '<div class="stampbig">🚋</div><h2>おしい！</h2><p>こんかいは のんびりごうが さきに ついたよ。<br>つぎは きっと かてる！</p>';

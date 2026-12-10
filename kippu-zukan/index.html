@@ -44,7 +44,7 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
   .tk .hd { position: absolute; top: 0; left: 0; right: 0; height: 22%; background: #ffa94d; color: #fff; font-size: 14px; font-weight: bold;
     display: flex; align-items: center; justify-content: center; letter-spacing: .1em; }
-  .tk .hole { position: absolute; right: 14%; top: 30%; width: 14%; aspect-ratio: 1; border-radius: 50%; background: var(--bg);
+  .tk .hole { position: absolute; right: 3%; top: 3%; width: 9%; z-index: 1; aspect-ratio: 1; border-radius: 50%; background: var(--bg);
     box-shadow: inset 0 2px 3px rgba(0,0,0,.3); transform: scale(0); transition: transform .2s cubic-bezier(.3,1.8,.6,1); }
   .tk.punched .hole { transform: scale(1); }
   .tk.cu { background: linear-gradient(135deg, #f3d2a8, var(--cu)); border-color: #a86b32; }
@@ -70,6 +70,8 @@
   #big .eq { font-size: clamp(32px, min(9vh, 10vw), 78px); font-weight: bold; margin-top: 8%; white-space: nowrap; }
   .ansbox { display: inline-block; min-width: 1.5em; height: 1.2em; line-height: 1.15em; vertical-align: middle; text-align: center; border-radius: 14px; background: #fff; border: 4px dashed #ffa94d; }
   .ansbox.ok { border-style: solid; border-color: #2f9e44; background: #ebfbee; }
+  #big .route { font-size: clamp(14px, min(2.6vh, 4vw), 22px); margin: 4px 8px 22px; text-align: center; }
+  #big .route rt { font-size: 55%; }
   #big .lvl { position: absolute; left: 10px; bottom: 6px; font-size: 16px; }
   #big.fly { transition: transform .7s ease-in, opacity .7s ease-in; }
   .hintdots { display: none; background: #fff; border-radius: 18px; padding: 10px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.12); text-align: center; }
@@ -101,6 +103,7 @@
   .slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
   .slot { aspect-ratio: 5 / 3; font-size: clamp(18px, 3.4vh, 30px); font-weight: bold; padding: 0; }
   .slot.none { background: repeating-linear-gradient(45deg, #faf7f2 0 8px, #f1ebe0 8px 16px); border: 3px dashed #c9b48f; box-shadow: none; color: #b8a586; }
+  .slot .sc { display: block; font-size: 12px; font-weight: normal; white-space: nowrap; overflow: hidden; max-width: 96%; }
   .slot .rv { position: absolute; left: 4px; top: 2px; font-size: 14px; background: #1971c2; color: #fff; border-radius: 6px; padding: 0 5px; }
   .traincard { display: flex; align-items: center; gap: 12px; background: linear-gradient(90deg, #fff3bf, #ffe8cc); border-radius: 18px; padding: 10px 16px; font-size: 20px; }
   .traincard .e { font-size: 52px; }
@@ -111,6 +114,7 @@
     :root { --k: clamp(54px, min(17vw, 7.6vh), 86px); }
     #play .main { flex-direction: column; gap: 8px; }
     .slots { grid-template-columns: repeat(2, 1fr); }
+    #big { aspect-ratio: 4 / 3; }
   }
 
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
@@ -220,9 +224,10 @@
       <div id="msg"></div>
       <div class="three" id="three"></div>
       <div class="tk" id="big">
-        <div class="hd">にじいろせん　じょうしゃけん</div>
+        <div class="hd" id="tkhd"></div>
         <div class="hole"></div>
         <div class="eq"><span id="qa"></span> ＋ <span id="qb"></span> ＝ <span class="ansbox" id="ans"></span></div>
+        <div class="route" id="route"></div>
         <div class="lvl" id="lvl"></div>
       </div>
       <div class="hintdots" id="hint"></div>
@@ -251,9 +256,33 @@
 /* ================= せってい ================= */
 var LS_KEY = 'kippu-zukan-v1';
 var ROUND = 10, GOLD_MS = 3000, SLOW_MS = 6000, START_PAGES = 3, OPEN_NEED = 5; // つぎの ページは ぎん いじょう 5まいで ひらく
-var TRAINS = [null,
-  ['🚃', 'ふつう でんしゃ'], ['🚇', 'ちかてつ'], ['🚄', 'しんかんせん'], ['🚂', 'SL（じょうききかんしゃ）'], ['🚝', 'モノレール'],
-  ['🚞', 'やまの でんしゃ'], ['🚋', 'ろめん でんしゃ'], ['🚅', 'とっきゅう'], ['🚆', 'きゅうこう'], ['🚈', 'ライトレール']];
+/* じつざいの ろせん（えきナンバリングの じゅん）。[かんじ, よみ] */
+var RAIL = {
+  toyoko: { name: 'とうきゅう とうよこせん', kanji: '東急東横線', mark: 'TY', color: '#da0442', st: '渋谷/しぶや 代官山/だいかんやま 中目黒/なかめぐろ 祐天寺/ゆうてんじ 学芸大学/がくげいだいがく 都立大学/とりつだいがく 自由が丘/じゆうがおか 田園調布/でんえんちょうふ 多摩川/たまがわ 新丸子/しんまるこ 武蔵小杉/むさしこすぎ 元住吉/もとすみよし 日吉/ひよし 綱島/つなしま 大倉山/おおくらやま 菊名/きくな 妙蓮寺/みょうれんじ 白楽/はくらく 東白楽/ひがしはくらく 反町/たんまち 横浜/よこはま' },
+  dt: { name: 'とうきゅう でんえんとしせん', kanji: '東急田園都市線', mark: 'DT', color: '#20a288', st: '渋谷/しぶや 池尻大橋/いけじりおおはし 三軒茶屋/さんげんぢゃや 駒沢大学/こまざわだいがく 桜新町/さくらしんまち 用賀/ようが 二子玉川/ふたこたまがわ 二子新地/ふたこしんち 高津/たかつ 溝の口/みぞのくち 梶が谷/かじがや 宮崎台/みやざきだい 宮前平/みやまえだいら 鷺沼/さぎぬま たまプラーザ/たまプラーザ あざみ野/あざみの 江田/えだ 市が尾/いちがお 藤が丘/ふじがおか 青葉台/あおばだい 田奈/たな 長津田/ながつた つくし野/つくしの すずかけ台/すずかけだい 南町田グランベリーパーク/みなみまちだグランベリーパーク つきみ野/つきみの 中央林間/ちゅうおうりんかん' },
+  yamanote: { name: 'JR やまのてせん', kanji: 'JR山手線', mark: 'JY', color: '#7ac143', st: '東京/とうきょう 神田/かんだ 秋葉原/あきはばら 御徒町/おかちまち 上野/うえの 鶯谷/うぐいすだに 日暮里/にっぽり 西日暮里/にしにっぽり 田端/たばた 駒込/こまごめ 巣鴨/すがも 大塚/おおつか 池袋/いけぶくろ 目白/めじろ 高田馬場/たかだのばば 新大久保/しんおおくぼ 新宿/しんじゅく 代々木/よよぎ 原宿/はらじゅく 渋谷/しぶや 恵比寿/えびす 目黒/めぐろ 五反田/ごたんだ 大崎/おおさき 品川/しながわ 高輪ゲートウェイ/たかなわゲートウェイ 田町/たまち 浜松町/はままつちょう 新橋/しんばし 有楽町/ゆうらくちょう' },
+  blue: { name: 'よこはま しえいちかてつ ブルーライン', kanji: '横浜市営地下鉄ブルーライン', mark: 'B', color: '#0070c0', st: '湘南台/しょうなんだい 下飯田/しもいいだ 立場/たてば 中田/なかだ 踊場/おどりば 戸塚/とつか 舞岡/まいおか 下永谷/しもながや 上永谷/かみながや 港南中央/こうなんちゅうおう 上大岡/かみおおおか 弘明寺/ぐみょうじ 蒔田/まいた 吉野町/よしのちょう 阪東橋/ばんどうばし 伊勢佐木長者町/いせざきちょうじゃまち 関内/かんない 桜木町/さくらぎちょう 高島町/たかしまちょう 横浜/よこはま 三ツ沢下町/みつざわしもちょう 三ツ沢上町/みつざわかみちょう 片倉町/かたくらちょう 岸根公園/きしねこうえん 新横浜/しんよこはま 北新横浜/きたしんよこはま 新羽/にっぱ 仲町台/なかまちだい センター南/センターみなみ センター北/センターきた 中川/なかがわ あざみ野/あざみの' },
+  meguro: { name: 'とうきゅう めぐろせん', kanji: '東急目黒線', mark: 'MG', color: '#009cd2', st: '目黒/めぐろ 不動前/ふどうまえ 武蔵小山/むさしこやま 西小山/にしこやま 洗足/せんぞく 大岡山/おおおかやま 奥沢/おくさわ 田園調布/でんえんちょうふ 多摩川/たまがわ 新丸子/しんまるこ 武蔵小杉/むさしこすぎ 元住吉/もとすみよし 日吉/ひよし' },
+  sotetsu: { name: 'そうてつ ほんせん', kanji: '相鉄本線', mark: 'SO', color: '#1e4c9a', st: '横浜/よこはま 平沼橋/ひらぬまばし 西横浜/にしよこはま 天王町/てんのうちょう 星川/ほしかわ 和田町/わだまち 上星川/かみほしかわ 西谷/にしや 鶴ケ峰/つるがみね 二俣川/ふたまたがわ 希望ケ丘/きぼうがおか 三ツ境/みつきょう 瀬谷/せや 大和/やまと 相模大塚/さがみおおつか さがみ野/さがみの かしわ台/かしわだい 海老名/えびな' },
+  ginza: { name: 'とうきょうメトロ ぎんざせん', kanji: '東京メトロ銀座線', mark: 'G', color: '#ff9500', st: '渋谷/しぶや 表参道/おもてさんどう 外苑前/がいえんまえ 青山一丁目/あおやまいっちょうめ 赤坂見附/あかさかみつけ 溜池山王/ためいけさんのう 虎ノ門/とらのもん 新橋/しんばし 銀座/ぎんざ 京橋/きょうばし 日本橋/にほんばし 三越前/みつこしまえ 神田/かんだ 末広町/すえひろちょう 上野広小路/うえのひろこうじ 上野/うえの 稲荷町/いなりちょう 田原町/たわらまち 浅草/あさくさ' },
+  marunouchi: { name: 'とうきょうメトロ まるのうちせん', kanji: '東京メトロ丸ノ内線', mark: 'M', color: '#f62e36', st: '荻窪/おぎくぼ 南阿佐ケ谷/みなみあさがや 新高円寺/しんこうえんじ 東高円寺/ひがしこうえんじ 新中野/しんなかの 中野坂上/なかのさかうえ 西新宿/にししんじゅく 新宿/しんじゅく 新宿三丁目/しんじゅくさんちょうめ 新宿御苑前/しんじゅくぎょえんまえ 四谷三丁目/よつやさんちょうめ 四ツ谷/よつや 赤坂見附/あかさかみつけ 国会議事堂前/こっかいぎじどうまえ 霞ケ関/かすみがせき 銀座/ぎんざ 東京/とうきょう 大手町/おおてまち 淡路町/あわじちょう 御茶ノ水/おちゃのみず 本郷三丁目/ほんごうさんちょうめ 後楽園/こうらくえん 茗荷谷/みょうがだに 新大塚/しんおおつか 池袋/いけぶくろ' },
+  odakyu: { name: 'おだきゅう おだわらせん', kanji: '小田急小田原線', mark: 'OH', color: '#2288cc', st: '新宿/しんじゅく 南新宿/みなみしんじゅく 参宮橋/さんぐうばし 代々木八幡/よよぎはちまん 代々木上原/よよぎうえはら 東北沢/ひがしきたざわ 下北沢/しもきたざわ 世田谷代田/せたがやだいた 梅ヶ丘/うめがおか 豪徳寺/ごうとくじ 経堂/きょうどう 千歳船橋/ちとせふなばし 祖師ヶ谷大蔵/そしがやおおくら 成城学園前/せいじょうがくえんまえ 喜多見/きたみ 狛江/こまえ 和泉多摩川/いずみたまがわ 登戸/のぼりと 向ヶ丘遊園/むこうがおかゆうえん 生田/いくた' },
+  tokaido: { name: 'JR とうかいどうせん', kanji: 'JR東海道線', mark: 'JT', color: '#f68b1e', st: '東京/とうきょう 新橋/しんばし 品川/しながわ 川崎/かわさき 横浜/よこはま 戸塚/とつか 大船/おおふな 藤沢/ふじさわ 辻堂/つじどう 茅ケ崎/ちがさき 平塚/ひらつか 大磯/おおいそ 二宮/にのみや 国府津/こうづ 鴨宮/かものみや 小田原/おだわら 早川/はやかわ 根府川/ねぶかわ 真鶴/まなづる 湯河原/ゆがわら 熱海/あたみ' }
+};
+Object.keys(RAIL).forEach(function (k) {
+  var L = RAIL[k];
+  L.id = k;
+  L.stations = L.st.split(' ').map(function (s, i) {
+    var p = s.split('/'), n = i + 1;
+    return { kanji: p[0], kana: p[1], n: n, code: L.mark ? L.mark + (n < 10 ? '0' : '') + n : '' };
+  });
+});
+// ページ「＋b」は じつざいの ろせん。きっぷ「a + b」＝ a ばんの えき から b えき さき（＝ a+b ばんの えき）
+var PAGE_LINE = [null, 'meguro', 'sotetsu', 'ginza', 'odakyu', 'toyoko', 'tokaido', 'marunouchi', 'dt', 'yamanote', 'blue'];
+var PAGE_ICON = [null, '🚃', '🚃', '🚇', '🚃', '🚃', '🚃', '🚇', '🚃', '🚃', '🚇'];
+function pageLine(b) { return RAIL[PAGE_LINE[b]]; }
+function stOf(b, n) { return pageLine(b).stations[n - 1]; }
+function stRuby(st) { return st.code + ' <ruby>' + st.kanji + '<rt>' + st.kana + '</rt></ruby>'; }
 var LV_NAME = ['', 'どういろ', 'ぎんいろ', 'きんいろ'], LV_CLS = ['', 'cu', 'ag', 'au'];
 
 /* ================= ほぞん ================= */
@@ -395,7 +424,8 @@ function nextPick() {
   var cands = pickCandidates(R.used), th = $('three'); th.innerHTML = ''; th.style.display = '';
   cands.forEach(function (k) {
     var b = document.createElement('button'); b.className = 'back' + (isDue(k) ? ' rv' : '');
-    b.innerHTML = '<span>🚃<i>' + (isDue(k) ? 'ふくしゅう' : 'にじいろせん') + '</i></span>';
+    var pb = +k.split('+')[1];
+    b.innerHTML = '<span>' + PAGE_ICON[pb] + '<i>' + (isDue(k) ? 'ふくしゅう' : 'きっぷ') + '</i></span>';
     b.onclick = function () { choose(k); };
     th.appendChild(b);
   });
@@ -411,6 +441,9 @@ function choose(k) {
   var big = $('big'); big.classList.add('on');
   if (c.lv) big.classList.add(LV_CLS[c.lv]);
   $('qa').textContent = p[0]; $('qb').textContent = p[1]; input = ''; showInput();
+  var L = pageLine(p[1]);
+  $('tkhd').textContent = L.kanji + '　じょうしゃけん'; $('tkhd').style.background = L.color;
+  $('route').innerHTML = stRuby(stOf(p[1], p[0])) + ' から ' + p[1] + 'えき さきは？';
   $('lvl').textContent = c.lv ? 'いまは ' + LV_NAME[c.lv] : 'はじめての きっぷ';
   msg(isDue(k) ? '🔁 ふくしゅうの きっぷ！' : 'こたえは いくつ？');
   speak(p[0] + ' たす ' + p[1] + ' は？');
@@ -470,6 +503,7 @@ async function done(q, g) {
   $('hint').classList.remove('on');
   await wait(300);
   big.classList.add('punched'); SFX.punch();
+  $('route').innerHTML = '→ ' + stRuby(stOf(q.b, q.ans)) + ' に とうちゃく！';
   await wait(350);
   if (g.after > g.before) {
     big.classList.remove('cu', 'ag', 'au'); big.classList.add(LV_CLS[g.after]); SFX.up(g.after);
@@ -509,8 +543,8 @@ function showNews(news) {
   return new Promise(function (res) {
     var n = news.shift();
     var h = n.type === 'train'
-      ? '<div class="bigtrain">' + TRAINS[n.b][0] + '</div><h2>「＋' + n.b + '」の ページが ぜんぶ きんいろ！</h2><p>とくべつ カード <b>' + TRAINS[n.b][1] + '</b> を もらったよ！</p>'
-      : '<div class="bigtrain">📒</div><h2>あたらしい ページ「＋' + n.b + '」が ひらいたよ！</h2><p>きっぷうりばに ＋' + n.b + ' の きっぷが でるように なるよ</p>';
+      ? '<div class="bigtrain">' + PAGE_ICON[n.b] + '</div><h2>「＋' + n.b + '」の ページが ぜんぶ きんいろ！</h2><p>とくべつ カード <b style="color:' + pageLine(n.b).color + '">' + pageLine(n.b).kanji + '</b> を もらったよ！</p>'
+      : '<div class="bigtrain">📒</div><h2>あたらしい ページ「＋' + n.b + '」が ひらいたよ！</h2><p><b style="color:' + pageLine(n.b).color + '">' + pageLine(n.b).kanji + '</b>の きっぷが でるように なるよ</p>';
     $('sheet').innerHTML = h + '<div class="row"><button class="btn" id="nOk">やったー！</button></div>';
     $('ov').classList.add('on'); SFX.fanfare(); confetti();
     $('nOk').onclick = function () { $('ov').classList.remove('on'); if (news.length) showNews(news).then(res); else res(); };
@@ -550,18 +584,19 @@ function renderZukan() {
     var t = document.createElement('button');
     t.className = 'tab' + (b === curPage ? ' sel' : '') + (S.trains.indexOf(b) >= 0 ? ' done' : '');
     t.disabled = b > S.open; t.textContent = b > S.open ? '🔒' : '＋' + b;
+    if (b <= S.open) t.style.borderBottom = '5px solid ' + pageLine(b).color;
     t.onclick = (function (x) { return function () { curPage = x; SFX.flip(); renderZukan(); }; })(b);
     tabs.appendChild(t);
   }
-  var c = counts([curPage]), h = '<div class="pagehd"><b>＋' + curPage + '</b> の ページ　🟤 ' + (c[1] + c[2] + c[3]) + '　⚪ ' + (c[2] + c[3]) + '　🟡 ' + c[3] + ' / 10</div>';
+  var PL = pageLine(curPage), c = counts([curPage]), h = '<div class="pagehd"><b>＋' + curPage + '</b> <span style="color:' + PL.color + ';font-weight:bold">' + PL.kanji + '</span>　🟤 ' + (c[1] + c[2] + c[3]) + '　⚪ ' + (c[2] + c[3]) + '　🟡 ' + c[3] + ' / 10</div>';
   h += '<div class="slots">';
   for (var a = 1; a <= 10; a++) {
     var k = a + '+' + curPage, cd = card(k);
     h += '<button class="tk slot ' + (cd.lv ? LV_CLS[cd.lv] : 'none') + '" data-k="' + k + '">' + (S.rev[k] ? '<span class="rv">ふくしゅう</span>' : '') +
-         (cd.lv ? a + ' + ' + curPage : '?') + '</button>';
+         (cd.lv ? a + ' + ' + curPage + '<small class="sc">' + stOf(curPage, a + curPage).code + ' ' + stOf(curPage, a + curPage).kana + '</small>' : '?') + '</button>';
   }
   h += '</div>';
-  var tr = TRAINS[curPage];
+  var tr = [PAGE_ICON[curPage], PL.kanji + '（' + PL.stations[0].kanji + '〜' + PL.stations[PL.stations.length - 1].kanji + '）'];
   h += S.trains.indexOf(curPage) >= 0
     ? '<div class="traincard"><span class="e">' + tr[0] + '</span><span>とくべつ カード<br><b>' + tr[1] + '</b></span></div>'
     : '<div class="traincard lock"><span class="e">❔</span><span>ぜんぶ きんいろに すると とくべつ カードが もらえるよ</span></div>';
@@ -574,6 +609,7 @@ function renderZukan() {
       if (!cd.lv) { msgZ('まだ もっていない きっぷだよ'); return; }
       SFX.key(); speak(p[0] + ' たす ' + p[1] + ' は ' + (p[0] + p[1]));
       $('sheet').innerHTML = '<div class="tk ' + LV_CLS[cd.lv] + '" style="aspect-ratio:5/3;max-width:360px;margin:0 auto;font-size:56px;font-weight:bold">' + p[0] + ' + ' + p[1] + ' = ' + (p[0] + p[1]) + '</div>' +
+        '<p>' + stRuby(stOf(p[1], p[0])) + ' から ' + p[1] + 'えき さきは ' + stRuby(stOf(p[1], p[0] + p[1])) + '</p>' +
         '<p>' + LV_NAME[cd.lv] + 'の きっぷ</p><div class="row"><button class="btn" id="cOk">とじる</button></div>';
       $('ov').classList.add('on'); $('cOk').onclick = function () { $('ov').classList.remove('on'); };
     };
