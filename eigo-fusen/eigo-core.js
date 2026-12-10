@@ -398,9 +398,11 @@ queen|queen|👸|じょおうさま|thing
   EC.say = function (text, opt) {
     opt = opt || {};
     const list = Array.isArray(text) ? text : [text];
+    const sayT = (x) => (typeof x === "string" ? x : x.say);
+    const showT = (x) => (typeof x === "string" ? x : x.show);
     return new Promise((resolve) => {
       if (!EC.soundOn()) { resolve(); return; }
-      const all = list.join(" … ");
+      const all = list.map(showT).join(" … ");
       if (!synth || !EC.hasVoice() || EC.forceCaption) {
         EC.caption(all, 1200 + all.length * 90);
         setTimeout(resolve, 600 + all.length * 60);
@@ -411,7 +413,8 @@ queen|queen|👸|じょおうさま|thing
       const base = (opt.rate || 0.9) * (opt.slow || EC.slowOn() ? 0.72 : 1);
       let fin = false, est = 400;
       const done = () => { if (!fin) { fin = true; clearTimeout(tm); resolve(); } };
-      list.forEach((t, i) => {
+      list.forEach((x, i) => {
+        const t = sayT(x);
         const u = new SpeechSynthesisUtterance(t);
         u.lang = enVoice ? enVoice.lang : "en-US";
         if (enVoice) { try { u.voice = enVoice; } catch (e) { /* */ } }
@@ -423,8 +426,10 @@ queen|queen|👸|じょおうさま|thing
       const tm = setTimeout(done, est + 1500);   // onend が こない ブラウザ よう
     });
   };
-  /** 1もじずつ よむ（つづり）: "c, a, t" */
-  EC.spell = (en, opt) => EC.say(en.replace(/[^a-z]/gi, "").toUpperCase().split("").join(", "), Object.assign({ rate: 0.8 }, opt || {}));
+  /** アルファベットの なまえ（よみあげ よう）。おおもじ＋ピリオドで「もじの なまえ」と して よまれる */
+  EC.letter = (ch) => ({ say: ch.toUpperCase() + ".", show: ch });
+  /** 1もじずつ よむ（つづり）: C … A … T */
+  EC.spell = (en, opt) => EC.say(en.replace(/[^a-z]/gi, "").split("").map(EC.letter), Object.assign({ rate: 0.85 }, opt || {}));
 
   // iOS: さいしょの よみあげ・おとは タップの なかで はじめる ひつようが ある
   function unlock() {
