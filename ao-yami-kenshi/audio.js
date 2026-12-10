@@ -86,6 +86,8 @@ window.SND = (function () {
         tone('sine', 200, 30, 1.4, 0.5, t);
         break;
       case 'clear': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone('square', f, f, 0.18, 0.08, t + i * 0.12, null, 2500)); break;
+      case 'ice': noise(0.25, 0.25, 'highpass', 3000, 6000, 1, t); [1800, 2400, 3100].forEach((f, i) => tone('sine', f, f * 0.9, 0.12, 0.05, t + i * 0.03)); break;
+      case 'fire': noise(0.45, 0.35, 'lowpass', 1800, 200, 0.8, t); tone('sine', 110, 40, 0.3, 0.3, t); break;
       case 'tap': tone('sine', 700, 900, 0.06, 0.08, t); break;
     }
   }
