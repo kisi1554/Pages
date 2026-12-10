@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えきめい すごろく</title>
+<meta name="description" content="ろせんずが すごろくばん。とまった えきの なまえが よめたら、でんしゃが もっと すすむ。">
+<meta name="theme-color" content="#0067c0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+<style>
+  :root { --line: #0067c0; --ink: #00427a; --bg: #eaf4ff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: #1d2a3a;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "M PLUS Rounded 1c", "BIZ UDPGothic", "Hiragino Sans", "Meiryo", sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  [hidden] { display: none !important; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* 上のバー */
+  .bar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--line); color: #fff; }
+  .bar h1 { margin: 0; font-size: 22px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .round { width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(255,255,255,.8); background: rgba(255,255,255,.18); font-size: 26px; flex: none; }
+
+  /* タイトル */
+  #title { align-items: center; justify-content: center; gap: 18px; padding: 20px; overflow: auto;
+    background: radial-gradient(circle at 30% 20%, #fff 0, #dff0ff 40%, #b9dcff 100%); }
+  #title h2 { font-size: clamp(34px, 6vw, 60px); margin: 0; color: #00427a; letter-spacing: .06em; text-shadow: 0 4px 0 #fff; }
+  .lines { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; }
+  .linecard { width: 250px; min-height: 150px; border-radius: 22px; border: 0; background: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.12);
+    padding: 14px; display: flex; flex-direction: column; gap: 6px; align-items: center; border-top: 14px solid var(--c); }
+  .linecard b { font-size: 26px; color: var(--c); }
+  .linecard small { font-size: 17px; }
+  .linecard .prog { font-size: 16px; background: #f1f5fa; border-radius: 99px; padding: 3px 12px; }
+  .linecard:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.12); }
+  .modes { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .pill { border: 0; border-radius: 99px; padding: 14px 26px; font-size: 22px; background: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.12); }
+  .pill.on { background: #00427a; color: #fff; }
+  .subbtns { display: flex; gap: 12px; }
+
+  /* ゲーム */
+  #game { background: var(--bg); }
+  .main { flex: 1; display: flex; min-height: 0; }
+  #boardWrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 6px; }
+  #board { width: 100%; height: 100%; }
+  .side { width: 210px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 10px; }
+  #turn { font-size: 22px; font-weight: bold; text-align: center; padding: 8px 14px; border-radius: 16px; background: #fff; min-width: 170px; }
+  #dice { width: 160px; height: 160px; border-radius: 34px; border: 0; background: #fff; box-shadow: 0 8px 0 #c3d3e6, 0 10px 20px rgba(0,0,0,.15);
+    display: grid; place-items: center; }
+  #dice:disabled { opacity: .55; }
+  #dice:not(:disabled) { animation: bob 1.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  #dice svg { width: 120px; height: 120px; }
+  .tap { font-size: 18px; color: #557; }
+  @media (orientation: portrait) {
+    .main { flex-direction: column; }
+    .side { width: auto; flex-direction: row; padding: 6px 10px 14px; }
+    .tap { display: none; }
+    #dice { width: 120px; height: 120px; } #dice svg { width: 90px; height: 90px; }
+  }
+
+  .stn-label { font-weight: bold; fill: #1d2a3a; }
+  .stn-kana { fill: #557; }
+  .token { transition: transform .32s ease-in-out; }
+
+  /* 駅名標モーダル */
+  .overlay { position: fixed; inset: 0; background: rgba(10,30,60,.45); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 14px; }
+  .panel { background: #fff; border-radius: 28px; padding: 18px 20px 22px; width: min(760px, 96vw); max-height: 96vh; overflow: auto;
+    display: flex; flex-direction: column; align-items: center; gap: 16px; box-shadow: 0 16px 40px rgba(0,0,0,.3); animation: pop .3s ease-out; }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } }
+  .sign { width: 100%; border-radius: 14px; border: 4px solid #333; overflow: hidden; text-align: center; background: #fff; }
+  .sign .band { height: 18px; background: var(--line); }
+  .sign .kana { font-size: clamp(22px, 4vw, 30px); height: 1.4em; color: #333; transition: opacity .3s; }
+  .sign .kanji { font-size: clamp(56px, 11vw, 104px); font-weight: bold; line-height: 1.15; letter-spacing: .08em; padding: 0 10px 10px; white-space: nowrap; }
+  .sign .kanji span.hl { color: #e8590c; }
+  .q { font-size: 22px; font-weight: bold; color: #00427a; text-align: center; }
+  .choices { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; width: 100%; }
+  .choice { flex: 1 1 200px; min-height: 84px; border-radius: 20px; border: 4px solid #c9d6e6; background: #f6f9fd; font-size: clamp(22px, 3.6vw, 30px); font-weight: bold; padding: 8px; }
+  .choice.kanjitile { flex: 0 0 110px; font-size: 64px; min-height: 110px; }
+  .choice.ok { background: #d3f9d8; border-color: #2f9e44; }
+  .choice.hint { border-color: #f59f00; animation: glow 1s ease-in-out infinite; }
+  .choice.no { animation: shake .4s; opacity: .45; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 8px rgba(245,159,0,.35); } }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  .msg { font-size: 26px; font-weight: bold; min-height: 1.3em; text-align: center; color: #e8590c; }
+
+  /* スタンプ帳 */
+  #book { background: #fff8e8; }
+  #bookGrid { flex: 1; overflow: auto; padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; align-content: start; }
+  .stamp { aspect-ratio: 1; border-radius: 50%; border: 4px dashed #d7c9a5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; font-weight: bold; color: #b8a77e; padding: 6px; }
+  .stamp .k { font-size: 22px; line-height: 1.1; }
+  .stamp .y { font-size: 12px; margin-top: 3px; }
+  .stamp.got { border: 5px solid var(--line); color: var(--line); background: #fff; transform: rotate(-6deg); box-shadow: 0 2px 0 rgba(0,0,0,.08); }
+  .stamp.gold { border-color: #e0a800; color: #b07d00; background: #fff6d0; }
+  .bookhead { padding: 10px 16px; font-size: 20px; font-weight: bold; text-align: center; }
+
+  /* 結果 */
+  .big { font-size: clamp(36px, 7vw, 64px); font-weight: bold; color: var(--line); }
+  .fly { position: fixed; z-index: 30; pointer-events: none; font-size: 46px; font-weight: bold; color: #e8590c; text-shadow: 0 3px 0 #fff, 0 0 12px #fff;
+    left: 50%; top: 40%; transform: translate(-50%,-50%); animation: up 1.3s ease-out forwards; white-space: nowrap; }
+  @keyframes up { to { transform: translate(-50%,-160%); opacity: 0; } }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<!-- タイトル -->
+<section id="title" class="screen">
+  <h2>🎲 えきめい すごろく</h2>
+  <div class="modes" id="modes">
+    <button class="pill on" data-mode="1">👦 ひとりで</button>
+    <button class="pill" data-mode="2">👦👨 おやこで</button>
+  </div>
+  <div class="lines" id="lines"></div>
+  <div class="subbtns">
+    <button class="pill" id="soundT">🔊 おと オン</button>
+  </div>
+</section>
+
+<!-- ゲーム -->
+<section id="game" class="screen" hidden>
+  <div class="bar">
+    <button class="round" id="homeB" aria-label="もどる">🏠</button>
+    <h1 id="gTitle"></h1>
+    <button class="round" id="bookB" aria-label="スタンプ">📒</button>
+    <button class="round" id="soundB" aria-label="おと">🔊</button>
+  </div>
+  <div class="main">
+    <div id="boardWrap"><svg id="board" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div class="side">
+      <div id="turn"></div>
+      <button id="dice" aria-label="サイコロ"></button>
+      <div class="tap" id="tapHint">さいころを タップ！</div>
+    </div>
+  </div>
+</section>
+
+<!-- スタンプ帳 -->
+<section id="book" class="screen" hidden>
+  <div class="bar">
+    <button class="round" id="bookBack" aria-label="もどる">↩️</button>
+    <h1 id="bookTitle">スタンプちょう</h1>
+  </div>
+  <div class="bookhead" id="bookHead"></div>
+  <div id="bookGrid"></div>
+</section>
+
+<div class="overlay" id="ov" hidden><div class="panel" id="panel"></div></div>
+
+<script>
+'use strict';
+/* =========================================================
+   データ（駅名と読みは kisi1554/Claude の eki-stamp-rally/data.js を元にした。
+   中田（ブルーライン）は公式の読み「なかだ」）
+   ========================================================= */
+const LINES = [
+  { id: 'blue', name: 'ブルーライン', yomi: 'ぶるーらいん', color: '#0067c0', ink: '#00427a', from: 'あざみの', to: 'しょうなんだい',
+    stations: [['あざみ野','あざみの'],['中川','なかがわ'],['センター北','せんたーきた'],['センター南','せんたーみなみ'],['仲町台','なかまちだい'],['新羽','にっぱ'],['北新横浜','きたしんよこはま'],['新横浜','しんよこはま'],['岸根公園','きしねこうえん'],['片倉町','かたくらちょう'],['三ツ沢上町','みつざわかみちょう'],['三ツ沢下町','みつざわしもちょう'],['横浜','よこはま'],['高島町','たかしまちょう'],['桜木町','さくらぎちょう'],['関内','かんない'],['伊勢佐木長者町','いせざきちょうじゃまち'],['阪東橋','ばんどうばし'],['吉野町','よしのちょう'],['蒔田','まいた'],['弘明寺','ぐみょうじ'],['上大岡','かみおおおか'],['港南中央','こうなんちゅうおう'],['上永谷','かみながや'],['下永谷','しもながや'],['舞岡','まいおか'],['戸塚','とつか'],['踊場','おどりば'],['中田','なかだ'],['立場','たてば'],['下飯田','しもいいだ'],['湘南台','しょうなんだい']],
+    fumikiri: ['新羽', '舞岡'] },
+  { id: 'toyoko', name: 'とうよこせん', yomi: 'とうよこせん', color: '#da0442', ink: '#8c0025', from: 'しぶや', to: 'よこはま',
+    stations: [['渋谷','しぶや'],['代官山','だいかんやま'],['中目黒','なかめぐろ'],['祐天寺','ゆうてんじ'],['学芸大学','がくげいだいがく'],['都立大学','とりつだいがく'],['自由が丘','じゆうがおか'],['田園調布','でんえんちょうふ'],['多摩川','たまがわ'],['新丸子','しんまるこ'],['武蔵小杉','むさしこすぎ'],['元住吉','もとすみよし'],['日吉','ひよし'],['綱島','つなしま'],['大倉山','おおくらやま'],['菊名','きくな'],['妙蓮寺','みょうれんじ'],['白楽','はくらく'],['東白楽','ひがしはくらく'],['反町','たんまち'],['横浜','よこはま']],
+    fumikiri: ['綱島'] },
+  { id: 'keikyu', name: 'けいきゅうせん', yomi: 'けいきゅうせん', color: '#e2211c', ink: '#8e1310', from: 'せんがくじ', to: 'よこはま',
+    stations: [['泉岳寺','せんがくじ'],['品川','しながわ'],['北品川','きたしながわ'],['新馬場','しんばんば'],['青物横丁','あおものよこちょう'],['鮫洲','さめず'],['立会川','たちあいがわ'],['大森海岸','おおもりかいがん'],['平和島','へいわじま'],['大森町','おおもりまち'],['梅屋敷','うめやしき'],['京急蒲田','けいきゅうかまた'],['雑色','ぞうしき'],['六郷土手','ろくごうどて'],['京急川崎','けいきゅうかわさき'],['八丁畷','はっちょうなわて'],['鶴見市場','つるみいちば'],['京急鶴見','けいきゅうつるみ'],['花月総持寺','かげつそうじじ'],['生麦','なまむぎ'],['京急新子安','けいきゅうしんこやす'],['子安','こやす'],['神奈川新町','かながわしんまち'],['京急東神奈川','けいきゅうひがしかながわ'],['神奈川','かながわ'],['横浜','よこはま']],
+    fumikiri: ['梅屋敷', '鮫洲'] },
+];
+
+/* かんじマス：駅名の中の 1年生の漢字と、その駅名の中での読み */
+const BONUS = {
+  '中川': ['中','なか'], '仲町台': ['町','まち'], '片倉町': ['町','ちょう'], '三ツ沢上町': ['上','かみ'], '三ツ沢下町': ['下','しも'],
+  '高島町': ['町','ちょう'], '桜木町': ['木','ぎ'], '吉野町': ['町','ちょう'], '上大岡': ['大','おお'], '港南中央': ['中','ちゅう'],
+  '上永谷': ['上','かみ'], '下永谷': ['下','しも'], '中田': ['田','だ'], '立場': ['立','たて'], '下飯田': ['下','しも'],
+  '代官山': ['山','やま'], '中目黒': ['目','め'], '祐天寺': ['天','てん'], '学芸大学': ['学','がく'], '都立大学': ['立','りつ'],
+  '田園調布': ['田','でん'], '多摩川': ['川','がわ'], '新丸子': ['子','こ'], '武蔵小杉': ['小','こ'], '日吉': ['日','ひ'],
+  '大倉山': ['山','やま'], '菊名': ['名','な'], '白楽': ['白','はく'], '東白楽': ['白','はく'], '反町': ['町','まち'],
+  '品川': ['川','がわ'], '北品川': ['川','がわ'], '青物横丁': ['青','あお'], '立会川': ['立','たち'], '大森海岸': ['森','もり'],
+  '大森町': ['町','まち'], '京急蒲田': ['田','た'], '六郷土手': ['六','ろく'], '京急川崎': ['川','かわ'], '八丁畷': ['八','はっ'],
+  '鶴見市場': ['見','み'], '京急鶴見': ['見','み'], '花月総持寺': ['花','か'], '生麦': ['生','なま'], '京急新子安': ['子','こ'],
+  '子安': ['子','こ'], '神奈川新町': ['川','がわ'], '京急東神奈川': ['川','がわ'], '神奈川': ['川','がわ'],
+};
+
+/* =========================================================
+   保存（localStorage は かならず try/catch）
+   ========================================================= */
+const KEY = 'ekimei-sugoroku-v1';
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+const save = loadJSON(KEY, { stamps: {}, plays: 0 });
+save.stamps = save.stamps || {};
+let soundOn = loadJSON(KEY + '-sound', true);
+
+/* 共通の学習きろく（5つの はこ）。ほかの かんじアプリと 同じ キーを つかう */
+const GAKU = 'kanji-gakushu-v1';
+const INTERVAL = [0, 0, 1, 3, 7, 14];
+function today() { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function gLoad() { const g = loadJSON(GAKU, null); return g && g.items ? g : { v: 1, items: {} }; }
+function gBox(id) { const it = gLoad().items[id]; return it ? it.box : 0; }
+function gRecord(id, ok) {
+  const g = gLoad(); const it = g.items[id] || { box: 1, due: 0, ok: 0, ng: 0 };
+  if (ok) { it.box = Math.min(5, (it.box || 1) + 1); it.ok++; } else { it.box = 1; it.ng++; }
+  it.due = today() + INTERVAL[it.box]; it.last = today(); it.app = 'ekimei-sugoroku';
+  g.items[id] = it; saveJSON(GAKU, g);
+}
+function gDue(id) { const it = gLoad().items[id]; return it && it.due <= today(); }
+
+/* =========================================================
+   おと（WebAudio の合成音）と 読み上げ
+   ========================================================= */
+let AC = null;
+function ac() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(f, dur, type, vol, delay, slide) {
+  if (!soundOn) return; const a = ac(); if (!a) return;
+  const t = a.currentTime + (delay || 0); const o = a.createOscillator(); const g = a.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const SE = {
+  step() { tone(520, .07, 'square', .07); tone(390, .07, 'square', .07, .09); },
+  ok() { tone(880, .14, 'sine', .25); tone(1320, .25, 'sine', .22, .12); },
+  soft() { tone(330, .18, 'triangle', .15); tone(294, .22, 'triangle', .12, .12); },
+  dice() { for (let i = 0; i < 6; i++) tone(300 + Math.random() * 500, .04, 'square', .05, i * .08); },
+  stamp() { tone(120, .18, 'sine', .4, 0, 60); tone(900, .05, 'square', .05, .02); },
+  bell() { for (let i = 0; i < 8; i++) tone(i % 2 ? 1046 : 1318, .09, 'square', .06, i * .1); },
+  kankan() { for (let i = 0; i < 6; i++) tone(760, .16, 'square', .08, i * .32); },
+  fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, .22, 'triangle', .2, i * .14)); },
+};
+let jaVoice = null;
+function pickVoice() { try { const vs = speechSynthesis.getVoices(); jaVoice = vs.find(v => /ja[-_]JP/i.test(v.lang)) || null; } catch (e) {} }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text) {
+  if (!soundOn || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 0.9; if (jaVoice) u.voice = jaVoice; speechSynthesis.speak(u); } catch (e) {}
+}
+function setSound(on) {
+  soundOn = on; saveJSON(KEY + '-sound', on);
+  $('soundB').textContent = on ? '🔊' : '🔇';
+  $('soundT').textContent = on ? '🔊 おと オン' : '🔇 おと オフ';
+  if (!on && window.speechSynthesis) speechSynthesis.cancel();
+}
+
+/* =========================================================
+   画面
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function show(id) { ['title', 'game', 'book'].forEach(s => $(s).hidden = s !== id); }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function fly(text) { const d = document.createElement('div'); d.className = 'fly'; d.textContent = text; document.body.appendChild(d); setTimeout(() => d.remove(), 1400); }
+
+let mode = 1;
+let G = null; // いまの ゲーム
+
+function stampsOf(lineId) { return save.stamps[lineId] || (save.stamps[lineId] = {}); }
+
+function renderTitle() {
+  const box = $('lines'); box.innerHTML = '';
+  LINES.forEach(L => {
+    const n = Object.keys(stampsOf(L.id)).length;
+    const b = document.createElement('button'); b.className = 'linecard'; b.style.setProperty('--c', L.color);
+    b.innerHTML = `<b>${L.name}</b><small>${L.from} → ${L.to}</small><small>${L.stations.length}えき</small><span class="prog">スタンプ ${n} / ${L.stations.length}${n === L.stations.length ? ' 👑' : ''}</span>`;
+    b.onclick = () => { ac(); startGame(L); };
+    box.appendChild(b);
+  });
+  document.querySelectorAll('#modes .pill').forEach(p => p.classList.toggle('on', +p.dataset.mode === mode));
+}
+document.querySelectorAll('#modes .pill').forEach(p => p.onclick = () => { mode = +p.dataset.mode; renderTitle(); });
+
+/* ---------- ばん（すごろく盤）の 配置 ---------- */
+function layout(n, portrait) {
+  // よこもち：よこ長の ばん／たてもち：たて長の ばん
+  const rows = portrait ? Math.ceil(n / 4) : n > 24 ? 4 : 3; const cols = portrait ? 4 : Math.ceil(n / rows);
+  const x0 = 70, x1 = portrait ? 550 : 930, y0 = 80, y1 = portrait ? 930 : 560;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols); let c = i % cols; if (r % 2) c = cols - 1 - c;
+    pts.push({ x: x0 + (x1 - x0) * c / (cols - 1), y: y0 + (y1 - y0) * r / (rows - 1), r, c });
+  }
+  return { pts, rows, cols };
+}
+
+function svgEl(tag, attrs, parent) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e;
+}
+
+function drawBoard() {
+  const L = G.line; const svg = $('board'); svg.innerHTML = '';
+  const wrap = $('boardWrap'); const portrait = wrap.clientHeight > wrap.clientWidth * 1.1;
+  G.lay = layout(L.stations.length, portrait); G.portrait = portrait;
+  svg.setAttribute('viewBox', portrait ? '0 0 620 1010' : '0 0 1000 620');
+  const { pts } = G.lay; const colW = portrait ? 150 : 118;
+  // 線路（太い線＋白い中心線）
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (a.r !== b.r) { const dx = a.c === 0 ? -60 : 60; d += ` C${a.x + dx},${a.y} ${b.x + dx},${b.y} ${b.x},${b.y}`; }
+    else d += ` L${b.x},${b.y}`;
+  }
+  svgEl('path', { d, fill: 'none', stroke: L.color, 'stroke-width': 22, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
+  svgEl('path', { d, fill: 'none', stroke: '#fff', 'stroke-width': 4, 'stroke-dasharray': '10 12', opacity: .7 }, svg);
+  const st = stampsOf(L.id);
+  G.nodes = [];
+  L.stations.forEach(([name, yomi], i) => {
+    const p = pts[i]; const g = svgEl('g', {}, svg);
+    const got = !!st[name];
+    svgEl('circle', { cx: p.x, cy: p.y, r: 21, fill: got ? L.color : '#fff', stroke: L.ink, 'stroke-width': 5 }, g);
+    if (BONUS[name]) svgEl('text', { x: p.x, y: p.y + 8, 'text-anchor': 'middle', 'font-size': 22, fill: got ? '#fff' : '#f59f00' }, g).textContent = '★';
+    else if (L.fumikiri.includes(name)) svgEl('text', { x: p.x, y: p.y + 8, 'text-anchor': 'middle', 'font-size': 20 }, g).textContent = '🚧';
+    else if (got) svgEl('text', { x: p.x, y: p.y + 7, 'text-anchor': 'middle', 'font-size': 18, fill: '#fff' }, g).textContent = '✓';
+    // 駅名（ふりがなは なれるまで だけ）
+    const len = name.length; const fs = Math.min(len <= 3 ? 24 : 22, Math.max(13, Math.floor(colW * .9 / len)));
+    const ly = p.y + 50;
+    const t = svgEl('text', { x: p.x, y: ly, 'text-anchor': 'middle', 'font-size': fs, class: 'stn-label' }, g); t.textContent = name;
+    if (gBox('eki:' + name) <= 1) {
+      const k = svgEl('text', { x: p.x, y: p.y + 68, 'text-anchor': 'middle', 'font-size': Math.min(13, Math.floor(colW / yomi.length)), class: 'stn-kana' }, g); k.textContent = yomi;
+    }
+    G.nodes.push(g);
+  });
+  // はじまり と ゴール
+  svgEl('text', { x: pts[0].x, y: pts[0].y - 32, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 'bold', fill: L.ink }, svg).textContent = 'スタート';
+  const e = pts[pts.length - 1];
+  svgEl('text', { x: e.x, y: e.y - 32, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 'bold', fill: '#e8590c' }, svg).textContent = '🏁 ゴール';
+  // コマ
+  G.players.forEach((pl, k) => {
+    const g = svgEl('g', { class: 'token' }, svg);
+    svgEl('rect', { x: -26, y: -16, width: 52, height: 30, rx: 9, fill: pl.color, stroke: '#fff', 'stroke-width': 3 }, g);
+    svgEl('rect', { x: -19, y: -10, width: 12, height: 10, rx: 2, fill: '#dff3ff' }, g);
+    svgEl('rect', { x: -4, y: -10, width: 12, height: 10, rx: 2, fill: '#dff3ff' }, g);
+    svgEl('rect', { x: 11, y: -10, width: 9, height: 10, rx: 2, fill: '#dff3ff' }, g);
+    svgEl('text', { x: 0, y: -22, 'text-anchor': 'middle', 'font-size': 20 }, g).textContent = pl.face;
+    pl.el = g; placeToken(k);
+  });
+}
+function placeToken(k) {
+  const pl = G.players[k]; const p = G.lay.pts[pl.pos];
+  const off = G.players.length > 1 ? (k ? 16 : -16) : 0;
+  pl.el.setAttribute('transform', `translate(${p.x + off},${p.y - 30 + (k ? -4 : 0)})`);
+  pl.el.style.transform = `translate(${p.x + off}px,${p.y - 30 + (k ? -4 : 0)}px)`;
+}
+
+/* ---------- サイコロ ---------- */
+function diceFace(n) {
+  const spots = { 1: [[50, 50]], 2: [[30, 30], [70, 70]], 3: [[28, 28], [50, 50], [72, 72]] }[n];
+  return `<svg viewBox="0 0 100 100">${spots.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="11" fill="${n === 1 ? '#e03131' : '#1d2a3a'}"/>`).join('')}</svg>`;
+}
+
+/* ---------- ゲームの すすみかた ---------- */
+function startGame(L) {
+  const players = [{ name: 'きみ', face: '👦', color: L.color, pos: 0, rest: 0, choices: 3 }];
+  if (mode === 2) players.push({ name: 'おとな', face: '👨', color: '#f08c00', pos: 0, rest: 0, choices: 4 });
+  G = { line: L, players, cur: 0, busy: false, lay: null, newStamps: 0, done: false };
+  document.documentElement.style.setProperty('--line', L.color);
+  $('gTitle').textContent = `${L.name}　${L.from} → ${L.to}`;
+  show('game'); drawBoard(); updateTurn();
+  speak(`${L.yomi}の すごろく。 さいころを タップしてね`);
+}
+function updateTurn() {
+  const pl = G.players[G.cur];
+  $('turn').textContent = G.players.length > 1 ? `${pl.face} ${pl.name}の ばん` : `${pl.face} ${G.line.stations.length - 1 - pl.pos}えきで ゴール`;
+  $('turn').style.border = `4px solid ${pl.color}`;
+  $('dice').innerHTML = diceFace(G.lastDice || 3);
+  $('dice').disabled = G.busy;
+}
+$('dice').onclick = async () => {
+  if (G.busy || G.done) return; ac(); G.busy = true; updateTurn();
+  SE.dice();
+  let n = 1;
+  for (let i = 0; i < 8; i++) { n = 1 + Math.floor(Math.random() * 3); $('dice').innerHTML = diceFace(n); await wait(70 + i * 12); }
+  G.lastDice = n; speak(['いち', 'に', 'さん'][n - 1]);
+  await wait(500);
+  const pl = G.players[G.cur];
+  await move(pl, n);
+  if (!G.done) await arrive(pl);
+  if (!G.done) nextTurn();
+};
+async function move(pl, n) {
+  const last = G.line.stations.length - 1;
+  for (let i = 0; i < n && pl.pos < last; i++) { pl.pos++; SE.step(); placeToken(G.players.indexOf(pl)); await wait(360); }
+  if (pl.pos >= last) await goal(pl);
+}
+async function arrive(pl) {
+  const [name, yomi] = G.line.stations[pl.pos];
+  const ok = await quiz(pl, name, yomi);
+  if (G.done) return;
+  if (ok) {
+    if (BONUS[name]) { const ok2 = await bonusQuiz(pl, name, yomi); if (ok2) { fly('1ねんせいの かんじ ゲット！ +1'); await wait(700); await move(pl, 1); if (G.done) return; } }
+    fly('きゅうこう！ +1'); SE.bell(); await wait(700); await move(pl, 1); if (G.done) return;
+  }
+  if (G.line.fumikiri.includes(name)) {
+    fly('🚧 カンカン ふみきり'); SE.kankan(); speak('かんかん。 ふみきりで ちょっと まってね');
+    if (G.players.length > 1) pl.rest = 1;
+    await wait(2000);
+  }
+}
+function nextTurn() {
+  if (G.players.length > 1) {
+    let k = (G.cur + 1) % G.players.length;
+    if (G.players[k].rest) { G.players[k].rest = 0; fly(`${G.players[k].face} 1かい やすみ`); k = G.cur; }
+    G.cur = k;
+  }
+  G.busy = false; updateTurn();
+}
+
+/* ---------- 駅名の 読みクイズ ---------- */
+function distractors(name, yomi, count) {
+  const L = G.line; const idx = L.stations.findIndex(s => s[0] === name);
+  const others = L.stations.filter(s => s[1] !== yomi);
+  const box = gBox('eki:' + name);
+  let pool;
+  if (box >= 3) {
+    // なれてきたら にている 駅（おなじ字・おなじ はじまりの音）
+    const sim = others.filter(s => [...s[0]].some(c => name.includes(c) && /[一-鿿]/.test(c)) || s[1][0] === yomi[0]);
+    pool = shuffle(sim).concat(shuffle(others.filter(s => !sim.includes(s))));
+  } else {
+    pool = shuffle(others.filter(s => Math.abs(L.stations.indexOf(s) - idx) > 2)).concat(shuffle(others));
+  }
+  const out = []; for (const s of pool) { if (!out.includes(s[1])) out.push(s[1]); if (out.length >= count) break; }
+  return out;
+}
+function signHTML(name, yomi, kanaOpacity, hlChar) {
+  const k = [...name].map(c => c === hlChar ? `<span class="hl">${c}</span>` : c).join('');
+  const len = name.length; const scale = len > 5 ? 5 / len : 1;
+  return `<div class="sign"><div class="band"></div><div class="kana" style="opacity:${kanaOpacity}">${yomi}</div>
+    <div class="kanji" style="font-size:calc(clamp(56px, 11vw, 104px) * ${scale})">${k}</div></div>`;
+}
+function quiz(pl, name, yomi) {
+  return new Promise(resolve => {
+    const id = 'eki:' + name; const box = gBox(id);
+    const op = box <= 1 ? 1 : box === 2 ? 0.35 : 0;
+    const opts = shuffle([yomi, ...distractors(name, yomi, pl.choices - 1)]);
+    const panel = $('panel');
+    panel.innerHTML = signHTML(name, yomi, op) +
+      `<div class="q">${pl.face} この えきの なまえは？</div><div class="choices">${opts.map(o => `<button class="choice">${o}</button>`).join('')}</div><div class="msg" id="msg"></div>`;
+    $('ov').hidden = false;
+    let missed = false;
+    panel.querySelectorAll('.choice').forEach(b => b.onclick = async () => {
+      if (b.classList.contains('ok')) return;
+      if (b.textContent === yomi) {
+        b.classList.add('ok'); SE.ok(); speak(yomi);
+        panel.querySelectorAll('.choice').forEach(x => x.disabled = true);
+        if (pl === G.players[0]) {
+          gRecord(id, !missed);
+          const st = stampsOf(G.line.id);
+          if (!st[name]) { st[name] = today(); G.newStamps++; saveJSON(KEY, save); }
+        }
+        $('msg').textContent = missed ? 'そう！ よめたね' : 'せいかい！';
+        await wait(1300); SE.stamp(); $('ov').hidden = true; drawBoard();
+        resolve(!missed);
+      } else {
+        // まちがえても せめない。こたえを ひからせて もういちど
+        missed = true; b.classList.add('no'); b.disabled = true; SE.soft();
+        $('msg').textContent = 'おしい！ ひかっている カードを おしてね';
+        panel.querySelectorAll('.choice').forEach(x => { if (x.textContent === yomi) x.classList.add('hint'); });
+        speak(`ここは ${yomi} だよ`);
+        const kana = panel.querySelector('.kana'); kana.style.opacity = 1;
+      }
+    });
+    setTimeout(() => speak(`${pl.name === 'きみ' ? '' : pl.name + 'の ばん。 '}この えきの なまえは？`), 200);
+  });
+}
+/* かんじマス：駅名の中の 1年生の字を さがす */
+function bonusQuiz(pl, name, yomi) {
+  return new Promise(resolve => {
+    const [ch, part] = BONUS[name];
+    const tiles = shuffle([...new Set([...name].filter(c => /[一-鿿]/.test(c)))]);
+    if (tiles.length < 2) { resolve(false); return; }
+    const panel = $('panel');
+    panel.innerHTML = signHTML(name, yomi, 1) +
+      `<div class="q">★ かんじマス！ 「${yomi}」の 「${part}」は どれ？</div><div class="choices">${tiles.map(c => `<button class="choice kanjitile">${c}</button>`).join('')}</div><div class="msg" id="msg"></div>`;
+    $('ov').hidden = false;
+    let missed = false;
+    speak(`かんじマス。 ${yomi}の、 ${part}は どれ？`);
+    panel.querySelectorAll('.choice').forEach(b => b.onclick = async () => {
+      if (b.textContent === ch) {
+        b.classList.add('ok'); SE.ok();
+        panel.querySelectorAll('.choice').forEach(x => x.disabled = true);
+        panel.querySelector('.kanji').innerHTML = [...name].map(c => c === ch ? `<span class="hl">${c}</span>` : c).join('');
+        $('msg').textContent = `「${ch}」は 1ねんせいで ならう かんじ！`;
+        speak(`そう！ ${part}。 1ねんせいで ならう かんじだよ`);
+        if (pl === G.players[0]) gRecord('kanji:' + ch, !missed);
+        await wait(2200); $('ov').hidden = true; resolve(!missed);
+      } else {
+        missed = true; b.classList.add('no'); b.disabled = true; SE.soft();
+        panel.querySelectorAll('.choice').forEach(x => { if (x.textContent === ch) x.classList.add('hint'); });
+        $('msg').textContent = 'おしい！ ひかっている じを おしてね';
+      }
+    });
+  });
+}
+
+/* ---------- ゴール ---------- */
+async function goal(pl) {
+  G.done = true; G.busy = true; $('dice').disabled = true;
+  save.plays = (save.plays || 0) + 1; saveJSON(KEY, save);
+  SE.fanfare(); speak(`${G.line.to}に とうちゃく！ ${pl.name === 'きみ' ? 'おめでとう' : pl.name + 'が さきに ついたよ'}`);
+  const L = G.line; const n = Object.keys(stampsOf(L.id)).length;
+  await wait(500);
+  const panel = $('panel');
+  panel.innerHTML = `<div class="big">🏁 とうちゃく！</div>
+    <div class="q">${G.players.length > 1 ? `${pl.face} ${pl.name}が いちばん！` : 'ゴールまで いけたね！'}</div>
+    <div class="q">あたらしい スタンプ：${G.newStamps}こ<br>スタンプちょう：${n} / ${L.stations.length}${n === L.stations.length ? ' 👑 ぜんぶ あつまった！' : ''}</div>
+    <div class="choices"><button class="choice" id="again">🔁 もういっかい</button><button class="choice" id="toBook">📒 スタンプちょう</button><button class="choice" id="toTop">🏠 もどる</button></div>`;
+  $('ov').hidden = false;
+  $('again').onclick = () => { $('ov').hidden = true; startGame(L); };
+  $('toBook').onclick = () => { $('ov').hidden = true; openBook(L, 'title'); };
+  $('toTop').onclick = () => { $('ov').hidden = true; renderTitle(); show('title'); };
+}
+
+/* ---------- スタンプ帳 ---------- */
+let bookReturn = 'game';
+function openBook(L, ret) {
+  bookReturn = ret; const st = stampsOf(L.id); const n = Object.keys(st).length; const all = n === L.stations.length;
+  document.documentElement.style.setProperty('--line', L.color);
+  $('bookTitle').textContent = `${L.name} スタンプちょう`;
+  $('bookHead').textContent = all ? '👑 ぜんぶの えきの スタンプが あつまった！ きんいろの ろせんず！' : `${n} / ${L.stations.length} えき`;
+  $('bookGrid').innerHTML = L.stations.map(([name, yomi]) =>
+    `<div class="stamp ${st[name] ? 'got' : ''} ${all ? 'gold' : ''}" data-y="${yomi}"><div class="k">${st[name] ? name : '？'}</div><div class="y">${st[name] ? yomi : ''}</div></div>`).join('');
+  $('bookGrid').querySelectorAll('.stamp.got').forEach(s => s.onclick = () => speak(s.dataset.y));
+  show('book');
+}
+$('bookB').onclick = () => openBook(G.line, 'game');
+$('bookBack').onclick = () => { if (bookReturn === 'game' && G && !G.done) show('game'); else { renderTitle(); show('title'); } };
+$('homeB').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); $('ov').hidden = true; renderTitle(); show('title'); };
+$('soundB').onclick = () => setSound(!soundOn);
+$('soundT').onclick = () => setSound(!soundOn);
+
+window.addEventListener('resize', () => { if (G && !$('game').hidden) drawBoard(); });
+setSound(soundOn);
+renderTitle();
+</script>
+</body>
+</html>
