@@ -18,7 +18,7 @@
 
   // ---------- ほぞん ----------
   const KEY = 'ao-yami-kenshi-v1';
-  const save = { cleared: 0, total: 0, diff: 'easy', se: true, bgm: true, auto: false };
+  const save = { cleared: 0, total: 0, diff: 'easy', se: true, bgm: true, auto: false, sp: 'bolt' };
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) Object.assign(save, s); } catch (e) { /* なし */ }
   function store() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* なし */ } }
   SND.setSE(save.se); SND.setBGM(save.bgm);
@@ -39,6 +39,17 @@
       types: [['n', 0.3], ['c', 0.2], ['i', 0.2], ['f', 0.2], ['d', 0.1]], late: [['n', 0.2], ['c', 0.2], ['i', 0.2], ['f', 0.2], ['d', 0.2]] },
   ];
   const LAST = STAGES.length - 1;
+  // ひっさつ（need = クリアした ステージの かず で おぼえる）
+  const SPECIALS = [
+    { id: 'bolt', em: '⚡', name: 'あおい いなずま', desc: 'いなずまの わで まわりの ゾンビを ぜんぶ たおす', need: 0 },
+    { id: 'tornado', em: '🌪️', name: 'つむじかぜぎり', desc: 'ぐるぐる まわりながら すすむ（むてき）', need: 0 },
+    { id: 'rain', em: '🗡️', name: 'ひかりの けんの あめ', desc: 'そらから ひかりの けんが ふってくる', need: 1 },
+    { id: 'dragon', em: '🐉', name: 'あおい りゅう', desc: 'あおい りゅうが ぐるぐる とびまわる', need: 2 },
+    { id: 'clone', em: '👥', name: 'ぶんしんの じゅつ', desc: 'あおちゃんが 3にん ふえて いっしょに きる', need: 3 },
+    { id: 'time', em: '⏳', name: 'じかん とめ', desc: 'ゾンビの じかんを とめる。こうげき 2ばい', need: 4 },
+  ];
+  const spUnlocked = () => SPECIALS.filter((m) => save.cleared >= m.need);
+  const curSp = () => { const u = spUnlocked(); return u.find((m) => m.id === save.sp) || u[0]; };
   const AFTER = [
     'もりの おくから ふしぎな こえが きこえる…',
     'とおくに くらい おしろが みえてきた…',
@@ -156,7 +167,7 @@
     const S = STAGES[i];
     if (!patterns[S.theme]) patterns[S.theme] = makePattern(S.theme);
     g = { stage: i, S, theme: S.theme, T: THEMES[S.theme], pat: patterns[S.theme], props: makeProps(S.theme), p: newPlayer(),
-      zs: [], orbs: [], haz: [], parts: [], pops: [], hearts: [], boss: null, wave: null, kills: 0, spawnT: 1.2, special: 0,
+      zs: [], orbs: [], haz: [], parts: [], pops: [], hearts: [], boss: null, wave: null, tornado: null, rain: null, dragon: null, clones: null, freeze: 0, spName: null, kills: 0, spawnT: 1.2, special: 0,
       chain: 0, chainT: 0, bestChain: 0, shake: 0, hitstop: 0, t: 0, phase: 'fight', phaseT: 0, slow: 1, flash: 0, dawn: 0,
       groanT: 2, hordeAt: 15, banner: { txt: S.name, sub: S.sub, t: 2.8 }, camX: WW / 2, camY: WH / 2, savedKills: 0,
       fogs: Array.from({ length: 5 }, () => ({ x: rnd(0, 1), y: rnd(0, 1), r: rnd(0.35, 0.6), v: rnd(0.01, 0.03) })) };
@@ -184,6 +195,7 @@
     keys[k] = true;
     if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     if (state === 'play' && (k === 'k' || k === 'x')) doSpecial();
+    if (state === 'play' && (k === 'l' || k === 'c') && !e.repeat) cycleSp();
     if ((k === 'escape' || k === 'p') && !e.repeat) { if (state === 'play') pause(); else if (state === 'pause') resume(); }
   });
   window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
@@ -230,6 +242,7 @@
   btnAtk.addEventListener('pointercancel', atkUp);
   btnAtk.addEventListener('lostpointercapture', atkUp);
   btnSp.addEventListener('pointerdown', (e) => { SND.unlock(); e.preventDefault(); doSpecial(); });
+  $('btnSpSel').addEventListener('pointerdown', (e) => { SND.unlock(); e.preventDefault(); cycleSp(); });
   $('btnPause').addEventListener('click', () => { SND.se('tap'); pause(); });
 
   // ---------- てき を つくる ----------
@@ -332,7 +345,7 @@
     p.slashHalf = big ? Math.PI : 1.25;
     p.slashDir = p.face;
     p.slashSide = p.combo === 2 ? -1 : 1;
-    const dmg = (big ? 2 : 1) + (p.lv >= 3 ? 1 : 0);
+    const dmg = (big ? 2 : 1) + (p.lv >= 3 ? 1 : 0) + (g.freeze > 0 ? 1 : 0);
     let hits = 0;
     for (const e of enemies()) {
       if (e.dead || e.rise > 0.25 || e.z > 30) continue;
@@ -394,14 +407,136 @@
     }
   }
 
+  function cycleSp() {
+    const u = spUnlocked();
+    if (u.length < 2) return;
+    const i = u.indexOf(curSp());
+    save.sp = u[(i + 1) % u.length].id; store();
+    SND.se('tap'); updateSpBtn();
+    if (g) g.spName = { txt: u[(i + 1) % u.length].em + ' ' + u[(i + 1) % u.length].name, t: 1.2 };
+  }
+  function spBusy() { return g.p.spT > 0 || g.wave || g.tornado || g.rain || g.dragon || g.clones || g.freeze > 0; }
   function doSpecial() {
-    if (state !== 'play' || !g || g.special < spMax() || g.p.spT > 0 || g.phase === 'won' || g.phase === 'dead') return;
+    if (state !== 'play' || !g || g.special < spMax() || spBusy() || g.phase === 'won' || g.phase === 'dead') return;
+    const m = curSp(), p = g.p;
     g.special = 0; updateSpBtn();
-    g.p.spT = 0.9;
-    g.wave = { r: 0, max: 760, hit: new Set(), bolts: Array.from({ length: 14 }, (_, i) => (i / 14) * TAU + rnd(-0.1, 0.1)) };
-    g.flash = 0.35; g.shake = 12;
-    g.banner = { txt: 'ひっさつ！', sub: 'あおい いなずま！', t: 1.2 };
-    SND.se('special');
+    g.banner = { txt: 'ひっさつ！', sub: m.em + ' ' + m.name + '！', t: 1.3 };
+    g.flash = 0.3; g.shake = 10;
+    if (m.id === 'bolt') {
+      p.spT = 0.9;
+      g.wave = { r: 0, max: 760, hit: new Set(), bolts: Array.from({ length: 14 }, (_, i) => (i / 14) * TAU + rnd(-0.1, 0.1)) };
+      SND.se('special');
+    } else if (m.id === 'tornado') {
+      p.spT = 3.4; g.tornado = { t: 3.4, tick: 0 };
+      SND.se('tornado');
+    } else if (m.id === 'rain') {
+      p.spT = 0.6; g.rain = { t: 2.6, next: 0, swords: [] };
+      SND.se('level');
+    } else if (m.id === 'dragon') {
+      p.spT = 0.6; g.dragon = { t: 4, a: Math.atan2(Math.sin(p.face), Math.cos(p.face)), trail: [], cd: 0 };
+      SND.se('dragon');
+    } else if (m.id === 'clone') {
+      p.spT = 0.6; g.clones = { t: 6.5, list: [0, 1, 2].map((i) => ({ a: (i / 3) * TAU, cd: i * 0.12, slashT: 0, x: p.x, y: p.y, face: 0, flip: 1 })) };
+      for (const cl of g.clones.list) burst(p.x, p.y - 20, 10, ['#8fd3ff', '#ffffff'], 160, 0.5, 4);
+      SND.se('warp');
+    } else if (m.id === 'time') {
+      g.freeze = 5.5; g.flash = 0.5;
+      SND.se('time');
+    }
+  }
+  // ひっさつで あてる（ゾンビは dz、ボスは db）
+  function spHit(e, dz, db, nx, ny) {
+    if (e.dead || e.rise > 0.25) return;
+    if (e.boss) damage(e, db, nx || 0, ny || 0, true);
+    else if (dz >= 99) kill(e);
+    else damage(e, dz, nx || 0, ny || 0, true);
+  }
+  function updSpecials(dt) {
+    const p = g.p;
+    if (g.freeze > 0) { g.freeze -= dt; if (g.freeze <= 0) { g.freeze = 0; g.banner = { txt: 'じかんが うごきだした！', sub: '', t: 1 }; } }
+    if (g.tornado) {
+      const tn = g.tornado; tn.t -= dt; tn.tick -= dt;
+      for (const z of g.zs) { // すいこむ
+        const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy);
+        if (d < 300 && d > 1 && z.rise <= 0) { z.kx += (dx / d) * 500 * dt; z.ky += (dy / d) * 500 * dt; }
+      }
+      if (tn.tick <= 0) {
+        tn.tick = 0.12;
+        for (const e of enemies()) {
+          const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
+          if (d - e.r < 140) spHit(e, 1, 0.6, d ? dx / d : 0, d ? dy / d : 0);
+        }
+        for (const o of g.orbs) if (Math.hypot(o.x - p.x, o.y - p.y) < 150) o.dead = true;
+        SND.se('slash');
+      }
+      if (Math.random() < 0.8) burst(p.x + rnd(-120, 120), p.y + rnd(-60, 40), 1, ['#cfeeff', '#8fd3ff'], 60, 0.4, 3);
+      if (tn.t <= 0) g.tornado = null;
+    }
+    if (g.rain) {
+      const rn = g.rain; rn.t -= dt; rn.next -= dt;
+      if (rn.t > 0.4 && rn.next <= 0) {
+        rn.next = 0.08;
+        const hw = VW / 2 / SC, hh = VH / 2 / SC;
+        const cand = enemies().filter((e) => !e.dead && e.rise <= 0.25 && Math.abs(e.x - g.camX) < hw && Math.abs(e.y - g.camY) < hh && !e.marked);
+        let tx, ty;
+        if (cand.length) { const e = pick(cand); if (!e.boss) e.marked = true; tx = e.x + rnd(-6, 6); ty = e.y + rnd(-4, 4); }
+        else { tx = p.x + rnd(-260, 260); ty = p.y + rnd(-200, 200); }
+        rn.swords.push({ x: clamp(tx, 20, WW - 20), y: clamp(ty, 40, WH - 10), h: 420, ang: rnd(-0.15, 0.15) });
+      }
+      for (const sw of rn.swords) {
+        sw.h -= 1500 * dt;
+        if (sw.h <= 0 && !sw.done) {
+          sw.done = true; sw.stick = 0.5;
+          burst(sw.x, sw.y, 10, ['#cfeeff', '#8fd3ff', '#ffffff'], 180, 0.4, 4, 80, 300);
+          g.parts.push({ ring: true, x: sw.x, y: sw.y, life: 0.3, max: 0.3, r: 60 });
+          for (const e of enemies()) if (Math.hypot(e.x - sw.x, (e.y - sw.y) / 0.7) < 52 + e.r * 0.5) spHit(e, 3, 0.8, 0, 0);
+          g.shake = Math.max(g.shake, 4); SND.se('hit');
+        }
+        if (sw.done) sw.stick -= dt;
+      }
+      rn.swords = rn.swords.filter((sw) => !sw.done || sw.stick > 0);
+      if (rn.t <= 0 && !rn.swords.length) { g.rain = null; for (const z of g.zs) z.marked = false; }
+    }
+    if (g.dragon) {
+      const dr = g.dragon; dr.t -= dt; dr.cd -= dt; dr.a += dt * 3.6;
+      const k = 1 - dr.t / 4, rad = 90 + Math.abs(Math.sin(k * Math.PI * 2.5)) * 260;
+      const hx = p.x + Math.cos(dr.a) * rad, hy = p.y - 20 + Math.sin(dr.a) * rad * 0.75;
+      dr.trail.unshift({ x: hx, y: hy });
+      if (dr.trail.length > 26) dr.trail.pop();
+      for (const e of enemies()) {
+        if (e.dead) continue;
+        let hit = false;
+        for (let i = 0; i < dr.trail.length; i += 3) if (Math.hypot(e.x - dr.trail[i].x, e.y - e.r - dr.trail[i].y) < 34 + e.r) { hit = true; break; }
+        if (!hit) continue;
+        if (e.boss) { if (dr.cd <= 0) { dr.cd = 0.18; spHit(e, 99, 1, 0, 0); } }
+        else spHit(e, 99, 0, 0, 0);
+      }
+      for (const o of g.orbs) if (Math.hypot(o.x - hx, o.y - hy) < 50) o.dead = true;
+      if (Math.random() < 0.7) g.parts.push({ x: hx, y: hy, vx: rnd(-30, 30), vy: rnd(-30, 30), life: 0.5, max: 0.5, col: pick(['#8fd3ff', '#ffffff', '#5fa8ff']), size: 4, grav: 0, glow: true });
+      if (dr.t <= 0) g.dragon = null;
+    }
+    if (g.clones) {
+      const cs = g.clones; cs.t -= dt;
+      cs.list.forEach((cl, i) => {
+        cl.a += dt * 1.2;
+        const tx = p.x + Math.cos(cl.a) * 70, ty = p.y + Math.sin(cl.a) * 50;
+        cl.x += (tx - cl.x) * Math.min(1, dt * 8); cl.y += (ty - cl.y) * Math.min(1, dt * 8);
+        cl.cd -= dt; cl.slashT = Math.max(0, cl.slashT - dt);
+        if (cl.cd <= 0) {
+          let best = null, bd = 120;
+          for (const e of enemies()) { if (e.dead || e.rise > 0.25) continue; const d = Math.hypot(e.x - cl.x, e.y - cl.y) - e.r; if (d < bd) { bd = d; best = e; } }
+          if (best) {
+            cl.cd = 0.36; cl.slashT = 0.18; cl.face = Math.atan2(best.y - cl.y, best.x - cl.x);
+            for (const e of enemies()) {
+              const dx = e.x - cl.x, dy = e.y - cl.y, d = Math.hypot(dx, dy);
+              if (d - e.r < 90) spHit(e, 1, 0.5, d ? dx / d : 0, d ? dy / d : 0);
+            }
+            if (i === 0) SND.se('slash');
+          } else cl.cd = 0.1;
+        }
+      });
+      if (cs.t <= 0) { for (const cl of cs.list) burst(cl.x, cl.y - 20, 12, ['#8fd3ff', '#ffffff'], 140, 0.5, 4); g.clones = null; }
+    }
   }
 
   function hurt() {
@@ -571,6 +706,7 @@
     g.t += dt;
     const p = g.p;
     if (g.banner) { g.banner.t -= dt; if (g.banner.t <= 0) g.banner = null; }
+    if (g.spName) { g.spName.t -= dt; if (g.spName.t <= 0) g.spName = null; }
     g.flash = Math.max(0, g.flash - dt);
     g.shake = Math.max(0, g.shake - dt * 30);
 
@@ -586,7 +722,7 @@
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
     p.moving = ml > 0.12;
-    const spd = (easy() ? 245 : 235) * (p.slashT > 0 ? 0.6 : 1);
+    const spd = (easy() ? 245 : 235) * (g.tornado ? 1.45 : p.slashT > 0 ? 0.6 : 1);
     if (p.moving) {
       p.x += mx * spd * dt; p.y += my * spd * dt; p.walkT += dt;
       if (p.slashT <= 0) p.face = Math.atan2(my, mx);
@@ -617,8 +753,10 @@
     if (g.phase === 'dead') { g.phaseT -= dt; if (g.phaseT <= 0) gameOver(); }
     if (g.pendingHorde) { g.pendingHorde -= dt; if (g.pendingHorde <= 0) { g.pendingHorde = 0; horde(); } }
 
+    updSpecials(dt);
+    const fz = g.freeze > 0;
     // でてくる
-    if (g.phase === 'fight' || g.phase === 'boss') {
+    if (!fz && (g.phase === 'fight' || g.phase === 'boss')) {
       g.spawnT -= dt;
       if (g.spawnT <= 0) {
         const prog = Math.min(1, g.kills / g.S.goal);
@@ -637,6 +775,7 @@
     const pr = 14;
     for (const z of g.zs) {
       z.flash -= dt;
+      if (fz) { z.x += z.kx * dt * 0.3; z.y += z.ky * dt * 0.3; z.kx *= 0.9; z.ky *= 0.9; continue; }
       if (z.rise > 0) { z.rise -= dt; if (Math.random() < 0.15) dirt(z.x, z.y, 1); continue; }
       const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy) || 1;
       const sp = g.phase === 'won' ? 0 : z.sp;
@@ -659,11 +798,12 @@
         }
       }
     }
-    if (g.boss && !g.boss.dead) updBoss(g.boss, dt);
+    if (g.boss && !g.boss.dead) { if (fz) g.boss.flash -= dt; else updBoss(g.boss, dt); }
     g.zs = g.zs.filter((z) => !z.dead);
 
     // たま
     for (const o of g.orbs) {
+      if (fz) continue;
       o.x += o.vx * dt; o.y += o.vy * dt; o.life -= dt;
       if (o.life <= 0 || o.x < -50 || o.x > WW + 50 || o.y < -50 || o.y > WH + 50) o.dead = true;
       else if (Math.hypot(o.x - p.x, o.y - (p.y - 20)) < o.r + 12) { o.dead = true; hurt(); }
@@ -672,6 +812,7 @@
 
     // じめんの こうげき
     for (const h of g.haz) {
+      if (fz) continue;
       h.t -= dt;
       if (h.t <= 0) {
         h.dead = true;
@@ -741,8 +882,11 @@
     const walk = p.moving ? Math.sin(p.walkT * 14) : 0;
     const bob = p.moving ? Math.abs(walk) * 2.5 : Math.sin(t * 3) * 0.8;
     c.save(); c.translate(p.x, p.y);
+    const ba = p.alpha || 1;
+    c.globalAlpha = ba;
     ell(c, 0, 0, 15, 5, 'rgba(0,0,0,.45)');
-    if (p.inv > 0 && Math.floor(p.inv * 14) % 2 === 0) c.globalAlpha = 0.45;
+    if (p.inv > 0 && Math.floor(p.inv * 14) % 2 === 0) c.globalAlpha = 0.45 * ba;
+    const ba2 = c.globalAlpha;
     c.translate(0, -bob);
     c.scale(flip, 1);
     // マント
@@ -770,12 +914,14 @@
     // め
     ell(c, 5, -39, 1.9, 2.7, '#1a1a2e'); ell(c, 10.5, -39, 1.7, 2.5, '#1a1a2e');
     ell(c, 5.6, -40, 0.7, 0.8, '#fff'); ell(c, 11, -40, 0.6, 0.7, '#fff');
-    c.globalAlpha *= 0.55; ell(c, 9, -34.5, 2.6, 1.5, '#ff8fa8'); c.globalAlpha = p.inv > 0 && Math.floor(p.inv * 14) % 2 === 0 ? 0.45 : 1;
+    c.globalAlpha *= 0.55; ell(c, 9, -34.5, 2.6, 1.5, '#ff8fa8'); c.globalAlpha = ba2;
     c.strokeStyle = '#7a3b3b'; c.lineWidth = 1; c.beginPath(); c.arc(8, -34, 1.6, 0.2, Math.PI - 0.2); c.stroke();
     // ほしの かみどめ
     c.fillStyle = '#8fd3ff'; star(c, -3, -51, 3.4);
     c.restore();
-    drawSword(p, bob);
+    if (p.spin) { // つむじかぜ: けんが まわる
+      const sv = p.slashT; p.slashT = 0; X.save(); X.globalAlpha = ba; drawSwordAt(p, bob, g.t * 22); X.restore(); p.slashT = sv;
+    } else { X.save(); X.globalAlpha = ba; drawSword(p, bob); X.restore(); }
   }
   function star(c, x, y, r) {
     c.beginPath();
@@ -790,9 +936,10 @@
     }
     return p.flip > 0 ? -1.1 : Math.PI + 1.1;
   }
-  function drawSword(p, bob) {
+  function drawSword(p, bob) { drawSwordAt(p, bob, swordAngle(p)); }
+  function drawSwordAt(p, bob, a) {
     const c = X;
-    const a = swordAngle(p), L = 30 + p.lv * 5;
+    const L = 30 + (p.lv || 2) * 5;
     c.save(); c.translate(p.x + p.flip * 8, p.y - bob - 22); c.rotate(a);
     c.fillStyle = '#5b3a1e'; c.fillRect(-5, -2, 8, 4);
     c.fillStyle = '#f2c14e'; c.fillRect(3, -5, 3, 10);
@@ -1112,7 +1259,12 @@
     for (const q of g.props) if (!FLAT[q.kind] && inView(q.x, q.y)) list.push({ y: q.y, f: 0, o: q });
     for (const z of g.zs) if (inView(z.x, z.y)) list.push({ y: z.y, f: 1, o: z });
     if (b && !b.dead) list.push({ y: b.y, f: 1, o: b });
+    g.p.spin = !!g.tornado;
     if (g.phase !== 'dead' || Math.floor(g.t * 10) % 2) list.push({ y: g.p.y, f: 2, o: g.p });
+    if (g.clones) for (const cl of g.clones.list) {
+      list.push({ y: cl.y, f: 2, o: { x: cl.x, y: cl.y, face: cl.face, flip: cl.flip, moving: true, walkT: g.t, inv: 0, lv: g.p.lv, alpha: 0.6,
+        slashT: cl.slashT, slashMax: 0.18, big: false, slashDir: cl.face, slashSide: 1, slashHalf: 1.4 } });
+    }
     list.sort((a, bb) => a.y - bb.y);
     for (const it of list) {
       if (it.f === 0) drawProp(it.o, g.t);
@@ -1161,6 +1313,7 @@
     }
     c.globalAlpha = 1;
     if (g.wave) drawWave();
+    drawSpecials();
     c.globalCompositeOperation = 'source-over';
     // もじ
     for (const q of g.pops) {
@@ -1184,6 +1337,14 @@
       const gr = c.createLinearGradient(0, 0, 0, VH);
       gr.addColorStop(0, `rgba(255,200,120,${g.dawn * 0.18})`); gr.addColorStop(1, `rgba(255,150,90,${g.dawn * 0.28})`);
       c.fillStyle = gr; c.fillRect(0, 0, VW, VH);
+    }
+    if (g.freeze > 0) {
+      const a = Math.min(1, g.freeze * 2);
+      c.fillStyle = `rgba(90,120,200,${0.22 * a})`; c.fillRect(0, 0, VW, VH);
+      c.strokeStyle = `rgba(200,220,255,${0.5 * a})`; c.lineWidth = 10; c.strokeRect(5, 5, VW - 10, VH - 10);
+      c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#102040';
+      const tt = '⏳ ' + Math.ceil(g.freeze);
+      c.strokeText(tt, VW / 2, 140); c.fillStyle = '#e0ecff'; c.fillText(tt, VW / 2, 140);
     }
     if (g.flash > 0) { c.fillStyle = `rgba(200,235,255,${Math.min(0.7, g.flash * 2)})`; c.fillRect(0, 0, VW, VH); }
     if (g.p.hurtT > 0) { c.fillStyle = `rgba(255,40,70,${g.p.hurtT})`; c.fillRect(0, 0, VW, VH); }
@@ -1223,9 +1384,9 @@
 
   function drawSlash() {
     const p = g.p, c = X;
-    if (p.slashT <= 0) return;
+    if (p.slashT <= 0 || p.slashR < 20) return;
     const k = 1 - p.slashT / p.slashMax, fade = Math.min(1, (p.slashT / p.slashMax) * 1.6);
-    const cx = p.x, cy = p.y - 20, R = p.slashR * 0.82;
+    const cx = p.x, cy = p.y - 20, R = p.slashR * 0.82
     let a0, a1;
     if (p.big) { a1 = p.slashDir + p.slashSide * (-Math.PI + k * TAU); a0 = a1 - p.slashSide * Math.min(k * TAU, Math.PI * 1.5); }
     else { a0 = p.slashDir - p.slashSide * p.slashHalf; a1 = a0 + p.slashSide * 2 * p.slashHalf * Math.min(1, k * 1.3); }
@@ -1238,6 +1399,59 @@
     }
     if (Math.random() < 0.7) {
       g.parts.push({ x: cx + Math.cos(a1) * R, y: cy + Math.sin(a1) * R, vx: rnd(-40, 40), vy: rnd(-40, 40), life: 0.3, max: 0.3, col: '#cfeeff', size: 2.5, grav: 0, glow: true });
+    }
+  }
+  function drawSpecials() {
+    const c = X, p = g.p;
+    if (g.tornado) {
+      const k = g.tornado.t;
+      for (let i = 0; i < 4; i++) {
+        const r = 50 + i * 30, a0 = g.t * (9 - i) + i;
+        c.strokeStyle = `rgba(${i % 2 ? '200,240,255' : '110,190,255'},${0.55 - i * 0.08})`; c.lineWidth = 10 - i * 2; c.lineCap = 'round';
+        c.beginPath(); c.ellipse(p.x, p.y - 20, r, r * 0.7, 0, a0, a0 + 4.2); c.stroke();
+      }
+    }
+    if (g.rain) {
+      for (const sw of g.rain.swords) {
+        const y = sw.y - Math.max(0, sw.h);
+        if (!sw.done) { c.fillStyle = 'rgba(140,210,255,.25)'; c.beginPath(); c.ellipse(sw.x, sw.y, 22, 9, 0, 0, TAU); c.fill(); }
+        c.save(); c.translate(sw.x, y); c.rotate(sw.ang);
+        c.globalAlpha = sw.done ? Math.max(0, sw.stick * 2) : 1;
+        c.fillStyle = 'rgba(120,200,255,.5)'; c.fillRect(-7, -70, 14, 66);
+        c.fillStyle = '#e8f8ff'; c.beginPath(); c.moveTo(-4, -60); c.lineTo(4, -60); c.lineTo(4, -8); c.lineTo(0, 0); c.lineTo(-4, -8); c.closePath(); c.fill();
+        c.fillStyle = '#ffd84d'; c.fillRect(-9, -64, 18, 4); c.fillStyle = '#8fd3ff'; c.fillRect(-2.5, -76, 5, 12);
+        c.restore(); c.globalAlpha = 1;
+      }
+    }
+    if (g.dragon) {
+      const tr = g.dragon.trail;
+      for (let i = tr.length - 1; i >= 0; i--) {
+        const q = tr[i], r = 22 * (1 - i / tr.length) + 6;
+        const gr = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, r * 1.6);
+        gr.addColorStop(0, 'rgba(220,245,255,.95)'); gr.addColorStop(0.5, 'rgba(80,160,255,.75)'); gr.addColorStop(1, 'rgba(40,80,255,0)');
+        c.fillStyle = gr; c.fillRect(q.x - r * 1.6, q.y - r * 1.6, r * 3.2, r * 3.2);
+      }
+      if (tr.length > 2) { // あたま
+        const h = tr[0], n = tr[2], a = Math.atan2(h.y - n.y, h.x - n.x);
+        c.save(); c.translate(h.x, h.y); c.rotate(a);
+        c.globalCompositeOperation = 'source-over';
+        ell(c, 4, 0, 26, 17, '#3d7bff'); ell(c, 22, 0, 13, 10, '#5a96ff');
+        c.fillStyle = '#e8f8ff'; c.beginPath(); c.moveTo(-6, -12); c.lineTo(-22, -26); c.lineTo(-2, -16); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(-6, 12); c.lineTo(-22, 26); c.lineTo(-2, 16); c.closePath(); c.fill();
+        ell(c, 12, -8, 4, 4, '#ffffff'); ell(c, 13, -8, 2, 2.4, '#14213d');
+        ell(c, 12, 8, 4, 4, '#ffffff'); ell(c, 13, 8, 2, 2.4, '#14213d');
+        c.strokeStyle = '#cfeeff'; c.lineWidth = 2; c.beginPath(); c.moveTo(30, -4); c.quadraticCurveTo(42, -14, 50, -6); c.moveTo(30, 4); c.quadraticCurveTo(42, 14, 50, 6); c.stroke();
+        c.globalCompositeOperation = 'lighter';
+        c.restore();
+      }
+    }
+    if (g.clones) {
+      for (const cl of g.clones.list) {
+        if (cl.slashT <= 0) continue;
+        const k = cl.slashT / 0.18;
+        c.strokeStyle = `rgba(140,210,255,${k})`; c.lineWidth = 8; c.lineCap = 'round';
+        c.beginPath(); c.arc(cl.x, cl.y - 20, 70, cl.face - 1.3, cl.face - 1.3 + 2.6 * (1 - k * 0.6)); c.stroke();
+      }
     }
   }
   function drawWave() {
@@ -1316,6 +1530,13 @@
       }
       c.globalAlpha = 1;
     }
+    if (g.spName) {
+      c.globalAlpha = Math.min(1, g.spName.t * 3); c.textAlign = 'center';
+      c.font = `900 20px ${FONT}`; c.lineWidth = 5; c.strokeStyle = '#1a0a2e';
+      const yy = VH - Math.min(260, VH * 0.36);
+      c.strokeText(g.spName.txt, VW / 2, yy); c.fillStyle = '#fff3a8'; c.fillText(g.spName.txt, VW / 2, yy);
+      c.globalAlpha = 1;
+    }
     c.textBaseline = 'alphabetic';
   }
 
@@ -1324,6 +1545,12 @@
     const pct = Math.round((g.special / spMax()) * 100);
     btnSp.style.setProperty('--p', pct);
     btnSp.classList.toggle('ready', pct >= 100);
+    const m = curSp();
+    btnSp.querySelector('.ic').textContent = m.em;
+    btnSp.setAttribute('aria-label', 'ひっさつ ' + m.name);
+    const sel = $('btnSpSel'), u = spUnlocked();
+    sel.hidden = u.length < 2;
+    sel.querySelector('.ic').textContent = u[(u.indexOf(m) + 1) % u.length].em;
   }
 
   // ---------- がめんの きりかえ ----------
@@ -1344,7 +1571,9 @@
   function stageClear() {
     commitKills();
     const i = g.stage;
+    const before = save.cleared;
     save.cleared = Math.max(save.cleared, i + 1); store();
+    const learned = SPECIALS.filter((m) => m.need > before && m.need <= save.cleared);
     setHud(false);
     if (i === LAST) {
       state = 'ending'; showOnly('ending'); SND.bgm('end'); SND.se('clear');
@@ -1354,6 +1583,7 @@
     state = 'clear'; showOnly('clear'); SND.bgm(null); SND.se('clear');
     $('clearTitle').textContent = `${STAGES[i].em} ステージ${i + 1} クリア！`;
     $('clearMsg').innerHTML = `たおした ゾンビ： <b>${g.kills}たい</b><br>いちばんの れんげき： <b>${g.bestChain}</b>` +
+      learned.map((m) => `<span class="learn">✨ あたらしい ひっさつ<br><b>${m.em} ${m.name}</b> を おぼえた！<small>${m.desc}</small></span>`).join('') +
       (AFTER[i] ? `<span class="after">${AFTER[i]}</span>` : '');
   }
   function gameOver() {
@@ -1384,6 +1614,19 @@
       b.innerHTML = `<span class="em">${locked ? '🔒' : S.em}</span><span>${S.name.replace('　', '<br>')}<small>${locked ? 'まえの ステージを クリアすると あそべる' : S.sub}</small></span><span class="star">${i < save.cleared ? '⭐' : ''}</span>`;
       b.addEventListener('click', () => { SND.unlock(); SND.se('tap'); startStage(i); });
       list.appendChild(b);
+    });
+    const sl = $('spList');
+    sl.innerHTML = '';
+    const cur = curSp();
+    SPECIALS.forEach((m) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const locked = save.cleared < m.need;
+      b.disabled = locked;
+      b.setAttribute('aria-pressed', String(m === cur));
+      b.innerHTML = `<span class="em">${locked ? '🔒' : m.em}</span><span><b>${m.name}</b><small>${locked ? `ステージ${m.need}を クリアで おぼえる` : m.desc}</small></span>`;
+      b.addEventListener('click', () => { SND.unlock(); SND.se('tap'); save.sp = m.id; store(); buildTitle(); });
+      sl.appendChild(b);
     });
     $('totalKills').textContent = save.total ? `これまでに たおした ゾンビ： ${save.total}たい` : '';
     syncToggles();
@@ -1431,7 +1674,7 @@
   // ---------- ループ ----------
   let last = performance.now();
   function frame(now) {
-    const dtr = Math.min(0.05, (now - last) / 1000);
+    const dtr = clamp((now - last) / 1000, 0, 0.05); // ステージ かいしの すぐあとは マイナスに なることが ある
     last = now;
     if (state === 'play' && g) {
       if (g.hitstop > 0) g.hitstop -= dtr;
