@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>しんかんせん うんてんし</title>
+<meta name="description" content="にほんじゅうの しんかんせんを うんてんする シミュレーター。とうかいどう・さんよう・きゅうしゅう・にしきゅうしゅう・とうほく・ほっかいどう・じょうえつ・ほくりく・やまがた・あきた。">
+<meta name="theme-color" content="#101418">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚄</text></svg>">
+<link rel="stylesheet" href="style.css?v=9d30f7a">
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div id="app" class="app" data-view="cab">
+
+  <!-- 前面展望・そとの けしき -->
+  <section class="view" id="view">
+    <canvas id="gl"></canvas>
+    <canvas id="snow" aria-hidden="true"></canvas>
+    <div class="frame" aria-hidden="true"><i class="visor"></i><i class="pillar l"></i><i class="pillar r"></i><i class="dash"></i></div>
+
+    <header class="hud" id="hud">
+      <div class="hud-time"><span class="led" id="hudTime">--:--:--</span></div>
+      <div class="hud-next">
+        <small><ruby>次<rt>つぎ</rt></ruby>は</small>
+        <b id="hudNext">-</b>
+      </div>
+      <div class="hud-sched">
+        <small><ruby>定刻<rt>ていこく</rt></ruby></small>
+        <span class="led" id="hudSched">--:--:--</span>
+      </div>
+      <div class="hud-delay" id="hudDelayBox">
+        <small id="hudDelayLabel"><ruby>遅<rt>おく</rt></ruby>れ</small>
+        <span class="led" id="hudDelay">±0:00</span>
+      </div>
+    </header>
+    <nav class="tools">
+      <button class="icon-btn" id="viewBtn" aria-label="してんを かえる">🧑‍✈️</button>
+      <button class="icon-btn txt" id="autoBtn" aria-label="じどう うんてん">🤖</button>
+      <button class="icon-btn txt" id="warpBtn" aria-label="じかんを はやく">×1</button>
+      <button class="icon-btn" id="soundBtn" aria-label="おと オン/オフ">🔊</button>
+      <button class="icon-btn" id="pauseBtn" aria-label="いちじ ていし">⏸</button>
+    </nav>
+
+    <div class="assist" id="assist">
+      <small>とまる いちまで</small>
+      <div><span class="led" id="asDist">----</span><small id="asDistUnit">m</small></div>
+    </div>
+    <div class="msg" id="msg" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+    <div class="announce" id="announce" hidden aria-live="polite"></div>
+    <div class="viewhint" id="viewHint"></div>
+    <div class="autobadge" aria-hidden="true">🤖 じどう うんてん ちゅう</div>
+    <div class="loading" id="loading" hidden>じゅんびちゅう…</div>
+  </section>
+
+  <!-- 運転台 -->
+  <section class="cab" id="cab">
+    <div class="handle brake" id="brakeLever" role="slider" aria-label="ブレーキ ハンドル" aria-valuemin="0" aria-valuemax="8">
+      <div class="h-name">ブレーキ</div>
+      <div class="h-track"></div>
+      <div class="h-knob"></div>
+    </div>
+
+    <div class="gauge">
+      <canvas id="speedo" width="400" height="400" aria-label="そくどけい"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="notch-led"><span class="notch-text led" id="notchText">B7</span></div>
+      <div class="lamp sig" id="lampSig"><span class="kind" id="sigKind">ATC</span><span class="led" id="sigVal">--</span></div>
+      <div class="lamps">
+        <div class="lamp" id="lampDoor"><i></i><span><ruby>知<rt>し</rt></ruby>らせ<ruby>灯<rt>とう</rt></ruby></span></div>
+        <div class="lamp" id="lampAtcB"><i></i><span>ATC<small>ブレーキ</small></span></div>
+        <div class="lamp" id="lampTasc"><i></i><span>アシスト</span></div>
+        <div class="lamp" id="lampCruise"><i></i><span><ruby>定速<rt>ていそく</rt></ruby></span></div>
+      </div>
+      <div class="bars">
+        <div class="bar"><span>BC<ruby>圧<rt>あつ</rt></ruby></span><div class="track"><i id="barBC"></i></div><span class="led" id="bcVal">0</span></div>
+        <div class="bar acc"><span><ruby>加速度<rt>かそくど</rt></ruby></span><div class="track"><i id="barAcc"></i><b></b></div><span class="led" id="accVal">0.0</span></div>
+      </div>
+      <div class="pbtns">
+        <button class="pbtn" id="cruiseBtn"><ruby>定速<rt>ていそく</rt></ruby></button>
+        <button class="pbtn" id="hornBtn"><ruby>警笛<rt>けいてき</rt></ruby></button>
+      </div>
+    </div>
+
+    <div class="staff" id="staff">
+      <div class="staff-head"><span id="staffTitle">スタフ</span></div>
+      <div class="staff-scroll" id="staffScroll">
+        <table><thead><tr><th><ruby>駅<rt>えき</rt></ruby></th><th><ruby>着<rt>ちゃく</rt></ruby></th><th><ruby>発<rt>はつ</rt></ruby></th></tr></thead><tbody id="staffBody"></tbody></table>
+      </div>
+    </div>
+
+    <div class="handle power" id="powerLever" role="slider" aria-label="マスコン" aria-valuemin="0" aria-valuemax="5">
+      <div class="h-name">マスコン</div>
+      <div class="h-track"></div>
+      <div class="h-knob"></div>
+    </div>
+  </section>
+
+  <!-- 開始画面 -->
+  <div class="screen" id="startScreen">
+    <div class="sheet wide">
+      <a class="back" href="../">← メニュー</a>
+      <h1>🚄 しんかんせん <ruby>運転士<rt>うんてんし</rt></ruby></h1>
+      <p class="lead">にほんじゅうの <ruby>新幹線<rt>しんかんせん</rt></ruby>を <ruby>運転<rt>うんてん</rt></ruby>しよう。ATCの <ruby>信号<rt>しんごう</rt></ruby>を まもって、<ruby>駅<rt>えき</rt></ruby>に ぴったり とめられるかな？</p>
+      <p class="rec" id="recLine"></p>
+
+      <div class="pick">
+        <div class="map" id="map"></div>
+        <div class="pick-r">
+          <h2>① <ruby>列車<rt>れっしゃ</rt></ruby>を えらぶ</h2>
+          <div class="svcs" id="svcList"><p class="muted">よみこみちゅう…</p></div>
+          <p class="svc-desc" id="svcDesc"></p>
+        </div>
+      </div>
+
+      <h2>② しゅっぱつ と とうちゃくの <ruby>駅<rt>えき</rt></ruby></h2>
+      <p class="hint" id="pickHint"></p>
+      <div class="stops" id="stopList"></div>
+      <div class="sec"><span id="secInfo"></span><button class="sub-btn mini" id="swapBtn">⇄ はんたい むき</button></div>
+
+      <h2>③ きせつ と じかん</h2>
+      <div class="chips" id="seasonList"></div>
+      <div class="chips" id="todList"></div>
+
+      <h2>④ してん</h2>
+      <div class="chips" id="viewList"></div>
+      <p class="hint">はしっている とちゅうでも <b>🧑‍✈️</b> ボタンで かえられるよ</p>
+
+      <h2>せってい</h2>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="optAuto"><span>🤖 じどう うんてん（けしきを たのしむ）</span></label>
+        <label class="opt"><input type="checkbox" id="optAssist" checked><span><ruby>運転<rt>うんてん</rt></ruby>しえん（ていしゃ アシストと のこりの きょり）</span></label>
+        <label class="opt"><input type="checkbox" id="optSound" checked><span>おと</span></label>
+        <label class="opt"><input type="checkbox" id="optAnnounce" checked><span><ruby>車内<rt>しゃない</rt></ruby>アナウンス（こえと じまく）</span></label>
+      </div>
+      <details class="howto">
+        <summary>あそびかた</summary>
+        <ul>
+          <li><b>みぎ</b>の <b>マスコン</b>を したに ひくと はやく なる（P1〜P5）。<b>ひだり</b>の <b>ブレーキ</b>を したに ひくと とまる（B1〜B7）。</li>
+          <li>パソコンは <kbd>↓</kbd> で かそく、<kbd>↑</kbd> で ブレーキ、<kbd>スペース</kbd> で ひじょう ブレーキ、<kbd>V</kbd> で してん、<kbd>H</kbd> で けいてき。</li>
+          <li>そくどけいの そとの <b>だいだいいろの ▼</b> が ATC<ruby>信号<rt>しんごう</rt></ruby>。それより はやいと じどうで ブレーキが かかるよ。きいろの ▼ は「もうすぐ さがる」の よこく。</li>
+          <li>ドアが しまって「<ruby>知<rt>し</rt></ruby>らせ<ruby>灯<rt>とう</rt></ruby>」が つくまで うごかないよ。<ruby>発車<rt>はっしゃ</rt></ruby>の じこくを まもろう。</li>
+          <li>「<ruby>定速<rt>ていそく</rt></ruby>」ボタンで いまの はやさを たもつ。<b>×2 ×4 ×8</b> で じかんを はやく できる。</li>
+          <li>こだまは とちゅうの <ruby>駅<rt>えき</rt></ruby>で、うしろから くる はやい <ruby>列車<rt>れっしゃ</rt></ruby>に おいこされるのを まつよ。</li>
+        </ul>
+      </details>
+      <button class="big-btn" id="startBtn" disabled>しゅっぱつ しんこう！</button>
+    </div>
+  </div>
+
+  <!-- 一時停止 -->
+  <div class="screen" id="pauseScreen" hidden>
+    <div class="sheet small">
+      <h1>いちじ ていし</h1>
+      <button class="big-btn" id="resumeBtn">つづける</button>
+      <button class="sub-btn" id="quitBtn">はじめの がめんへ</button>
+    </div>
+  </div>
+
+  <!-- 結果画面 -->
+  <div class="screen" id="resultScreen" hidden>
+    <div class="sheet">
+      <h1>おつかれさまでした！</h1>
+      <p class="lead" id="resultLead"></p>
+      <div class="result-wrap">
+        <table class="result"><thead><tr><th><ruby>駅<rt>えき</rt></ruby></th><th><ruby>定刻<rt>ていこく</rt></ruby></th><th>ついた じこく</th><th>とめた いち</th></tr></thead><tbody id="resultBody"></tbody></table>
+      </div>
+      <button class="big-btn" id="againBtn">もういちど</button>
+      <a class="sub-btn" href="../">メニューへ もどる</a>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="main.js?v=9d30f7a"></script>
+</body>
+</html>
