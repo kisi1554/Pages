@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>うごいて！えいご</title>
+<meta name="description" content="「Jump!」「Swim!」うごきの えいごを きいて ポコを うごかそう！ サイモンセッズや からだで まねっこも。">
+<meta name="theme-color" content="#f76707">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤸</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=453d4ac">
+<style>
+  :root { --main: #f76707; --main-dark: #d9480f; --bg: #fff4e6; --bg2: #ffd8a8; }
+  #play { height: 100dvh; min-height: 0; }
+  .ask { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #fff; border-bottom: 3px solid var(--bg2); min-height: 56px; }
+  .ask .say { flex: 1; font-size: 18px; font-weight: bold; color: var(--main-dark); line-height: 1.35; }
+  .ask .say .ec-en { font-size: 22px; }
+  .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 16px; padding: 8px 12px; min-height: 46px; white-space: nowrap; }
+  .main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(170px, 46%) 1fr; }
+  @media (orientation: landscape) and (min-width: 760px) { .main { grid-template-rows: 1fr; grid-template-columns: 1fr 1fr; } }
+  .stage { position: relative; overflow: hidden; background: linear-gradient(#a5d8ff, #e7f5ff 70%); }
+  .stage .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 16%; background: #8ce99a; border-top: 4px solid #51cf66; }
+  .stage.water .ground { background: #4dabf7; border-top-color: #1c7ed6; }
+  .timer { position: absolute; left: 10px; right: 10px; top: 8px; height: 10px; border-radius: 6px; background: rgba(255,255,255,.6); overflow: hidden; z-index: 5; }
+  .timer i { display: block; height: 100%; background: #fab005; width: 100%; transform-origin: left; }
+  .simon { position: absolute; left: 10px; top: 24px; z-index: 5; font-size: 40px; transition: transform .3s; }
+  .simon.talk { animation: ec-bounce .5s; }
+
+  /* ポコ */
+  .poko { position: absolute; left: 50%; bottom: 10%; width: min(42%, 210px); transform: translateX(-50%); }
+  .poko .wrap { transform-origin: 50% 90%; }
+  .poko svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .poko svg * { transform-box: fill-box; }
+  .poko .armL { transform-origin: 85% 8%; } .poko .armR { transform-origin: 15% 8%; }
+  .poko .legL, .poko .legR { transform-origin: 50% 0%; }
+  .poko .eyeC, .poko .mO, .poko .mS { display: none; }
+  .poko.idle .wrap { animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.03, .97); } }
+  .prop { position: absolute; z-index: 4; font-size: clamp(28px, 7vw, 48px); pointer-events: none; opacity: 0; }
+
+  /* うごき */
+  .a-jump .wrap { animation: jump .7s ease-in-out 3; }
+  @keyframes jump { 0%, 100% { transform: translateY(0) scale(1, 1); } 15% { transform: translateY(0) scale(1.1, .85); } 45% { transform: translateY(-38%) scale(.95, 1.08); } 80% { transform: translateY(0) scale(1.08, .9); } }
+  .a-jump .armL, .a-jump .armR { animation: armsup .7s 3; }
+  @keyframes armsup { 45% { transform: rotate(var(--up, 0deg)); } }
+  .a-jump .armL { --up: 120deg; } .a-jump .armR { --up: -120deg; }
+  .a-run .wrap { animation: run .32s ease-in-out infinite alternate; }
+  @keyframes run { from { transform: translateY(0) rotate(8deg); } to { transform: translateY(-6%) rotate(8deg); } }
+  .a-run .legL, .a-walk .legL, .a-run .armR, .a-walk .armR { animation: swingA var(--sp, .32s) ease-in-out infinite alternate; }
+  .a-run .legR, .a-walk .legR, .a-run .armL, .a-walk .armL { animation: swingB var(--sp, .32s) ease-in-out infinite alternate; }
+  .a-walk { --sp: .55s; }
+  @keyframes swingA { from { transform: rotate(var(--ang, 35deg)); } to { transform: rotate(calc(var(--ang, 35deg) * -1)); } }
+  @keyframes swingB { from { transform: rotate(calc(var(--ang, 35deg) * -1)); } to { transform: rotate(var(--ang, 35deg)); } }
+  .a-walk .legL, .a-walk .legR, .a-walk .armL, .a-walk .armR { --ang: 20deg; }
+  .a-walk .wrap { animation: walk .55s ease-in-out infinite alternate; }
+  @keyframes walk { to { transform: translateY(-3%); } }
+  .a-swim .wrap { animation: swim 1s ease-in-out infinite alternate; }
+  @keyframes swim { from { transform: rotate(-75deg) translate(-10%, 8%); } to { transform: rotate(-70deg) translate(-14%, 4%); } }
+  .a-swim .armL { animation: wind 1s linear infinite; } .a-swim .armR { animation: wind 1s linear infinite reverse; }
+  @keyframes wind { to { transform: rotate(360deg); } }
+  .a-swim .legL, .a-swim .legR { animation: swingA .25s infinite alternate; --ang: 20deg; }
+  .a-fly .wrap { animation: fly 1.2s ease-in-out infinite alternate; }
+  @keyframes fly { from { transform: translateY(-20%); } to { transform: translateY(-40%) rotate(-5deg); } }
+  .a-fly .armL { animation: flapL .25s infinite alternate; } .a-fly .armR { animation: flapR .25s infinite alternate; }
+  @keyframes flapL { from { transform: rotate(60deg); } to { transform: rotate(120deg); } }
+  @keyframes flapR { from { transform: rotate(-60deg); } to { transform: rotate(-120deg); } }
+  .a-sleep .wrap { animation: sleep 2s ease-in-out infinite alternate; }
+  @keyframes sleep { from { transform: rotate(-12deg) scale(1, 1); } to { transform: rotate(-12deg) scale(1.04, .96); } }
+  .a-sleep .eyeO, .a-cry .eyeO, .a-laugh .eyeO { display: none; } .a-sleep .eyeC, .a-cry .eyeC, .a-laugh .eyeC { display: inline; }
+  .a-eat .mM, .a-drink .mM, .a-sing .mM, .a-laugh .mM { display: none; } .a-eat .mO, .a-drink .mO, .a-sing .mO, .a-laugh .mO { display: inline; }
+  .a-eat .mO, .a-sing .mO { animation: chew .35s infinite alternate; }
+  @keyframes chew { to { transform: scaleY(.3); } }
+  .a-eat .armR, .a-drink .armR { animation: tomouth 1s ease-in-out infinite alternate; }
+  @keyframes tomouth { from { transform: rotate(-20deg); } to { transform: rotate(-150deg); } }
+  .a-dance .wrap { animation: dance .5s ease-in-out infinite alternate; }
+  @keyframes dance { from { transform: rotate(-14deg) translateX(-6%); } to { transform: rotate(14deg) translateX(6%); } }
+  .a-dance .armL { animation: flapL .5s infinite alternate; } .a-dance .armR { animation: flapR .5s infinite alternate-reverse; }
+  .a-dance .legL { animation: swingA .5s infinite alternate; --ang: 15deg; }
+  .a-sing .wrap { animation: dance 1s ease-in-out infinite alternate; --x: 0; }
+  .a-clap .armL { animation: clapL .3s infinite alternate; } .a-clap .armR { animation: clapR .3s infinite alternate; }
+  @keyframes clapL { from { transform: rotate(-20deg); } to { transform: rotate(-70deg); } }
+  @keyframes clapR { from { transform: rotate(20deg); } to { transform: rotate(70deg); } }
+  .a-sit .wrap, .sitting .wrap { animation: sit .6s ease-in forwards; }
+  @keyframes sit { to { transform: translateY(18%); } }
+  .a-sit .legL, .a-sit .legR, .sitting .legL, .sitting .legR { animation: legsit .6s forwards; }
+  @keyframes legsit { to { transform: scaleY(.35); } }
+  .a-stand .wrap { animation: stand .9s ease-out forwards; }
+  @keyframes stand { from { transform: translateY(18%); } 70% { transform: translateY(-6%); } to { transform: translateY(0); } }
+  .a-stand .legL, .a-stand .legR { animation: legstand .9s forwards; }
+  @keyframes legstand { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+  .a-cry .mM, .a-cry .mO { display: none; } .a-cry .mS { display: inline; }
+  .a-cry .wrap { animation: sob .4s infinite alternate; }
+  @keyframes sob { to { transform: translateY(2%) scale(1.02, .98); } }
+  .a-laugh .wrap { animation: laugh .12s infinite alternate; }
+  @keyframes laugh { from { transform: rotate(-3deg); } to { transform: rotate(3deg) translateY(-2%); } }
+  .a-laugh .armL, .a-laugh .armR { animation: none; }
+  .a-wave .armR { animation: wave .35s ease-in-out infinite alternate; }
+  @keyframes wave { from { transform: rotate(-130deg); } to { transform: rotate(-170deg); } }
+  .a-kick .legR { animation: kick .8s ease-in-out 2; }
+  @keyframes kick { 40% { transform: rotate(-80deg); } }
+  .a-throw .armR { animation: throw .9s ease-in 2; }
+  @keyframes throw { 0% { transform: rotate(-170deg); } 60% { transform: rotate(-200deg); } 100% { transform: rotate(-20deg); } }
+  .a-read .armL { transform: rotate(-60deg); } .a-read .armR { transform: rotate(60deg); }
+  .a-read .eyes { transform: translateY(3px); }
+  .a-turn .wrap { animation: turn 1.4s ease-in-out 1; }
+  @keyframes turn { to { transform: rotateY(360deg); } }
+  /* こもの */
+  .p-show { animation: pshow 2.6s ease-out forwards; }
+  @keyframes pshow { 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
+  .p-float { animation: pfloat 1.6s ease-out infinite; }
+  @keyframes pfloat { 0% { opacity: 0; transform: translateY(0) scale(.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-80px) scale(1.1); } }
+  .p-fall { animation: pfall .9s ease-in infinite; }
+  @keyframes pfall { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(60px); } }
+  .p-fly { animation: pfly 1.2s ease-out forwards; }
+  @keyframes pfly { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(220px, -120px) rotate(540deg); } }
+
+  .cards { display: grid; gap: 10px; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); grid-template-columns: repeat(var(--cc, 2), 1fr); align-content: center; background: #fff; overflow: auto; }
+  .act { border: 3px solid var(--line); background: #fff; border-radius: 18px; min-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; box-shadow: 0 4px 0 var(--bg2); }
+  .act .ic { font-size: 38px; line-height: 1; }
+  .act .w { font-family: var(--font-en); font-weight: bold; font-size: 19px; color: #343a40; }
+  .act.ok { border-color: #51cf66; background: #ebfbee; }
+  .act.ng { border-color: #ff8787; opacity: .45; }
+  .act:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--bg2); }
+  .wait { grid-column: 1 / -1; border: 3px dashed #adb5bd; border-radius: 18px; background: #f8f9fa; min-height: 54px; font-size: 17px; font-weight: bold; color: #495057; }
+  .tpr { grid-column: 1 / -1; text-align: center; font-size: 18px; line-height: 1.8; color: var(--ink-soft); }
+  .tpr .big { font-family: var(--font-en); font-weight: bold; font-size: 46px; color: var(--main-dark); }
+  .verbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .verbs .act { min-height: 74px; }
+  .verbs .act small { font-size: 12px; color: var(--ink-soft); }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div class="ec-hero-emoji" id="heroPoko" style="height:110px;display:flex;justify-content:center"></div>
+      <h1>うごいて！えいご</h1>
+      <p>ポコと いっしょに うごきの えいごを おぼえよう！<br>「Jump!」「Swim!」「Sleep!」</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>🎮 あそびかた</h2><div id="optMode"></div></div>
+    <div class="ec-sec"><h2>📚 ことばの かず</h2><div id="optLv"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">▶ はじめる</button></div>
+    <div class="ec-sec"><h2>📖 うごきの ことば（タッチで ポコが うごくよ）</h2><div class="verbs" id="verbs"></div></div>
+    <p class="ec-help" id="best"></p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="ask"><div class="say" id="say"></div><button class="mini" id="again" type="button">👂 もういちど</button></div>
+  <div class="main">
+    <div class="stage" id="stage"><div class="ground"></div></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<script src="eigo-core.js?v=453d4ac"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-ugoku" });
+  // うごき: en, ing, ja, ic(カードの え), cls(アニメ), props
+  const V = [
+    { id: "jump", en: "jump", ing: "jumping", ja: "ジャンプする", ic: "🐸", lv: 1 },
+    { id: "run", en: "run", ing: "running", ja: "はしる", ic: "🏃", lv: 1, props: [{ e: "💨", x: 18, y: 70, a: "p-float" }] },
+    { id: "walk", en: "walk", ing: "walking", ja: "あるく", ic: "🚶", lv: 1 },
+    { id: "swim", en: "swim", ing: "swimming", ja: "およぐ", ic: "🏊", lv: 1, water: true, props: [{ e: "🌊", x: 22, y: 72, a: "p-show" }, { e: "💦", x: 70, y: 40, a: "p-float" }] },
+    { id: "sleep", en: "sleep", ing: "sleeping", ja: "ねる", ic: "😴", lv: 1, props: [{ e: "💤", x: 66, y: 18, a: "p-float" }] },
+    { id: "eat", en: "eat", ing: "eating", ja: "たべる", ic: "🍙", lv: 1, props: [{ e: "🍙", x: 62, y: 40, a: "p-show" }] },
+    { id: "dance", en: "dance", ing: "dancing", ja: "おどる", ic: "💃", lv: 1, props: [{ e: "🎵", x: 22, y: 20, a: "p-float" }, { e: "🎶", x: 74, y: 26, a: "p-float" }] },
+    { id: "clap", en: "clap", ing: "clapping", ja: "てを たたく", ic: "👏", lv: 1, props: [{ e: "✨", x: 50, y: 30, a: "p-float" }] },
+    { id: "fly", en: "fly", ing: "flying", ja: "（そらを）とぶ", ic: "🕊️", lv: 2, props: [{ e: "☁️", x: 14, y: 30, a: "p-show" }, { e: "☁️", x: 76, y: 50, a: "p-show" }] },
+    { id: "drink", en: "drink", ing: "drinking", ja: "のむ", ic: "🥤", lv: 2, props: [{ e: "🥤", x: 62, y: 40, a: "p-show" }] },
+    { id: "sing", en: "sing", ing: "singing", ja: "うたう", ic: "🎤", lv: 2, props: [{ e: "🎵", x: 64, y: 22, a: "p-float" }, { e: "🎶", x: 30, y: 18, a: "p-float" }] },
+    { id: "sit", en: "sit down", ing: "sitting down", ja: "すわる", ic: "🪑", lv: 2 },
+    { id: "stand", en: "stand up", ing: "standing up", ja: "たつ", ic: "🧍", lv: 2 },
+    { id: "cry", en: "cry", ing: "crying", ja: "なく", ic: "😢", lv: 2, props: [{ e: "💧", x: 40, y: 44, a: "p-fall" }, { e: "💧", x: 58, y: 44, a: "p-fall" }] },
+    { id: "laugh", en: "laugh", ing: "laughing", ja: "わらう", ic: "😆", lv: 2, props: [{ e: "💬", x: 70, y: 14, a: "p-show", t: "Ha ha!" }] },
+    { id: "wave", en: "wave", ing: "waving", ja: "てを ふる", ic: "👋", lv: 2 },
+    { id: "kick", en: "kick", ing: "kicking", ja: "ける", ic: "⚽", lv: 3, props: [{ e: "⚽", x: 60, y: 78, a: "p-fly" }] },
+    { id: "throw", en: "throw", ing: "throwing", ja: "なげる", ic: "⚾", lv: 3, props: [{ e: "⚾", x: 64, y: 30, a: "p-fly" }] },
+    { id: "read", en: "read", ing: "reading", ja: "よむ", ic: "📖", lv: 3, props: [{ e: "📖", x: 50, y: 52, a: "p-show" }] },
+    { id: "turn", en: "turn around", ing: "turning around", ja: "まわる", ic: "🔄", lv: 3 },
+  ];
+  const VB = {}; V.forEach((v) => { VB[v.id] = v; });
+  const MODES = [
+    { v: "pick", label: "🎯 えらんで", sub: "きいて カードを タッチ" },
+    { v: "watch", label: "👀 みて こたえる", sub: "What is Poko doing?" },
+    { v: "simon", label: "🙋 サイモンセッズ", sub: "Simon says の ときだけ" },
+    { v: "body", label: "🤸 からだで まねっこ", sub: "きいて じぶんも うごく" },
+  ];
+  const LVS = [{ v: 1, label: "8こ", sub: "jump run swim …" }, { v: 2, label: "16こ", sub: "＋ fly sing cry …" }, { v: 3, label: "20こ", sub: "＋ kick throw read …" }];
+  let S = { mode: ST.get("mode", "pick"), lv: ST.get("lv", 1) };
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+  const POKO = `<svg viewBox="0 0 200 240" aria-hidden="true">
+    <g class="wrap">
+      <g class="legL"><rect x="74" y="168" width="18" height="50" rx="9" fill="#e8590c"/><ellipse cx="83" cy="219" rx="15" ry="8" fill="#862e9c"/></g>
+      <g class="legR"><rect x="108" y="168" width="18" height="50" rx="9" fill="#e8590c"/><ellipse cx="117" cy="219" rx="15" ry="8" fill="#862e9c"/></g>
+      <rect class="armL" x="28" y="112" width="18" height="52" rx="9" fill="#fd7e14"/>
+      <rect class="armR" x="154" y="112" width="18" height="52" rx="9" fill="#fd7e14"/>
+      <line x1="100" y1="64" x2="100" y2="40" stroke="#e8590c" stroke-width="5"/><circle cx="100" cy="36" r="9" fill="#ffd43b" stroke="#e8590c" stroke-width="3"/>
+      <ellipse cx="100" cy="124" rx="58" ry="62" fill="#ffa94d"/>
+      <ellipse cx="100" cy="146" rx="34" ry="30" fill="#ffd8a8"/>
+      <g class="eyes"><g class="eyeO"><circle cx="80" cy="110" r="8" fill="#212529"/><circle cx="120" cy="110" r="8" fill="#212529"/><circle cx="83" cy="107" r="3" fill="#fff"/><circle cx="123" cy="107" r="3" fill="#fff"/></g>
+      <g class="eyeC" stroke="#212529" stroke-width="4" stroke-linecap="round" fill="none"><path d="M71,111 Q80,117 89,111"/><path d="M111,111 Q120,117 129,111"/></g></g>
+      <circle cx="66" cy="128" r="8" fill="#ff8787" opacity=".7"/><circle cx="134" cy="128" r="8" fill="#ff8787" opacity=".7"/>
+      <path class="mM" d="M88,130 Q100,142 112,130" stroke="#212529" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <ellipse class="mO" cx="100" cy="134" rx="10" ry="9" fill="#c92a2a"/>
+      <path class="mS" d="M88,138 Q100,128 112,138" stroke="#212529" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </g></svg>`;
+
+  /* ---------- ポコを うごかす ---------- */
+  function makePoko(box) {
+    const p = EC.el("div", "poko idle", POKO);
+    box.appendChild(p);
+    return p;
+  }
+  let actTimer = 0;
+  function act(stage, poko, v, ms) {
+    clearTimeout(actTimer);
+    EC.$$(".prop", stage).forEach((n) => n.remove());
+    const sitting = v.id === "sit";
+    poko.className = "poko a-" + v.id;
+    void poko.offsetWidth;
+    stage.classList.toggle("water", !!v.water);
+    (v.props || []).forEach((pr, i) => {
+      const n = EC.el("div", "prop " + pr.a, pr.t ? `<span style="font:bold 20px var(--font-en);background:#fff;border-radius:12px;padding:2px 8px">${pr.t}</span>` : pr.e);
+      n.style.left = pr.x + "%"; n.style.top = pr.y + "%"; n.style.animationDelay = i * 0.3 + "s";
+      stage.appendChild(n);
+    });
+    if (v.id === "sit") { const c = EC.el("div", "prop p-show", "🪑"); c.style.left = "56%"; c.style.top = "58%"; c.style.zIndex = 0; stage.insertBefore(c, poko); }
+    if (v.id === "jump" || v.id === "kick") EC.sfx.boing();
+    if (v.id === "clap") [0, 0.3, 0.6, 0.9].forEach((t) => EC.noise(t, 0.05, 0.4, 2500, 1));
+    actTimer = setTimeout(() => {
+      EC.$$(".prop", stage).forEach((n) => n.remove());
+      stage.classList.remove("water");
+      poko.className = "poko idle" + (sitting ? " sitting" : "");
+    }, ms || 2600);
+  }
+
+  /* ---------- せってい ---------- */
+  let heroPoko = null;
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🤸 うごいて！えいご", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const put = (id, list, key) => { const d = EC.$(id); d.innerHTML = ""; d.appendChild(EC.choices(list, S[key], (v) => { S[key] = v; ST.set(key, v); })); };
+    put("#optMode", MODES, "mode"); put("#optLv", LVS, "lv");
+    const hero = EC.$("#heroPoko"); hero.innerHTML = ""; hero.style.position = "relative";
+    heroPoko = makePoko(hero); heroPoko.style.width = "100px"; heroPoko.style.bottom = "0";
+    const vb = EC.$("#verbs"); vb.innerHTML = "";
+    V.forEach((v) => vb.appendChild(EC.btn("act", `<span class="ic">${v.ic}</span><span class="w">${v.en}</span><small>${v.ja}</small>`, () => { act(hero, heroPoko, v, 2400); EC.say(cap(v.en) + "!"); })));
+    const b = ST.get("best", {});
+    EC.$("#best").innerHTML = Object.keys(b).length ? "さいこう: " + Object.keys(b).map((k) => `${MODES.find((m) => m.v === k.slice(0, -1)).label} ${k.slice(-1) === "1" ? "8こ" : k.slice(-1) === "2" ? "16こ" : "20こ"} ${EC.stars(b[k])}`).join("　") : "";
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  const pool = (lv) => V.filter((v) => v.lv <= lv);
+  function seq(p, n) { const out = []; let bag = []; while (out.length < n) { if (!bag.length) bag = EC.shuffle(p); const v = bag.pop(); if (out.length && out[out.length - 1] === v) continue; out.push(v); } return out; }
+  function start(opts) {
+    opts = opts || {};
+    const p = pool(S.lv);
+    const n = opts.round || (S.mode === "body" ? 12 : S.mode === "simon" ? 10 : 8);
+    const fixed = S.mode === "simon" ? (p.length > 8 ? EC.sample(p, 8) : p.slice()) : null;
+    G = { mode: S.mode, lv: S.lv, pool: p, fixed, list: seq(fixed || p, n), idx: 0, miss: 0, missNow: 0, lock: false, done: false, simonSays: [] };
+    if (G.mode === "simon") G.simonSays = G.list.map((_, i) => i === 0 || Math.random() > 0.38);
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar(MODES.find((m) => m.v === G.mode).label, () => stopGame(true)));
+    const stage = EC.$("#stage"); EC.$$(".poko, .prop, .timer, .simon", stage).forEach((n) => n.remove());
+    G.poko = makePoko(stage);
+    if (G.mode === "simon") { G.simon = EC.el("div", "simon", "🧙"); stage.appendChild(G.simon); }
+    buildCards();
+    setTimeout(next, 500);
+  }
+  function stopGame(back) {
+    if (G) { G.done = true; clearTimeout(G.tm); }
+    EC.stopSay();
+    if (back) { renderSetup(); EC.show("setup"); }
+  }
+  function cur() { return G.list[G.idx]; }
+  function buildCards() {
+    const box = EC.$("#cards"); box.innerHTML = "";
+    if (G.mode === "body") {
+      box.style.setProperty("--cc", 1);
+      box.appendChild(EC.el("div", "tpr", `<div class="big" id="tprWord">Ready?</div><div>ポコと いっしょに からだを うごかそう！</div>`));
+      const b = EC.btn("ec-btn", "⏸ とめる", () => { if (G.paused) { G.paused = false; b.innerHTML = "⏸ とめる"; next(); } else { G.paused = true; clearTimeout(G.tm); b.innerHTML = "▶ つづける"; } });
+      b.style.gridColumn = "1 / -1";
+      box.appendChild(b);
+      return;
+    }
+    if (G.fixed) renderCardSet(G.fixed);
+  }
+  function renderCardSet(cards, label) {
+    const box = EC.$("#cards"); box.innerHTML = "";
+    const land = window.matchMedia("(orientation: landscape)").matches;
+    box.style.setProperty("--cc", cards.length <= 3 ? (land ? 1 : 3) : cards.length <= 4 ? 2 : land ? 2 : 4);
+    if (cards.length > 4 && !land && cards.length <= 6) box.style.setProperty("--cc", 3);
+    if (label === "word") box.style.setProperty("--cc", 1);
+    cards.forEach((v) => {
+      const b = EC.btn("act", label === "word" ? `<span class="w" style="font-size:22px">${G.mode === "watch" ? "Poko is " + v.ing : v.en}</span>` : `<span class="ic">${v.ic}</span><span class="w">${v.en}</span>`, null);
+      b.dataset.id = v.id;
+      b.addEventListener("click", () => choose(v, b));
+      box.appendChild(b);
+    });
+    if (G.mode === "simon") { const w = EC.btn("wait", "✋ なにも しない（Simon says じゃない とき）", null); w.addEventListener("click", () => choose(null, w)); box.appendChild(w); }
+  }
+  function sayLine() {
+    const v = cur();
+    if (G.mode === "watch") return "What is Poko doing?";
+    if (G.mode === "simon") return (G.simonSays[G.idx] ? "Simon says, " : "") + v.en + "!";
+    return cap(v.en) + "!";
+  }
+  async function next() {
+    if (G.done || G.paused) return;
+    if (G.idx >= G.list.length) return finish();
+    const v = cur();
+    G.missNow = 0; G.lock = false;
+    EC.$("#say").innerHTML = `🔊 <small>${G.idx + 1}/${G.list.length}</small>　${G.mode === "watch" ? "ポコは なにを して いる？" : G.mode === "simon" ? "Simon says の ときだけ うごかしてね" : G.mode === "body" ? "きいて、まねっこ！" : "きいて カードを タッチ！"}`;
+    if (G.mode === "pick") renderCardSet(EC.shuffle([v].concat(EC.sample(G.pool.filter((x) => x !== v), 3))));
+    if (G.mode === "watch") { renderCardSet(EC.shuffle([v].concat(EC.sample(G.pool.filter((x) => x !== v), 2))), "word"); act(EC.$("#stage"), G.poko, v, 999999); }
+    if (G.mode === "body") return bodyStep();
+    if (G.mode === "simon") {
+      EC.$$("#cards .act, #cards .wait").forEach((b) => b.classList.remove("ok", "ng"));
+      if (G.simon) { G.simon.classList.remove("talk"); void G.simon.offsetWidth; G.simon.classList.add("talk"); }
+      G.lock = true;
+      await EC.say(sayLine(), { pitch: 0.9 });
+      if (G.done) return;
+      G.lock = false;
+      startTimer(G.simonSays[G.idx] ? 6000 : 4000, () => timeUp());
+      return;
+    }
+    await EC.say(sayLine());
+  }
+  function startTimer(ms, fn) {
+    const stage = EC.$("#stage");
+    let t = EC.$(".timer", stage); if (!t) { t = EC.el("div", "timer", "<i></i>"); stage.appendChild(t); }
+    const bar = t.firstChild;
+    bar.style.transition = "none"; bar.style.transform = "scaleX(1)"; void bar.offsetWidth;
+    bar.style.transition = `transform ${ms}ms linear`; bar.style.transform = "scaleX(0)";
+    clearTimeout(G.tm); G.tm = setTimeout(fn, ms);
+  }
+  function stopTimer() { clearTimeout(G.tm); const t = EC.$("#stage .timer"); if (t) t.remove(); }
+  async function timeUp() {
+    if (G.done || G.lock) return;
+    G.lock = true; stopTimer();
+    if (G.simonSays[G.idx]) {
+      G.miss++; EC.sfx.ng();
+      await EC.say(`Simon said, ${cur().en}!`);
+    } else {
+      EC.sfx.ok();
+      EC.$(".wait").classList.add("ok");
+      await EC.say("Good! Simon didn't say!");
+    }
+    G.idx++; setTimeout(next, 500);
+  }
+  async function choose(v, b) {
+    if (!G || G.done || G.lock) return;
+    const want = cur();
+    if (G.mode === "simon") {
+      G.lock = true; stopTimer();
+      const said = G.simonSays[G.idx];
+      if (v) act(EC.$("#stage"), G.poko, v);
+      if (said && v === want) { b.classList.add("ok"); EC.sfx.ok(); await EC.say(`Yes! ${cap(v.en)}!`); }
+      else if (!said && !v) { b.classList.add("ok"); EC.sfx.ok(); await EC.say("Good! Simon didn't say!"); }
+      else {
+        G.miss++; b.classList.add("ng"); EC.sfx.ng();
+        await EC.say(!said ? "Oops! Simon didn't say!" : v ? `No, that's ${v.en}. Simon said, ${want.en}!` : `Simon said, ${want.en}!`);
+      }
+      await EC.wait(500);
+      G.idx++; return next();
+    }
+    if (v === want) {
+      G.lock = true;
+      b.classList.add("ok"); EC.sfx.ok();
+      if (G.mode === "pick") act(EC.$("#stage"), G.poko, v);
+      await EC.say(G.mode === "watch" ? `Yes! Poko is ${v.ing}!` : `${cap(v.en)}! Poko can ${v.en}!`);
+      await EC.wait(G.mode === "pick" ? 900 : 300);
+      G.idx++; return next();
+    }
+    G.miss++; G.missNow++;
+    b.classList.add("ng"); EC.sfx.ng();
+    if (G.mode === "pick") { act(EC.$("#stage"), G.poko, v, 1800); await EC.say(`That's ${v.en}.`); await EC.say(cap(want.en) + "!"); }
+    else await EC.say(`No. Poko is not ${v.ing}.`);
+  }
+  async function bodyStep() {
+    const v = cur();
+    EC.$("#tprWord").textContent = cap(v.en) + "!";
+    act(EC.$("#stage"), G.poko, v, 3800);
+    await EC.say(cap(v.en) + "!");
+    G.tm = setTimeout(() => { if (G.done || G.paused) return; G.idx++; next(); }, 4200);
+  }
+  function finish() {
+    G.done = true; stopTimer();
+    EC.sfx.win(); EC.confetti(60);
+    if (G.mode === "body") {
+      EC.say("Great job! Good exercise!");
+      EC.modal({ emoji: "🤸", title: "よく うごいたね！", html: `<p>${G.list.length}こ の うごきを したよ</p>`, buttons: [{ label: "🔁 もういちど", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => stopGame(true) }] });
+      return;
+    }
+    const stars = EC.starsFor(G.miss, 2);
+    const key = G.mode + G.lv, best = ST.get("best", {}); if (stars > (best[key] || 0)) { best[key] = stars; ST.set("best", best); }
+    EC.say("Great job!");
+    EC.modal({ emoji: "🎉", title: "よく できました！", stars, html: `<p>まちがい: ${G.miss}かい</p>`, buttons: [{ label: "🔁 もういちど", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => stopGame(true) }] });
+  }
+  EC.$("#again").addEventListener("click", () => { if (G && !G.done && G.mode !== "body") EC.say(sayLine(), G.mode === "simon" ? { pitch: 0.9 } : {}); });
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["pick-1", "watch-2", "simon-3", "body-1"],
+    async play(plan) {
+      const [mode, lv] = plan.split("-");
+      S.mode = mode; S.lv = +lv;
+      start({ round: 3 });
+      for (let i = 0; i < 300 && !G.done; i++) {
+        await EC.wait(200); if (G.done) break;
+        if (G.lock || G.mode === "body") continue;
+        const want = cur();
+        if (G.mode === "simon") {
+          if (G.simonSays[G.idx]) { const b = EC.$(`#cards .act[data-id="${want.id}"]`); if (b) b.click(); else await EC.wait(500); }
+          else if (i % 2) EC.$("#cards .wait").click();
+          continue;
+        }
+        const bs = EC.$$("#cards .act:not(.ng)");
+        if (!bs.length) continue;
+        if (i === 2) { const w = bs.find((b) => b.dataset.id !== want.id); if (w) { w.click(); continue; } }
+        const r = bs.find((b) => b.dataset.id === want.id); if (r) r.click();
+      }
+      for (let i = 0; i < 100 && !EC.$(".ec-modal"); i++) await EC.wait(200);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); stopGame(true); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
