@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>どこに いるの？ えいご</title>
+<meta name="description" content="「Put the cat under the table.」いわれた ばしょに どうぶつを おこう！ on / under / in / next to / behind の えいご。">
+<meta name="theme-color" content="#5c7cfa">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=e28ab90">
+<style>
+  :root { --main: #4c6ef5; --main-dark: #364fc7; --bg: #edf2ff; --bg2: #bac8ff; }
+  #play { height: 100dvh; min-height: 0; }
+  .ask { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #fff; border-bottom: 3px solid var(--bg2); min-height: 60px; }
+  .ask .say { flex: 1; font-size: 18px; font-weight: bold; color: var(--main-dark); cursor: pointer; line-height: 1.4; }
+  .ask .say .ec-en { font-size: 21px; }
+  .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 16px; padding: 8px 12px; min-height: 46px; white-space: nowrap; }
+  .area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px; }
+  .scenewrap { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .scene { position: relative; width: var(--sw); height: calc(var(--sw) * 260 / var(--vw)); border-radius: 16px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.12); background: #fff; touch-action: none; }
+  .scene svg.lay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .ob { position: absolute; transform: translate(-50%, -50%); font-size: calc(var(--u) * 42); line-height: 1; cursor: grab; touch-action: none; transition: left .25s, top .25s; }
+  .ob.small { font-size: calc(var(--u) * 32); }
+  .ob.ok { animation: ec-bounce .6s 2; }
+  .spot { position: absolute; width: calc(var(--u) * 40); height: calc(var(--u) * 40); transform: translate(-50%, -50%); border-radius: 50%; border: 3px dashed rgba(76,110,245,.8); background: rgba(186,200,255,.35); z-index: 9; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  .dragging .spot { opacity: 1; }
+  .spot.near { background: rgba(255,224,102,.6); border-color: #f59f00; transform: translate(-50%, -50%) scale(1.25); }
+  .spot.hint { opacity: 1; border-color: #f59f00; animation: ec-bounce 1s infinite; }
+  .float { position: fixed; z-index: 60; transform: translate(-50%, -50%) scale(1.15); pointer-events: none; line-height: 1; filter: drop-shadow(0 6px 4px rgba(0,0,0,.25)); }
+  .tray { display: flex; justify-content: center; gap: 14px; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 3px solid var(--bg2); min-height: 92px; align-items: center; }
+  .tray .tob { width: 76px; height: 76px; border-radius: 20px; background: var(--bg); display: grid; place-items: center; font-size: 50px; cursor: grab; touch-action: none; box-shadow: 0 4px 0 var(--bg2); }
+  .tray .tob.gone { opacity: .25; }
+  .tray:empty { display: none; }
+  .tray .tip { font-size: 14px; color: var(--ink-soft); }
+  .choices3 { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 10px; grid-template-columns: 1fr; align-content: center; justify-items: center; }
+  @media (orientation: landscape) { .choices3 { grid-template-columns: repeat(3, 1fr); } }
+  .pick { border: 4px solid transparent; border-radius: 20px; padding: 0; background: none; }
+  .pick.ng { border-color: #ff8787; opacity: .5; }
+  .pick.okp { border-color: #51cf66; }
+  .learn { text-align: center; font-size: 16px; padding: 4px; color: var(--main-dark); min-height: 28px; }
+  .learn b { font-family: var(--font-en); font-size: 20px; }
+  .preps { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .prep { background: var(--bg); border-radius: 14px; padding: 8px; text-align: center; font-size: 14px; }
+  .prep b { display: block; font-family: var(--font-en); font-size: 22px; color: var(--main-dark); }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div class="ec-hero-emoji">🐱📦🔍</div>
+      <h1>どこに いるの？</h1>
+      <p>「Put the cat under the table.」<br>いわれた ばしょに どうぶつを ゆびで はこぼう！</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>🎮 あそびかた</h2><div id="optMode"></div></div>
+    <div class="ec-sec"><h2>📍 ばしょの ことば</h2><div id="optLv"></div></div>
+    <div class="ec-sec"><h2>📖 ばしょの ことば</h2>
+      <div class="preps">
+        <div class="prep"><b>on</b>〜の うえ</div><div class="prep"><b>under</b>〜の した</div><div class="prep"><b>in</b>〜の なか</div>
+        <div class="prep"><b>next to</b>〜の となり</div><div class="prep"><b>behind</b>〜の うしろ</div>
+      </div>
+    </div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">▶ はじめる</button></div>
+    <p class="ec-help" id="best"></p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="ask"><div class="say" id="say"></div><button class="mini" id="again" type="button">👂 もういちど</button></div>
+  <div class="area" id="area"></div>
+  <div class="learn" id="learn"></div>
+  <div class="tray" id="tray"></div>
+</section>
+
+<script src="eigo-core.js?v=e28ab90"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-doko" });
+  const ROUND = 8;
+  const VW = 480, VH = 260;
+  const PREP_JA = { on: "うえ", under: "した", in: "なか", "next to": "となり", behind: "うしろ" };
+  const THING_JA = { table: "テーブル", bed: "ベッド", box: "はこ", chair: "いす" };
+  // ばしょ。z: かさなりの じゅん（2: いすの うしろ、4: はこの なか、6: てまえ）
+  const SPOTS = {
+    on_table: { x: 155, y: 111, prep: "on", thing: "table", z: 6 },
+    under_table: { x: 155, y: 196, prep: "under", thing: "table", z: 6 },
+    in_box: { x: 285, y: 151, prep: "in", thing: "box", z: 4 },
+    on_bed: { x: 395, y: 131, prep: "on", thing: "bed", z: 6 },
+    under_bed: { x: 402, y: 199, prep: "under", thing: "bed", z: 6, small: true },
+    next_box_r: { x: 331, y: 197, prep: "next to", thing: "box", z: 6, small: true, group: "next_box" },
+    behind_chair: { x: 50, y: 92, prep: "behind", thing: "chair", z: 2 },
+  };
+  const LV1 = ["on_table", "under_table", "in_box", "on_bed", "under_bed"];
+  const LV2 = LV1.concat(["next_box", "behind_chair"]);
+  const CHARS = ["cat", "dog", "rabbit", "ball", "teddy", "duck"].map((id) => EC.word(id));
+  const MODES = [{ v: "put", label: "✋ おいてね", sub: "きいて どうぶつを はこぶ" }, { v: "where", label: "🔍 どれかな", sub: "Where is …? えを えらぶ" }];
+  const LVS = [{ v: 1, label: "on・under・in", sub: "うえ・した・なか" }, { v: 2, label: "＋ next to・behind", sub: "となり・うしろ も" }];
+  let S = { mode: ST.get("mode", "put"), lv: ST.get("lv", 1) };
+
+  const spotsOf = (key) => Object.keys(SPOTS).filter((k) => k === key || SPOTS[k].group === key);
+  const keyOf = (spot) => SPOTS[spot].group || spot;
+  const phrase = (spot) => `${SPOTS[spot].prep} the ${SPOTS[spot].thing}`;
+  const name = (w) => w.en;
+
+  /* ---------- へや（SVG の そう） ---------- */
+  const L1 = (vb) => `<svg class="lay" viewBox="${vb}" style="z-index:1">
+    <rect width="480" height="215" fill="#fff4e6"/>
+    ${Array.from({ length: 12 }, (_, i) => `<rect x="${i * 40}" y="0" width="20" height="215" fill="#ffe8cc" opacity=".6"/>`).join("")}
+    <rect y="215" width="480" height="45" fill="#e3b78a"/><rect y="212" width="480" height="5" fill="#c08552"/>
+    <rect x="120" y="26" width="84" height="58" rx="4" fill="#d0ebff" stroke="#8c5a32" stroke-width="4"/><line x1="162" y1="26" x2="162" y2="84" stroke="#8c5a32" stroke-width="3"/><line x1="120" y1="55" x2="204" y2="55" stroke="#8c5a32" stroke-width="3"/><rect x="330" y="34" width="54" height="44" rx="3" fill="#fff" stroke="#e8590c" stroke-width="4"/><text x="357" y="66" font-size="24" text-anchor="middle">🌻</text>
+    <rect x="95" y="130" width="120" height="12" rx="3" fill="#c08552" stroke="#7a4a24" stroke-width="2"/>
+    <rect x="103" y="142" width="9" height="73" fill="#a8693a"/><rect x="198" y="142" width="9" height="73" fill="#a8693a"/>
+    <rect x="455" y="108" width="15" height="107" rx="4" fill="#9c6644"/>
+    <rect x="345" y="150" width="112" height="22" rx="5" fill="#74c0fc" stroke="#1c7ed6" stroke-width="2"/>
+    <ellipse cx="438" cy="146" rx="16" ry="7" fill="#fff" stroke="#adb5bd" stroke-width="2"/>
+    <rect x="343" y="172" width="117" height="9" fill="#9c6644"/><rect x="349" y="181" width="8" height="34" fill="#9c6644"/><rect x="446" y="181" width="8" height="34" fill="#9c6644"/>
+    <polygon points="255,164 262,138 308,138 315,164" fill="#e0a96d" stroke="#8c5a32" stroke-width="2"/>
+    <rect x="255" y="158" width="60" height="8" fill="#7a4a24"/>
+  </svg>`;
+  const L3 = (vb) => `<svg class="lay" viewBox="${vb}" style="z-index:3">
+    <rect x="24" y="170" width="7" height="45" fill="#8c4a12"/><rect x="69" y="170" width="7" height="45" fill="#8c4a12"/>
+    <rect x="20" y="98" width="60" height="74" rx="8" fill="#b5651d" stroke="#7a3e0a" stroke-width="2"/>
+    <line x1="35" y1="106" x2="35" y2="164" stroke="#8c4a12" stroke-width="4"/><line x1="50" y1="106" x2="50" y2="164" stroke="#8c4a12" stroke-width="4"/><line x1="65" y1="106" x2="65" y2="164" stroke="#8c4a12" stroke-width="4"/>
+  </svg>`;
+  const L5 = (vb) => `<svg class="lay" viewBox="${vb}" style="z-index:5">
+    <rect x="255" y="165" width="60" height="50" fill="#d4935a" stroke="#8c5a32" stroke-width="2"/>
+    <polygon points="255,165 241,184 255,184" fill="#e0a96d" stroke="#8c5a32" stroke-width="2"/><polygon points="315,165 329,184 315,184" fill="#e0a96d" stroke="#8c5a32" stroke-width="2"/>
+    <rect x="280" y="165" width="10" height="50" fill="#f1c27d" opacity=".7"/>
+  </svg>`;
+
+  // split: スマホ縦では へやを ひだり（いす・テーブル）と みぎ（はこ・ベッド）に わけて うえしたに ならべる
+  const HALF = 240;
+  function makeScene(width, items, split) {
+    const wrap = EC.el("div", "scenewrap");
+    const panels = split ? [[0, HALF], [HALF, VW - HALF]] : [[0, VW]];
+    panels.forEach(([x0, w]) => {
+      const vb = `${x0} 0 ${w} ${VH}`;
+      const sc = EC.el("div", "scene", L1(vb) + L3(vb) + L5(vb));
+      sc.style.setProperty("--sw", width + "px"); sc.style.setProperty("--vw", w); sc.style.setProperty("--u", width / w + "px");
+      sc.dataset.x0 = x0; sc.dataset.w = w;
+      wrap.appendChild(sc);
+    });
+    wrap.panelOf = (x) => (panels.length === 1 || x < HALF ? wrap.children[0] : wrap.children[1]);
+    (items || []).forEach((it) => placeObj(wrap, it.w, it.spot));
+    return wrap;
+  }
+  function posIn(wrap, x, y, node) {
+    const sc = wrap.panelOf(x), x0 = +sc.dataset.x0, w = +sc.dataset.w;
+    node.style.left = ((x - x0) / w) * 100 + "%"; node.style.top = (y / VH) * 100 + "%";
+    sc.appendChild(node);
+  }
+  function placeObj(wrap, w, spot) {
+    const s = SPOTS[spot];
+    const o = EC.el("div", "ob", w.e);
+    o.style.zIndex = s.z;
+    o.classList.toggle("small", !!s.small);
+    o.dataset.spot = spot; o.dataset.id = w.id;
+    posIn(wrap, s.x, s.y, o);
+    return o;
+  }
+
+  /* ---------- せってい ---------- */
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🔍 どこに いるの？", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const put = (id, list, key) => { const d = EC.$(id); d.innerHTML = ""; d.appendChild(EC.choices(list, S[key], (v) => { S[key] = v; ST.set(key, v); })); };
+    put("#optMode", MODES, "mode"); put("#optLv", LVS, "lv");
+    const b = ST.get("best", {});
+    EC.$("#best").innerHTML = Object.keys(b).length ? "さいこう: " + Object.keys(b).map((k) => `${k.startsWith("put") ? "✋" : "🔍"}レベル${k.slice(-1)} ${EC.stars(b[k])}`).join("　") : "";
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  function makeTasks(lv, n) {
+    const keys = lv === 1 ? LV1 : LV2;
+    const out = []; let bag = [];
+    while (out.length < n) {
+      if (!bag.length) bag = EC.shuffle(keys);
+      const k = bag.pop();
+      if (out.length && out[out.length - 1].key === k) continue;
+      out.push({ key: k, w: EC.pick(CHARS) });
+    }
+    return out;
+  }
+  function start(opts) {
+    opts = opts || {};
+    G = { mode: S.mode, lv: S.lv, tasks: makeTasks(S.lv, opts.round || ROUND), idx: 0, miss: 0, missNow: 0, lock: false, done: false };
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar(G.mode === "put" ? "✋ おいてね" : "🔍 どれかな", () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    setTimeout(next, 200);
+  }
+  function task() { return G.tasks[G.idx]; }
+  function sentence(t) {
+    const sp = spotsOf(t.key)[0];
+    return G.mode === "put" ? `Put the ${name(t.w)} ${phrase(sp)}.` : `Where is the ${name(t.w)}? The ${name(t.w)} is ${phrase(sp)}.`;
+  }
+  function sceneSize() {
+    const a = EC.$("#area"); const W = a.clientWidth - 16, H = a.clientHeight - 16;
+    const one = Math.min(W, (H * VW) / VH);
+    const two = Math.min(W, ((H - 8) / 2) * HALF / VH);   // 2まいに わけた ときの 1まいの はば
+    const split = two / HALF > (one / VW) * 1.25;
+    return [Math.max(160, split ? two : one), split];
+  }
+  function next() {
+    if (G.done) return;
+    G.missNow = 0; G.lock = false;
+    EC.$("#learn").innerHTML = "";
+    EC.$("#say").innerHTML = `🔊 <span>${G.mode === "put" ? "よく きいて、はこんでね" : "よく きいて、えを えらんでね"}</span>　<small>${G.idx + 1}/${G.tasks.length}</small>`;
+    if (G.mode === "put") buildPut(); else buildWhere();
+    setTimeout(() => EC.say(sentence(task())), 200);
+  }
+  const sayAgain = () => { if (G && !G.done) EC.say(sentence(task())); };
+  EC.$("#say").addEventListener("click", sayAgain);
+  EC.$("#again").addEventListener("click", sayAgain);
+
+  /* ----- ✋ おいてね（ドラッグ） ----- */
+  function buildPut() {
+    const area = EC.$("#area"); area.innerHTML = "";
+    EC.$("#area").className = "area";
+    const [sw, split] = sceneSize();
+    const sc = makeScene(sw, null, split);
+    Object.keys(SPOTS).filter((k) => G.lv === 2 || LV1.includes(k)).forEach((k) => {
+      const s = SPOTS[k], d = EC.el("div", "spot");
+      d.dataset.spot = k;
+      posIn(sc, s.x, s.y, d);
+    });
+    area.appendChild(sc);
+    G.scene = sc;
+    const t = task();
+    const tray = EC.$("#tray"); tray.innerHTML = "";
+    const cands = G.lv === 1 ? [t.w] : EC.shuffle([t.w].concat(EC.sample(CHARS.filter((c) => c.id !== t.w.id), 2)));
+    cands.forEach((w) => {
+      const b = EC.el("div", "tob", w.e);
+      b.dataset.id = w.id;
+      b.addEventListener("pointerdown", (e) => startDrag(e, w, b));
+      tray.appendChild(b);
+    });
+    tray.appendChild(EC.el("span", "tip", G.lv === 1 ? "👆 ゆびで はこんでね" : "👆 どれを はこぶ？"));
+  }
+  function startDrag(e, w, src) {
+    if (G.lock || G.done) return;
+    e.preventDefault();
+    const sc = G.scene;
+    const u = parseFloat(sc.children[0].style.getPropertyValue("--u")) || 1;
+    const f = EC.el("div", "float", w.e);
+    f.style.fontSize = 44 * u + "px";
+    document.body.appendChild(f);
+    sc.classList.add("dragging");
+    src.classList.add("gone");
+    EC.sfx.tap();
+    EC.say(w.en, { rate: 1 });
+    const move = (ev) => {
+      f.style.left = ev.clientX + "px"; f.style.top = ev.clientY + "px";
+      const n = nearest(ev.clientX, ev.clientY);
+      EC.$$(".spot", sc).forEach((d) => d.classList.toggle("near", !!n && d.dataset.spot === n));
+    };
+    move(e);
+    const up = (ev) => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      sc.classList.remove("dragging");
+      EC.$$(".spot", sc).forEach((d) => d.classList.remove("near"));
+      f.remove();
+      const n = ev.type === "pointercancel" ? null : nearest(ev.clientX, ev.clientY);
+      if (!n) { src.classList.remove("gone"); return; }
+      drop(w, n, src);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+  function spotXY(k) { const r = EC.$(`.spot[data-spot="${k}"]`, G.scene).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }
+  function nearest(cx, cy) {
+    let best = null, bd = Infinity;
+    EC.$$(".spot", G.scene).forEach((d) => {
+      const [x, y, w] = spotXY(d.dataset.spot), dist = Math.hypot(x - cx, y - cy);
+      if (dist < w * 1.25 && dist < bd) { bd = dist; best = d.dataset.spot; }
+    });
+    return best;
+  }
+  async function drop(w, spot, src) {
+    G.lock = true;
+    const t = task();
+    const o = placeObj(G.scene, w, spot);
+    EC.sfx.block();
+    const right = w.id === t.w.id && keyOf(spot) === t.key;
+    const desc = `The ${w.en} is ${phrase(spot)}.`;
+    if (right) {
+      o.classList.add("ok");
+      EC.sfx.ok();
+      showLearn(spot);
+      await EC.say(desc);
+      await EC.wait(400);
+      return advance();
+    }
+    G.miss++; G.missNow++;
+    EC.sfx.ng();
+    showLearn(spot, true);
+    await EC.say(`Oops! ${desc}`);
+    await EC.wait(300);
+    o.remove(); src.classList.remove("gone");
+    if (G.missNow >= 2) spotsOf(t.key).forEach((k) => { const d = EC.$(`.spot[data-spot="${k}"]`, G.scene); if (d) d.classList.add("hint"); });
+    G.lock = false;
+    EC.say(sentence(t));
+  }
+  function showLearn(spot, wrong) {
+    const s = SPOTS[spot];
+    EC.$("#learn").innerHTML = `${wrong ? "🙈" : "⭕"} <b>${s.prep}</b> the <b>${s.thing}</b>（${THING_JA[s.thing]}の ${PREP_JA[s.prep]}）`;
+  }
+
+  /* ----- 🔍 どれかな（3まいから えらぶ） ----- */
+  function buildWhere() {
+    const area = EC.$("#area"); area.innerHTML = ""; area.className = "area choices3";
+    EC.$("#tray").innerHTML = "";
+    const t = task();
+    const keys = (G.lv === 1 ? LV1 : LV2).filter((k) => k !== t.key);
+    // おなじ もの（テーブル）の ちがう ばしょを まぜると むずかしく なる
+    const same = keys.filter((k) => SPOTS[spotsOf(k)[0]].thing === SPOTS[spotsOf(t.key)[0]].thing);
+    const others = EC.sample(keys.filter((k) => !same.includes(k)), 2);
+    const wrongs = (same.length ? [EC.pick(same), others[0]] : others).slice(0, 2);
+    const opts = EC.shuffle([t.key].concat(wrongs));
+    const land = window.matchMedia("(orientation: landscape)").matches;
+    const r = area.getBoundingClientRect();
+    const wd = land ? Math.min((r.width - 60) / 3, ((r.height - 30) * VW) / VH) : Math.min(r.width - 30, ((r.height - 50) / 3) * VW / VH);
+    opts.forEach((k) => {
+      const spot = EC.pick(spotsOf(k));
+      const b = EC.el("button", "pick");
+      b.type = "button";
+      b.appendChild(makeScene(Math.max(150, wd), [{ w: t.w, spot }]));
+      b.dataset.key = k;
+      b.addEventListener("click", () => pickWhere(b, k, spot));
+      area.appendChild(b);
+    });
+  }
+  async function pickWhere(b, k, spot) {
+    if (G.lock || G.done || b.classList.contains("ng")) return;
+    const t = task();
+    if (k === t.key) {
+      G.lock = true;
+      b.classList.add("okp"); EC.sfx.ok();
+      EC.$(".ob", b).classList.add("ok");
+      showLearn(spot);
+      await EC.say(`Yes! The ${t.w.en} is ${phrase(spot)}.`);
+      await EC.wait(400);
+      return advance();
+    }
+    G.miss++; G.missNow++;
+    b.classList.add("ng"); EC.sfx.ng();
+    showLearn(spot, true);
+    await EC.say(`No. This ${t.w.en} is ${phrase(spot)}.`);
+    EC.say(sentence(t));
+  }
+
+  function advance() {
+    if (G.done) return;
+    G.idx++;
+    if (G.idx >= G.tasks.length) return finish();
+    next();
+  }
+  function finish() {
+    G.done = true;
+    const stars = EC.starsFor(G.miss, 2);
+    const key = G.mode + G.lv, best = ST.get("best", {});
+    if (stars > (best[key] || 0)) { best[key] = stars; ST.set("best", best); }
+    EC.sfx.win(); EC.confetti(60);
+    EC.modal({
+      emoji: "🔍", title: "ぜんぶ できた！", stars, html: `<p>まちがい: ${G.miss}かい</p>`,
+      buttons: [{ label: "🔁 もういちど", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    });
+  }
+  window.addEventListener("resize", () => {
+    if (!G || G.done || EC.$("#play").hidden || G.lock) return;
+    if (G.mode === "put") buildPut();
+  });
+
+  /* ---------- テスト よう ---------- */
+  function dragTo(src, spot) {
+    const [x, y] = spotXY(spot), b = src.getBoundingClientRect();
+    src.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: b.left + 20, clientY: b.top + 20 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: x, clientY: y }));
+  }
+  window.__test = {
+    plans: ["put-2", "where-1", "where-2"],
+    async play(plan) {
+      const [mode, lv] = plan.split("-");
+      S.mode = mode; S.lv = +lv;
+      start({ round: 4 });
+      await EC.wait(500);
+      for (let i = 0; i < 200 && !G.done; i++) {
+        await EC.wait(200); if (G.done) break;
+        if (G.lock) continue;
+        const t = task();
+        if (G.mode === "put") {
+          const src = EC.$(`.tob[data-id="${t.w.id}"]`);
+          if (i === 1) { dragTo(src, spotsOf(t.key)[0] === "on_bed" ? "on_table" : "on_bed"); continue; }
+          dragTo(src, spotsOf(t.key)[0]);
+        } else {
+          const bs = EC.$$(".pick");
+          if (i === 1) { const w = bs.find((b) => b.dataset.key !== t.key); if (w) { w.click(); continue; } }
+          bs.find((b) => b.dataset.key === t.key).click();
+        }
+      }
+      await EC.wait(500);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
