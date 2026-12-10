@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>おと かるた</title>
+<meta name="description" content="きこえた おとは なんの おと？ きゅうきゅうしゃ・ふみきり・かえる…おとを ききわけて ふだを とる かるた。">
+<meta name="theme-color" content="#e8590c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔔</text></svg>">
+<link rel="stylesheet" href="karuta.css?v=3656e43">
+<style>
+  :root { --k-main: #e8590c; --k-main-dark: #a6400a; --k-bg: #fbe8cf; --k-bg2: #f1d3ab; --k-edge: #e0b77e; }
+  .of { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .of-emo { font-size: 50cqmin; line-height: 1.1; }
+  .of-emo svg { width: 1em; height: 1em; display: block; }
+  .of-name { font-size: min(14cqw, calc(86cqw / var(--len, 4))); font-weight: bold; margin-top: 4cqh; white-space: nowrap; }
+  .ear { font-size: 1.1em; }
+  .ear b { display: inline-block; animation: wob 1s infinite; }
+  @keyframes wob { 50% { transform: scale(1.15) rotate(-8deg); } }
+  .inf-emo { font-size: 64px; line-height: 1; }
+  .inf-emo svg { width: 64px; height: 64px; }
+  .inf-oto { color: #e8590c; font-size: 30px; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<script src="karuta.js?v=3656e43"></script>
+<script>
+"use strict";
+/* ---------------- おとを つくる（WebAudio だけ） ---------------- */
+/** オシレーター 1こ。pts: [[びょう, Hz], …] で たかさを かえる。vib: {rate, depth} で ゆらす */
+function osc(type, pts, t0, dur, vol, o) {
+  const c = Karuta.ctx(); if (!c) return;
+  o = o || {};
+  const t = c.currentTime + t0;
+  const n = c.createOscillator(), g = c.createGain();
+  n.type = type;
+  n.frequency.setValueAtTime(pts[0][1], t);
+  pts.slice(1).forEach(([s, f]) => n.frequency.linearRampToValueAtTime(f, t + s));
+  if (o.vib) {
+    const l = c.createOscillator(), lg = c.createGain();
+    l.frequency.value = o.vib.rate; lg.gain.value = o.vib.depth;
+    l.connect(lg).connect(n.frequency); l.start(t); l.stop(t + dur + 0.1);
+  }
+  const a = o.attack || 0.01, r = o.release || 0.08;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + a);
+  if (o.decay) g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  else { g.gain.setValueAtTime(vol, t + Math.max(a, dur - r)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+  let node = n;
+  if (o.lp) { const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = o.lp; node.connect(f); node = f; }
+  node.connect(g).connect(c.destination);
+  n.start(t); n.stop(t + dur + 0.05);
+}
+const N = Karuta.noise;
+
+const SOUNDS = {
+  // でんしゃの けいてき「ファーン」
+  densha() { [[311, 0], [392, 0], [466, 0]].forEach(([f]) => osc("sawtooth", [[0, f], [1.4, f * 0.98]], 0, 1.4, 0.05, { attack: 0.06, release: 0.3, lp: 1800 })); return 1600; },
+  // きゅうきゅうしゃ「ピーポーピーポー」
+  kyukyu() { for (let i = 0; i < 4; i++) osc("square", [[0, i % 2 ? 770 : 960]], i * 0.55, 0.52, 0.06, { lp: 3000 }); return 2300; },
+  // パトカー「ウーー」
+  patoka() { osc("sawtooth", [[0, 500], [0.9, 1250], [1.9, 500], [2.6, 1100]], 0, 2.7, 0.06, { attack: 0.2, release: 0.4, lp: 2500 }); return 2800; },
+  // ふみきり「カンカンカン」
+  fumikiri() { for (let i = 0; i < 6; i++) { osc("triangle", [[0, 1480]], i * 0.38, 0.34, 0.16, { decay: 1 }); osc("sine", [[0, 2220]], i * 0.38, 0.25, 0.08, { decay: 1 }); } return 2400; },
+  // たいこ「ドン ドン カッ」
+  taiko() {
+    [0, 0.5].forEach((t) => { osc("sine", [[0, 150], [0.35, 55]], t, 0.5, 0.5, { decay: 1 }); N(t, 0.15, 0.2, { type: "lowpass", freq: 400 }); });
+    N(1.0, 0.06, 0.35, { type: "bandpass", freq: 2500, q: 3 }); osc("square", [[0, 900]], 1.0, 0.05, 0.05, { decay: 1 });
+    osc("sine", [[0, 150], [0.35, 55]], 1.3, 0.6, 0.5, { decay: 1 }); return 2000;
+  },
+  // ふうりん「チリーン」
+  fuurin() { [0, 0.9].forEach((t) => { [2637, 3520, 5274].forEach((f, j) => osc("sine", [[0, f]], t + j * 0.01, 1.1, 0.09 / (j + 1), { decay: 1 })); N(t, 0.04, 0.05, { type: "highpass", freq: 6000 }); }); return 2100; },
+  // とけい「チク タク」
+  tokei() { for (let i = 0; i < 6; i++) N(i * 0.42, 0.03, 0.4, { type: "bandpass", freq: i % 2 ? 1800 : 3200, q: 8 }); return 2600; },
+  // あめ「ザーッ ポツポツ」
+  ame() { N(0, 2.4, 0.12, { type: "bandpass", freq: 1800, q: 0.4 }, 0.5); for (let i = 0; i < 18; i++) osc("sine", [[0, 1800 + Math.random() * 2000], [0.04, 900]], Math.random() * 2.2, 0.05, 0.05, { decay: 1 }); return 2500; },
+  // かみなり「ピシャッ ゴロゴロ」
+  kaminari() { N(0, 0.25, 0.5, { type: "highpass", freq: 1500 }); N(0.1, 2.4, 0.55, { type: "lowpass", freq: 160 }, 0.15); N(0.6, 1.6, 0.35, { type: "lowpass", freq: 90 }, 0.3); return 2700; },
+  // げんかんの チャイム「ピン ポーン」
+  chaimu() { osc("sine", [[0, 784]], 0, 0.9, 0.25, { decay: 1 }); osc("sine", [[0, 622]], 0.55, 1.4, 0.25, { decay: 1 }); osc("sine", [[0, 1568]], 0, 0.5, 0.05, { decay: 1 }); return 2000; },
+  // でんわ「プルルル プルルル」
+  denwa() { [0, 1.2].forEach((t0) => { for (let i = 0; i < 14; i++) osc("square", [[0, i % 2 ? 960 : 800]], t0 + i * 0.05, 0.05, 0.05, { attack: 0.003, release: 0.01, lp: 2600 }); }); return 2100; },
+  // ラッパ「パッパ パーー」
+  rappa() { [[523, 0, 0.18], [523, 0.22, 0.18], [659, 0.44, 0.18], [784, 0.66, 0.9]].forEach(([f, t, d]) => { osc("sawtooth", [[0, f]], t, d, 0.08, { attack: 0.03, lp: 2400, vib: d > 0.5 ? { rate: 5, depth: 6 } : null }); osc("square", [[0, f * 2]], t, d, 0.02, { lp: 3000 }); }); return 1800; },
+  // ハト「ポッ ポー ポッポー」
+  hato() { [[0, 0.18], [0.3, 0.45], [1.0, 0.18], [1.25, 0.55]].forEach(([t, d]) => osc("sine", [[0, 520], [d, 400]], t, d, 0.3, { attack: 0.03, lp: 900 })); return 2000; },
+  // カエル「ケロケロ ケロケロ」
+  kaeru() { [0, 0.22, 0.8, 1.02].forEach((t) => { for (let k = 0; k < 4; k++) osc("square", [[0, 260], [0.03, 170]], t + k * 0.035, 0.03, 0.1, { attack: 0.002, release: 0.01, lp: 1200 }); }); return 1700; },
+  // ピアノ「ド ミ ソ ド」
+  piano() { [523, 659, 784, 1047].forEach((f, i) => { osc("triangle", [[0, f]], i * 0.32, 1.2, 0.2, { decay: 1 }); osc("sine", [[0, f * 2]], i * 0.32, 0.6, 0.05, { decay: 1 }); }); return 2300; },
+  // ひよこ「ピヨピヨ」
+  hiyoko() { [0, 0.28, 0.9, 1.18].forEach((t) => osc("sine", [[0, 2600], [0.08, 3600], [0.16, 2800]], t, 0.17, 0.15, { attack: 0.01, release: 0.04 })); return 1700; },
+};
+
+const CROSSING = `<svg viewBox="0 0 100 100"><rect x="46" y="30" width="8" height="68" fill="#555"/><g transform="translate(50 26)"><rect x="-44" y="-7" width="88" height="14" rx="3" fill="#ffd43b" stroke="#222" stroke-width="2" transform="rotate(30)"/><rect x="-44" y="-7" width="88" height="14" rx="3" fill="#ffd43b" stroke="#222" stroke-width="2" transform="rotate(-30)"/></g><rect x="18" y="50" width="64" height="20" rx="10" fill="#222"/><circle cx="30" cy="60" r="8" fill="#ff2a2a"/><circle cx="70" cy="60" r="8" fill="#ff2a2a"/></svg>`;
+
+/* id / なまえ / えもじ / おとの ことば / にている なかま */
+const CARDS = [
+  { id: "densha", n: "でんしゃ", e: "🚃", o: "ファーン", g: 6 },
+  { id: "kyukyu", n: "きゅうきゅうしゃ", e: "🚑", o: "ピーポー ピーポー", g: 1 },
+  { id: "patoka", n: "パトカー", e: "🚓", o: "ウーー ウーー", g: 1 },
+  { id: "denwa", n: "でんわ", e: "📞", o: "プルルル プルルル", g: 1 },
+  { id: "fumikiri", n: "ふみきり", e: CROSSING, o: "カン カン カン", g: 2 },
+  { id: "tokei", n: "とけい", e: "🕰️", o: "チク タク チク タク", g: 2 },
+  { id: "fuurin", n: "ふうりん", e: "🎐", o: "チリーン", g: 2 },
+  { id: "ame", n: "あめ", e: "🌧️", o: "ザーザー ポツポツ", g: 3 },
+  { id: "kaminari", n: "かみなり", e: "⚡", o: "ピシャッ ゴロゴロ", g: 3 },
+  { id: "taiko", n: "たいこ", e: "🥁", o: "ドン ドン カッ", g: 3 },
+  { id: "chaimu", n: "チャイム", e: "🚪", o: "ピン ポーン", g: 4 },
+  { id: "piano", n: "ピアノ", e: "🎹", o: "ド ミ ソ ド", g: 4 },
+  { id: "rappa", n: "ラッパ", e: "🎺", o: "パッパ パーー", g: 4 },
+  { id: "hato", n: "ハト", e: "🕊️", o: "ポッ ポー", g: 5 },
+  { id: "kaeru", n: "カエル", e: "🐸", o: "ケロ ケロ", g: 5 },
+  { id: "hiyoko", n: "ひよこ", e: "🐤", o: "ピヨ ピヨ", g: 5 },
+];
+
+Karuta.init({
+  id: "oto-karuta",
+  title: "🔔 おと かるた",
+  lead: "「ポーン」の あとに おとが なるよ。<br>なんの おとかな？ その ふだを はやく タッチ！",
+  needsSound: true,
+  cardAspect: 0.74,
+  options: [
+    { key: "set", label: "ふだの えらびかた", def: "mix", choices: [
+      { v: "mix", label: "🎲 いろいろ", sub: "ちがう おとが まざる" },
+      { v: "hard", label: "🤔 むずかしい", sub: "にている おとを いっしょに" },
+    ] },
+  ],
+  pool: () => CARDS,
+  field(s, n) {
+    if (s.set !== "hard") return Karuta.shuffle(CARDS).slice(0, n);
+    // にている なかま（g）ごとに まとめて ばに だす
+    const groups = Karuta.shuffle([1, 2, 3, 4, 5, 6]);
+    let out = [];
+    groups.forEach((g) => { if (out.length < n) out = out.concat(Karuta.shuffle(CARDS.filter((c) => c.g === g))); });
+    return out.slice(0, n);
+  },
+  face: (c) => `<div class="of"><div class="of-emo">${c.e}</div><div class="of-name" style="--len:${c.n.length}">${c.n}</div></div>`,
+  prompt: (c) => ({ show: `<div class="ear"><b>👂</b> なんの おと？</div>`, play: () => SOUNDS[c.id]() }),
+  info: (c) => `<div class="inf-emo">${c.e}</div><div>${c.n}</div><div class="inf-oto">「${c.o}」</div>`,
+  zukan: () => [{ label: "ぜんぶ", cards: CARDS }],
+  zukanTap(c) {
+    SOUNDS[c.id]();
+    const ov = document.createElement("div");
+    ov.className = "k-overlay";
+    ov.innerHTML = `<div class="k-panel"><div class="inf-emo">${c.e}</div><div style="font-size:28px;font-weight:bold">${c.n}</div><div class="inf-oto">「${c.o}」</div><button class="k-go sub">🔁 もういちど きく</button></div>`;
+    ov.querySelector("button").addEventListener("click", (e) => { e.stopPropagation(); SOUNDS[c.id](); });
+    ov.addEventListener("click", () => ov.remove());
+    document.body.appendChild(ov);
+  },
+  note: (s, st) => "📖 ずかんでは ふだを タッチすると おとが きけるよ。" + (st.plays ? `<br>これまでに ${st.plays}かい あそんだよ。` : ""),
+});
+</script>
+</body>
+</html>
