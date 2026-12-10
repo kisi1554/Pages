@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご レストラン</title>
+<meta name="description" content="どうぶつの おきゃくさんが えいごで ちゅうもん！「Two bananas, please.」きいて トレーに のせて だそう。">
+<meta name="theme-color" content="#2f9e44">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=0811b4c">
+<style>
+  :root { --main: #2f9e44; --main-dark: #2b8a3e; --bg: #ebfbee; --bg2: #b2f2bb; --wood: #c08552; --wood-d: #8c5a32; }
+  #play { height: 100dvh; min-height: 0; }
+  .shop { flex: 1; display: grid; grid-template-rows: minmax(150px, 34%) auto 1fr; min-height: 0; }
+  @media (orientation: landscape) and (min-width: 760px) {
+    .shop { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; }
+    .scene { grid-row: 1; grid-column: 1; }
+    .traybox { grid-row: 2; grid-column: 1; }
+    .shelf { grid-row: 1 / span 2; grid-column: 2; border-left: 4px solid var(--wood-d); grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .food { min-height: 120px; }
+    .food .ec-pic { font-size: 62px; }
+    .food .nm { font-size: 18px; }
+  }
+  .scene { position: relative; overflow: hidden; background: linear-gradient(#fff3bf, #ffe8cc); display: flex; align-items: flex-end; justify-content: center; }
+  .scene .wall { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.35) 0 26px, transparent 26px 52px); }
+  .deco { position: absolute; top: 8px; left: 0; right: 0; display: flex; justify-content: space-around; font-size: clamp(22px, 5vw, 32px); pointer-events: none; }
+  .sign { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); background: var(--wood-d); color: #fff; border-radius: 10px; padding: 2px 14px; font-weight: bold; font-size: 15px; white-space: nowrap; box-shadow: 0 3px 0 rgba(0,0,0,.2); }
+  .cust { position: relative; z-index: 2; font-size: clamp(84px, 22vw, 130px); line-height: 1; margin-bottom: 14px; transition: transform .5s cubic-bezier(.3,1.3,.5,1); }
+  .cust.out { transform: translateX(120vw); }
+  .cust.in { transform: translateX(-120vw); }
+  .cust.happy { animation: hop .5s 2; }
+  @keyframes hop { 50% { transform: translateY(-18px) rotate(-6deg); } }
+  .cust.sad { animation: ec-shake .5s; }
+  .face { position: absolute; right: -12px; top: -10px; font-size: .35em; }
+  .bubble {
+    position: absolute; z-index: 3; right: 10px; top: 40px; max-width: min(58%, 380px);
+    background: #fff; border-radius: 20px; padding: 10px 14px; box-shadow: 0 5px 14px rgba(0,0,0,.15); font-size: 18px; line-height: 1.5;
+    border: 3px solid var(--main); cursor: pointer; text-align: center;
+  }
+  .bubble::after { content: ""; position: absolute; left: 18px; bottom: -14px; border: 10px solid transparent; border-top: 12px solid var(--main); border-bottom: 0; }
+  .bubble .hint { font-size: 30px; letter-spacing: 2px; }
+  .bubble .en { font-family: var(--font-en); font-size: 17px; color: var(--main-dark); }
+  .bubble.talk { animation: ec-bounce .6s; }
+  .counter { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: var(--wood); border-top: 5px solid var(--wood-d); z-index: 3; }
+
+  .traybox { background: var(--wood); padding: 8px 10px; display: flex; align-items: center; gap: 10px; }
+  .tray { flex: 1; min-height: 76px; background: #f1f3f5; border-radius: 40px; border: 4px solid #ced4da; box-shadow: inset 0 4px 0 rgba(0,0,0,.08); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; }
+  .tray .empty { color: #adb5bd; font-size: 15px; }
+  .tg { position: relative; border: 0; background: #fff; border-radius: 14px; padding: 4px 8px; font-size: 32px; line-height: 1; box-shadow: 0 3px 0 #dee2e6; animation: ec-bounce .3s; }
+  .tg b { position: absolute; right: -6px; top: -8px; background: #e8590c; color: #fff; font-size: 14px; border-radius: 10px; padding: 1px 6px; font-family: var(--font-en); }
+  .serve { min-width: 104px; font-size: 20px !important; }
+
+  .shelf { background: linear-gradient(#fff9db, #fff3bf); padding: 10px; overflow: auto; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); align-content: start; }
+  .food {
+    border: 0; border-radius: 18px; background: #fff; box-shadow: 0 5px 0 #ffd43b; min-height: 92px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 2px;
+  }
+  .food:active { transform: translateY(3px); box-shadow: 0 2px 0 #ffd43b; }
+  .food .ec-pic { font-size: 46px; }
+  .food .nm { font-family: var(--font-en); font-weight: bold; font-size: 15px; color: #495057; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: #fff; border-top: 3px solid var(--bg2); }
+  .bar .ec-btn { flex: 1; min-height: 54px; font-size: 19px; }
+  .coins { display: flex; align-items: center; gap: 6px; font-weight: bold; font-size: 22px; color: #e67700; white-space: nowrap; }
+  .coin { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3bf, #fcc419 45%, #f08c00); box-shadow: inset 0 0 0 2px #e67700; }
+  .fcoin { position: fixed; z-index: 60; width: 30px; height: 30px; pointer-events: none; transition: transform .7s cubic-bezier(.5,-0.4,.6,1), opacity .7s; }
+  .rank { text-align: center; margin: 8px 0; font-size: 16px; }
+  .rank b { color: var(--main-dark); font-size: 20px; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div class="ec-hero-emoji">🐻🍽️🐰</div>
+      <h1>えいご レストラン</h1>
+      <p>どうぶつの おきゃくさんが えいごで ちゅうもんするよ。<br>よく きいて、トレーに のせて「どうぞ！」</p>
+    </div>
+    <div class="rank" id="rank"></div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>📝 ちゅうもんの むずかしさ</h2><div id="optLv"></div></div>
+    <div class="ec-sec"><h2>🔤 たなに もじを だす？</h2><div id="optLabel"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">🍽️ おみせを あける</button></div>
+    <p class="ec-help"><b>あそびかた</b>: たなの たべものを タッチすると トレーに のるよ。トレーの たべものを タッチすると へるよ。<br>
+      おきゃくさんの ふきだしを タッチすると、もういちど ちゅうもんを きけるよ。1にち 5にん。うりあげで おみせが にぎやかに なるよ。</p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="shop">
+    <div class="scene" id="scene">
+      <div class="wall"></div>
+      <div class="deco" id="deco"></div>
+      <div class="sign" id="sign"></div>
+      <div class="cust" id="cust"></div>
+      <div class="bubble" id="bubble" hidden></div>
+      <div class="counter"></div>
+    </div>
+    <div class="traybox">
+      <div class="tray" id="tray"></div>
+      <button class="ec-btn serve" id="serve" type="button">どうぞ！</button>
+    </div>
+    <div class="shelf" id="shelf"></div>
+  </div>
+  <div class="bar">
+    <span class="coins"><span class="coin" id="coinIcon"></span><span id="coins">0</span></span>
+    <button class="ec-btn" id="listen" type="button">👂 もういちど</button>
+    <span class="coins" id="cnum" style="color:var(--main-dark);font-size:18px"></span>
+  </div>
+</section>
+
+<script src="eigo-core.js?v=0811b4c"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-restaurant" });
+  const PER_DAY = 5;
+  const LEVELS = [
+    { v: 1, label: "🍎 ひとつ", sub: "An apple, please." },
+    { v: 2, label: "🍌🍌 かず", sub: "Three bananas, please." },
+    { v: 3, label: "🍩＋🍓 ふたつ", sub: "Two cakes and an egg, please." },
+  ];
+  const LABELS = [{ v: true, label: "apple あり", sub: "え と つづり" }, { v: false, label: "🍎 えだけ", sub: "きいて えらぶ" }];
+  const MENU = ["apple", "banana", "orange", "strawberry", "lemon", "peach", "cherry", "melon", "kiwi", "cake", "cookie", "pizza", "hamburger", "donut", "icecream", "sandwich", "carrot", "tomato", "egg", "riceball", "candy"];
+  const CUSTOMERS = [
+    { e: "🐻", pitch: 0.7, rate: 0.85 }, { e: "🐰", pitch: 1.6, rate: 0.95 }, { e: "🐱", pitch: 1.4, rate: 0.9 }, { e: "🐶", pitch: 1.15, rate: 0.95 },
+    { e: "🐼", pitch: 0.9, rate: 0.85 }, { e: "🐷", pitch: 1.0, rate: 0.9 }, { e: "🦁", pitch: 0.6, rate: 0.85 }, { e: "🐸", pitch: 1.5, rate: 1 },
+    { e: "🐨", pitch: 1.2, rate: 0.85 }, { e: "🐵", pitch: 1.35, rate: 1 }, { e: "🐔", pitch: 1.7, rate: 1 }, { e: "🐯", pitch: 0.75, rate: 0.9 }, { e: "🦊", pitch: 1.25, rate: 0.95 },
+  ];
+  // うりあげ（ごうけい コイン）で おみせが かわる
+  const RANKS = [
+    { at: 0, name: "やたい", sign: "🏮 やたい", deco: [] },
+    { at: 20, name: "カフェ", sign: "☕ カフェ", deco: ["🌷"] },
+    { at: 50, name: "レストラン", sign: "🍽️ レストラン", deco: ["🌷", "🎈"] },
+    { at: 100, name: "にんきの レストラン", sign: "⭐ にんきの レストラン", deco: ["🌷", "🎈", "🖼️"] },
+    { at: 180, name: "ごうか レストラン", sign: "👑 ごうか レストラン", deco: ["🌷", "🎈", "🖼️", "🎀", "🕯️"] },
+    { at: 300, name: "せかいいちの レストラン", sign: "🏆 せかいいちの レストラン", deco: ["🌷", "🎈", "🖼️", "🎀", "🕯️", "✨", "🎵"] },
+  ];
+  let S = { lv: ST.get("lv", 1), label: ST.get("label", true) };
+  const rankOf = (c) => RANKS.filter((r) => c >= r.at).pop();
+  const nextRank = (c) => RANKS.find((r) => r.at > c);
+
+  /* ---------- せってい ---------- */
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🍽️ えいご レストラン", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const put = (id, list, key) => { const d = EC.$(id); d.innerHTML = ""; d.appendChild(EC.choices(list, S[key], (v) => { S[key] = v; ST.set(key, v); })); };
+    put("#optLv", LEVELS.map((l) => Object.assign({}, l, { sub: `<span class="ec-en">${l.sub}</span>` })), "lv");
+    put("#optLabel", LABELS, "label");
+    const total = ST.get("total", 0), r = rankOf(total), nx = nextRank(total);
+    EC.$("#rank").innerHTML = `いまの おみせ: <b>${r.sign}</b>　<span class="coin" style="vertical-align:middle"></span> ${total}${nx ? `<br><small>あと ${nx.at - total}コインで「${nx.name}」に なるよ</small>` : ""}`;
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ちゅうもん ---------- */
+  const W = (id) => EC.word(id);
+  function qty(n, w) { return n === 1 ? EC.article(w.en) + " " + w.en : EC.NUM_EN[n] + " " + EC.plural(w.en); }
+  function makeOrder(lv, menu) {
+    if (lv === 1) { const w = EC.pick(menu); return [{ w, n: 1 }]; }
+    if (lv === 2) { const w = EC.pick(menu); return [{ w, n: 1 + EC.rand(5) }]; }
+    const [a, b] = EC.sample(menu, 2);
+    return [{ w: a, n: 1 + EC.rand(3) }, { w: b, n: 1 + EC.rand(3) }];
+  }
+  function orderText(o) { const p = o.map((x) => qty(x.n, x.w)); return p.join(" and "); }
+  function sentence(o, lv) {
+    const t = orderText(o);
+    const s = lv === 3 ? EC.pick([`Can I have ${t}, please?`, `${t[0].toUpperCase() + t.slice(1)}, please.`, `I'd like ${t}, please.`]) : `${t[0].toUpperCase() + t.slice(1)}, please.`;
+    return s;
+  }
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  function start(opts) {
+    opts = opts || {};
+    const menu = EC.sample(MENU, S.lv === 1 ? 6 : 8).map(W);
+    G = { lv: S.lv, label: S.label, menu, n: 0, per: opts.per || PER_DAY, coins: 0, miss: 0, missNow: 0, tray: new Map(), done: false, lock: true, custs: EC.sample(CUSTOMERS, 8) };
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🍽️ えいご レストラン", () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    const r = rankOf(ST.get("total", 0));
+    EC.$("#sign").textContent = r.sign;
+    EC.$("#deco").innerHTML = r.deco.map((d) => `<span>${d}</span>`).join("");
+    EC.$("#coins").textContent = "0";
+    buildShelf(); renderTray();
+    EC.$("#cust").className = "cust in"; EC.$("#cust").innerHTML = "";
+    setTimeout(nextCustomer, 300);
+  }
+  function buildShelf() {
+    const sh = EC.$("#shelf"); sh.innerHTML = "";
+    G.menu.forEach((w) => {
+      const b = EC.btn("food", `${EC.pic(w)}${G.label ? `<span class="nm">${EC.esc(w.en)}</span>` : ""}`, null);
+      b.addEventListener("click", () => addItem(w));
+      b.dataset.id = w.id;
+      sh.appendChild(b);
+    });
+  }
+  function addItem(w) {
+    if (G.lock) return;
+    const n = G.tray.get(w.id) || 0;
+    if (n >= 9) return;
+    G.tray.set(w.id, n + 1);
+    EC.tone(520 + n * 60, 0, 0.08, "triangle", 0.12);
+    renderTray();
+  }
+  function removeItem(id) {
+    if (G.lock) return;
+    const n = G.tray.get(id) || 0;
+    if (n <= 1) G.tray.delete(id); else G.tray.set(id, n - 1);
+    EC.tone(400, 0, 0.08, "triangle", 0.1, 300);
+    renderTray();
+  }
+  function renderTray() {
+    const t = EC.$("#tray"); t.innerHTML = "";
+    if (!G.tray.size) { t.appendChild(EC.el("span", "empty", "トレー（ここに のるよ）")); return; }
+    G.tray.forEach((n, id) => {
+      const w = W(id);
+      const g = EC.el("button", "tg", `${EC.pic(w)}${n > 1 ? `<b>×${n}</b>` : ""}`);
+      g.type = "button";
+      g.setAttribute("aria-label", w.en + " を へらす");
+      g.addEventListener("click", () => removeItem(id));
+      t.appendChild(g);
+    });
+  }
+  async function nextCustomer() {
+    if (G.done) return;
+    G.cust = G.custs[G.n % G.custs.length];
+    G.order = makeOrder(G.lv, G.menu);
+    G.sent = sentence(G.order, G.lv);
+    G.missNow = 0; G.tray.clear(); renderTray();
+    EC.$("#cnum").textContent = `${G.n + 1}/${G.per}にんめ`;
+    const c = EC.$("#cust");
+    c.innerHTML = `${G.cust.e}`;
+    c.className = "cust in"; void c.offsetWidth; c.className = "cust";
+    EC.sfx.boing();
+    await EC.wait(550);
+    showBubble(false);
+    await speak(EC.pick(["Hello!", "Hi!"]) + " " + G.sent);
+    G.lock = false;
+  }
+  function speak(t) {
+    EC.$("#bubble").classList.remove("talk"); void EC.$("#bubble").offsetWidth; EC.$("#bubble").classList.add("talk");
+    return EC.say(t, { pitch: G.cust.pitch, rate: G.cust.rate });
+  }
+  function showBubble(hint) {
+    const b = EC.$("#bubble");
+    b.hidden = false;
+    b.innerHTML = hint
+      ? `<div class="hint">${G.order.map((x) => EC.pic(x.w).repeat(1) + (x.n > 1 ? `<small>×${x.n}</small>` : "")).join(" ＋ ")}</div><div class="en">${EC.esc(G.sent)}</div>`
+      : `🔊 <b>ちゅうもん</b><br><small>タッチで もういちど</small>`;
+  }
+  EC.$("#bubble").addEventListener("click", () => { if (G && !G.done) speak(G.sent); });
+  EC.$("#listen").addEventListener("click", () => { if (G && !G.done) speak(G.sent); });
+  EC.$("#serve").addEventListener("click", () => { EC.sfx.tap(); serve(); });
+
+  function correct() {
+    if (G.tray.size !== G.order.length) return false;
+    return G.order.every((x) => G.tray.get(x.w.id) === x.n);
+  }
+  async function serve() {
+    if (!G || G.lock || G.done) return;
+    if (!G.tray.size) { EC.toast("トレーに たべものを のせてね"); return; }
+    G.lock = true;
+    const c = EC.$("#cust");
+    if (correct()) {
+      const pay = G.order.reduce((s, x) => s + x.n, 0) + 2 - Math.min(2, G.missNow);
+      c.innerHTML = `${G.cust.e}<span class="face">😋</span>`;
+      c.className = "cust happy";
+      EC.sfx.ok();
+      await speak(EC.pick(["Thank you!", "Yummy! Thank you!", "Thank you very much!"]));
+      payCoins(pay);
+      await EC.wait(900);
+      c.className = "cust out";
+      EC.$("#bubble").hidden = true;
+      await EC.wait(500);
+      G.n++;
+      if (G.n >= G.per) return finish();
+      nextCustomer();
+    } else {
+      G.miss++; G.missNow++;
+      c.innerHTML = `${G.cust.e}<span class="face">🤔</span>`;
+      c.className = "cust sad";
+      EC.sfx.ng();
+      if (G.missNow >= 2) showBubble(true);
+      await speak("Hmm, not this. " + G.sent);
+      c.innerHTML = G.cust.e;
+      G.lock = false;
+    }
+  }
+  function payCoins(n) {
+    const from = EC.$("#cust").getBoundingClientRect(), to = EC.$("#coinIcon").getBoundingClientRect();
+    for (let i = 0; i < n; i++) {
+      setTimeout(() => {
+        const k = EC.el("div", "coin fcoin");
+        k.style.left = from.left + from.width / 2 + (Math.random() * 40 - 20) + "px"; k.style.top = from.top + from.height / 2 + "px";
+        document.body.appendChild(k);
+        requestAnimationFrame(() => { k.style.transform = `translate(${to.left - from.left - from.width / 2}px, ${to.top - from.top - from.height / 2}px) scale(.8)`; });
+        setTimeout(() => { k.remove(); G.coins++; EC.$("#coins").textContent = G.coins; EC.sfx.coin(); }, 720);
+      }, i * 110);
+    }
+  }
+  function finish() {
+    G.done = true;
+    const before = ST.get("total", 0), after = before + G.coins;
+    ST.set("total", after);
+    ST.set("days", ST.get("days", 0) + 1);
+    const r0 = rankOf(before), r1 = rankOf(after), nx = nextRank(after);
+    const stars = EC.starsFor(G.miss, 2);
+    EC.sfx.win(); EC.confetti(60);
+    EC.modal({
+      emoji: r1 !== r0 ? "🎊" : "🌙", title: "きょうの おみせ おしまい！", stars,
+      html: `<p>うりあげ: <span class="coin" style="vertical-align:middle"></span> <b>${G.coins}</b>コイン（ぜんぶで ${after}）</p>` +
+        (r1 !== r0 ? `<p style="font-size:20px;color:#e8590c"><b>おみせが「${r1.sign}」に なった！</b></p>` : nx ? `<p><small>あと ${nx.at - after}コインで「${nx.name}」</small></p>` : "") +
+        `<p><small>まちがい: ${G.miss}かい</small></p>`,
+      buttons: [{ label: "🔁 つぎの ひ", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    });
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["1", "3"],
+    async play(plan) {
+      S.lv = +plan; S.label = plan === "1";
+      start({ per: 2 });
+      let wrongOnce = false;
+      for (let i = 0; i < 300 && !G.done; i++) {
+        await EC.wait(150); if (G.done) break;
+        if (G.lock) continue;
+        if (!wrongOnce) { wrongOnce = true; EC.$(`.food[data-id="${G.menu.find((w) => !G.order.some((x) => x.w.id === w.id)).id}"]`).click(); EC.$("#serve").click(); continue; }
+        G.tray.clear(); renderTray();
+        G.order.forEach((x) => { for (let k = 0; k < x.n; k++) EC.$(`.food[data-id="${x.w.id}"]`).click(); });
+        EC.$("#serve").click();
+      }
+      await EC.wait(600);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
