@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご しんけいすいじゃく</title>
+<meta name="description" content="めくると えいごで しゃべる カード！ えと え、えと つづりの ペアを さがそう。ひとりでも、コンピューターや おうちの ひととも。">
+<meta name="theme-color" content="#7048e8">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=e623b21">
+<style>
+  :root { --main: #7048e8; --main-dark: #5f3dc4; --bg: #f3f0ff; --bg2: #d0bfff; --p1: #e8590c; --p2: #1c7ed6; }
+  #play { height: 100dvh; min-height: 0; }
+  .players { display: flex; gap: 8px; padding: 8px 10px; background: #fff; border-bottom: 3px solid var(--bg2); }
+  .pl { flex: 1; display: flex; align-items: center; gap: 8px; border-radius: 16px; padding: 6px 10px; border: 3px solid transparent; background: #f8f9fa; transition: .2s; min-width: 0; }
+  .pl .nm { font-weight: bold; font-size: 16px; white-space: nowrap; }
+  .pl .sc { margin-left: auto; font-size: 24px; font-weight: bold; font-family: var(--font-en); }
+  .pl .pile { display: flex; font-size: 18px; overflow: hidden; flex: 1; min-width: 0; }
+  .pl .pile span { margin-right: -6px; }
+  .pl.p1 { --pc: var(--p1); } .pl.p2 { --pc: var(--p2); }
+  .pl.turn { border-color: var(--pc); background: #fff; box-shadow: 0 3px 0 var(--pc); }
+  .pl .sc { color: var(--pc); }
+  .board { flex: 1; display: grid; place-content: center; gap: var(--gap); padding: 10px; min-height: 0; grid-template-columns: repeat(var(--cols), var(--cw)); grid-auto-rows: var(--ch); }
+  .cd { position: relative; perspective: 800px; border: 0; padding: 0; background: none; }
+  .cd .in { position: absolute; inset: 0; transition: transform .38s; transform-style: preserve-3d; }
+  .cd.open .in, .cd.gone .in { transform: rotateY(180deg); }
+  .cd .f, .cd .b { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: grid; place-items: center; }
+  .cd .b {
+    background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.25) 0 22%, transparent 23%), repeating-linear-gradient(45deg, var(--main) 0 10px, #845ef7 10px 20px);
+    box-shadow: inset 0 0 0 4px rgba(255,255,255,.6), 0 4px 0 var(--main-dark); color: #fff; font-size: calc(var(--cw) * .3); font-family: var(--font-en); font-weight: bold;
+  }
+  .cd .f { transform: rotateY(180deg); background: #fff; box-shadow: inset 0 0 0 3px var(--bg2), 0 4px 0 #ced4da; }
+  .cd .f .ec-pic { font-size: calc(min(var(--cw), var(--ch)) * .58); }
+  .cd .f .ec-pic .ec-swatch { width: calc(min(var(--cw), var(--ch)) * .6); height: calc(min(var(--cw), var(--ch)) * .6); }
+  .cd .f .wd { font-family: var(--font-en); font-weight: bold; color: #343a40; text-align: center; line-height: 1.05; padding: 4px; overflow-wrap: normal; word-break: keep-all; }
+  .cd .f.word { background: #fff9db; box-shadow: inset 0 0 0 3px #ffe066, 0 4px 0 #ced4da; }
+  .cd.match .f { box-shadow: inset 0 0 0 5px #51cf66, 0 0 18px 4px rgba(81,207,102,.6); }
+  .cd.gone { opacity: 0; transform: scale(.5); transition: opacity .4s .5s, transform .4s .5s; pointer-events: none; }
+  .cd.peek .f { box-shadow: inset 0 0 0 5px #ffa94d; }
+  .msg { text-align: center; font-size: 17px; font-weight: bold; padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); color: var(--main-dark); min-height: 40px; background: #fff; border-top: 3px solid var(--bg2); }
+  .rec { text-align: center; font-size: 15px; color: var(--ink-soft); }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div class="ec-hero-emoji">🃏🐶🃏</div>
+      <h1>えいご しんけいすいじゃく</h1>
+      <p>めくると えいごで しゃべる カード。<br>おなじ ことばの 2まいを そろえよう！</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>👥 だれと あそぶ？</h2><div id="optMode"></div></div>
+    <div class="ec-sec" id="secCpu"><h2>🤖 コンピューターの つよさ</h2><div id="optCpu"></div></div>
+    <div class="ec-sec"><h2>🃏 カードの くみあわせ</h2><div id="optKind"></div></div>
+    <div class="ec-sec"><h2>🔢 カードの まいすう</h2><div id="optSize"></div></div>
+    <div class="ec-sec"><h2>🗂️ どの ことば？</h2><div id="optTheme"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">▶ はじめる</button></div>
+    <div class="rec" id="rec"></div>
+    <p class="ec-help"><b>ルール</b>: 2まい めくって おなじ ことばなら もらえる。そろったら もういちど めくれるよ。<br>
+      「え と もじ」では、え（🐶）と つづり（dog）が ペア。</p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="players" id="players"></div>
+  <div class="board" id="board"></div>
+  <div class="msg" id="msg"></div>
+</section>
+
+<script src="eigo-core.js?v=e623b21"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-memory" });
+  const MODES = [{ v: "solo", label: "🧒 ひとりで", sub: "すくない かいすうで" }, { v: "cpu", label: "🤖 コンピューター", sub: "たいせん" }, { v: "duo", label: "👨‍👧 ふたりで", sub: "こうたいで めくる" }];
+  const CPUS = [{ v: 0.25, label: "🐣 よわい" }, { v: 0.55, label: "🐥 ふつう" }, { v: 0.85, label: "🦅 つよい" }];
+  const KINDS = [{ v: "pp", label: "🐶 × 🐶", sub: "え と え（きいて おぼえる）" }, { v: "pw", label: "🐶 × dog", sub: "え と もじ（よむ れんしゅう）" }];
+  const SIZES = [{ v: 6, label: "12まい", sub: "6くみ" }, { v: 8, label: "16まい", sub: "8くみ" }, { v: 10, label: "20まい", sub: "10くみ" }];
+  const THEMES = [
+    { v: "animal", label: "🐶 どうぶつ" }, { v: "food", label: "🍎 たべもの" }, { v: "vehicle", label: "🚗 のりもの" }, { v: "color", label: "🎨 いろ" },
+    { v: "number", label: "🔢 かず" }, { v: "body", label: "👂 からだ" }, { v: "nature", label: "🌈 しぜん" }, { v: "thing", label: "🎒 もの" }, { v: "all", label: "🌟 ぜんぶ" },
+  ];
+  let S = { mode: ST.get("mode", "solo"), cpu: ST.get("cpu", 0.25), kind: ST.get("kind", "pp"), size: ST.get("size", 6), theme: ST.get("theme", "animal") };
+
+  /* ---------- せってい ---------- */
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🃏 えいご しんけいすいじゃく", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const put = (id, list, key, after) => { const d = EC.$(id); d.innerHTML = ""; d.appendChild(EC.choices(list, S[key], (v) => { S[key] = v; ST.set(key, v); after && after(); })); };
+    put("#optMode", MODES, "mode", () => { EC.$("#secCpu").hidden = S.mode !== "cpu"; });
+    put("#optCpu", CPUS, "cpu"); put("#optKind", KINDS, "kind"); put("#optSize", SIZES, "size"); put("#optTheme", THEMES, "theme");
+    EC.$("#secCpu").hidden = S.mode !== "cpu";
+    const best = ST.get("best", {});
+    const b = Object.keys(best).map((k) => `${k.split("-")[1] * 2}まい: ${best[k]}かい`).join("　");
+    EC.$("#rec").innerHTML = b ? `🧒 ひとりでの さいこう きろく（めくった かいすう）: ${b}` : "";
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  const board = EC.$("#board");
+  function pool(theme) {
+    let p = EC.words(theme);
+    if (theme === "all") p = p.filter((w) => w.id !== "orange_c");
+    return p;
+  }
+  function start() {
+    const words = EC.sample(pool(S.theme), S.size);
+    const cards = [];
+    words.forEach((w) => { cards.push({ w, kind: "pic" }); cards.push({ w, kind: S.kind === "pw" ? "word" : "pic" }); });
+    G = { mode: S.mode, cpuMem: S.cpu, cards: EC.shuffle(cards), open: [], turn: 0, score: [0, 0], piles: [[], []], moves: 0, lock: false, done: false, mem: new Map(), left: words.length };
+    G.cards.forEach((c, i) => { c.i = i; c.state = "down"; });
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🃏 しんけいすいじゃく", () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    renderPlayers();
+    buildBoard();
+    msg(G.mode === "solo" ? "2まい めくってね" : who(0) + "の ばん");
+  }
+  function who(t) { return G.mode === "cpu" ? (t === 0 ? "あなた" : "コンピューター") : G.mode === "duo" ? (t === 0 ? "🟠 オレンジ" : "🔵 あお") : "あなた"; }
+  function renderPlayers() {
+    const box = EC.$("#players"); box.innerHTML = "";
+    const n = G.mode === "solo" ? 1 : 2;
+    for (let t = 0; t < n; t++) {
+      const icon = G.mode === "cpu" ? (t === 0 ? "🧒" : "🤖") : G.mode === "duo" ? (t === 0 ? "🟠" : "🔵") : "🧒";
+      const sc = G.mode === "solo" ? `${G.moves}<small style="font-size:13px">かい</small>` : G.score[t];
+      box.appendChild(EC.el("div", `pl p${t + 1}${G.turn === t && n === 2 ? " turn" : ""}`, `<span class="nm">${icon} ${n === 2 ? who(t) : "めくった"}</span><span class="pile">${G.piles[t].slice(-8).map((w) => `<span>${EC.pic(w)}</span>`).join("")}</span><span class="sc">${sc}</span>`));
+    }
+  }
+  function msg(t) { EC.$("#msg").innerHTML = t; }
+  function layout() {
+    const n = G.cards.length;
+    const W = board.clientWidth - 20, H = board.clientHeight - 20;
+    let best = null;
+    for (let cols = 2; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      const gap = Math.max(6, Math.min(12, W / cols * 0.08));
+      const cw = (W - gap * (cols - 1)) / cols, ch = (H - gap * (rows - 1)) / rows;
+      const s = Math.min(cw, ch / 1.2);   // たてながの カード（1:1.2）
+      if (!best || s > best.s) best = { cols, s, gap };
+    }
+    board.style.setProperty("--cols", best.cols);
+    board.style.setProperty("--cw", Math.floor(best.s) + "px");
+    board.style.setProperty("--ch", Math.floor(best.s * 1.2) + "px");
+    board.style.setProperty("--gap", best.gap + "px");
+  }
+  function buildBoard() {
+    board.innerHTML = "";
+    layout();
+    G.cards.forEach((c) => {
+      const b = EC.el("button", "cd");
+      b.type = "button";
+      const len = Math.max(4, ...c.w.en.split(" ").map((x) => x.length));   // いちばん ながい たんご で きめる（とちゅうで おりかえさない）
+      const front = c.kind === "pic" ? EC.pic(c.w) : `<span class="wd" style="font-size:calc(var(--cw) * ${Math.min(0.3, 1.32 / len).toFixed(3)})">${EC.esc(c.w.en)}</span>`;
+      b.innerHTML = `<div class="in"><div class="b">?</div><div class="f${c.kind === "word" ? " word" : ""}">${front}</div></div>`;
+      b.setAttribute("aria-label", "カード");
+      b.addEventListener("click", () => { if (!G.lock && !(G.mode === "cpu" && G.turn === 1)) flip(c); });
+      c.node = b;
+      board.appendChild(b);
+    });
+  }
+  window.addEventListener("resize", () => { if (G && !G.done && !EC.$("#play").hidden) layout(); });
+
+  function remember(c) {
+    // コンピューターは みた カードを ある かくりつで おぼえる
+    if (G.mode !== "cpu") return;
+    if (Math.random() < G.cpuMem) G.mem.set(c.i, c); else G.mem.delete(c.i);
+  }
+  function flip(c) {
+    if (G.done || c.state !== "down" || G.open.length >= 2) return false;
+    c.state = "up"; c.node.classList.add("open");
+    G.open.push(c);
+    EC.sfx.flip();
+    if (c.kind === "pic" || S.kind === "pw") EC.say(c.w.en);
+    remember(c);
+    if (G.open.length === 2) { G.lock = true; G.moves++; renderPlayers(); setTimeout(judge, 650); }
+    return true;
+  }
+  async function judge() {
+    const [a, b] = G.open;
+    if (a.w.id === b.w.id) {
+      a.node.classList.add("match"); b.node.classList.add("match");
+      EC.sfx.ok();
+      await EC.say(a.w.en);
+      a.state = b.state = "gone";
+      a.node.classList.add("gone"); b.node.classList.add("gone");
+      G.mem.delete(a.i); G.mem.delete(b.i);
+      G.score[G.turn]++; G.piles[G.turn].push(a.w); G.left--;
+      G.open = [];
+      renderPlayers();
+      if (G.left === 0) return setTimeout(finish, 700);
+      msg(G.mode === "solo" ? `そろった！ ${EC.en(a.w.en)}` : `そろった！ ${who(G.turn)}は もういちど`);
+      G.lock = false;
+      if (G.mode === "cpu" && G.turn === 1) setTimeout(cpuTurn, 900);
+    } else {
+      EC.sfx.ng();
+      await EC.wait(900);
+      a.state = b.state = "down";
+      a.node.classList.remove("open"); b.node.classList.remove("open");
+      G.open = [];
+      if (G.mode !== "solo") G.turn = 1 - G.turn;
+      renderPlayers();
+      msg(G.mode === "solo" ? "ざんねん。おぼえて おこう！" : who(G.turn) + "の ばん");
+      G.lock = false;
+      if (G.mode === "cpu" && G.turn === 1) setTimeout(cpuTurn, 900);
+    }
+  }
+  function knownPair() {
+    const seen = [...G.mem.values()].filter((c) => c.state === "down");
+    for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) if (seen[i].w.id === seen[j].w.id) return [seen[i], seen[j]];
+    return null;
+  }
+  async function cpuTurn() {
+    if (G.done || G.turn !== 1) return;
+    G.lock = true;
+    msg("🤖 かんがえちゅう…");
+    await EC.wait(700);
+    const down = G.cards.filter((c) => c.state === "down");
+    const kp = knownPair();
+    let first, second;
+    if (kp) first = kp[0];
+    else { const unk = down.filter((c) => !G.mem.has(c.i)); first = EC.pick(unk.length ? unk : down); }
+    flipCpu(first);
+    await EC.wait(1100);
+    if (G.done) return;
+    const mate = [...G.mem.values()].find((c) => c !== first && c.state === "down" && c.w.id === first.w.id);
+    if (kp) second = kp[1];
+    else if (mate) second = mate;
+    else { const rest = G.cards.filter((c) => c.state === "down" && !G.mem.has(c.i)); second = EC.pick(rest.length ? rest : G.cards.filter((c) => c.state === "down")); }
+    flipCpu(second);
+  }
+  function flipCpu(c) { G.lock = false; flip(c); G.lock = true; }
+
+  function finish() {
+    G.done = true;
+    EC.sfx.win(); EC.confetti(70);
+    let title, emoji, stars = null, html = "";
+    const n = G.cards.length / 2;
+    if (G.mode === "solo") {
+      stars = G.moves <= n * 1.6 ? 3 : G.moves <= n * 2.3 ? 2 : 1;
+      const key = "solo-" + n, best = ST.get("best", {});
+      const nb = !best[key] || G.moves < best[key];
+      if (nb) { best[key] = G.moves; ST.set("best", best); }
+      title = "ぜんぶ そろった！"; emoji = "🎉";
+      html = `<p>${G.moves}かい で そろえたよ${nb ? "　<b style='color:#e8590c'>🏆 しんきろく！</b>" : ""}</p>`;
+    } else {
+      const [a, b] = G.score;
+      emoji = a === b ? "🤝" : "🏆";
+      title = a === b ? "ひきわけ！" : who(a > b ? 0 : 1) + "の かち！";
+      html = `<p>${who(0)} ${a}まい ／ ${who(1)} ${b}まい</p>`;
+    }
+    const ws = G.piles[0].concat(G.piles[1]);
+    html += `<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">${ws.map((w) => `<button type="button" class="ec-btn sub" style="min-height:44px;padding:6px 10px;font-size:16px" data-w="${w.id}">${EC.pic(w)} <span class="ec-en">${EC.esc(w.en)}</span></button>`).join("")}</div>`;
+    EC.modal({ emoji, title, stars, html, buttons: [{ label: "🔁 もういちど", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }] });
+    EC.$$(".ec-modal [data-w]").forEach((b) => b.addEventListener("click", () => EC.say(EC.word(b.dataset.w).en)));
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["solo-pw", "cpu-pp"],
+    async play(plan) {
+      const [mode, kind] = plan.split("-");
+      Object.assign(S, { mode, kind, size: 6, theme: mode === "solo" ? "food" : "color", cpu: 0.85 });
+      start();
+      for (let i = 0; i < 400 && !G.done; i++) {
+        await EC.wait(200); if (G.done) break;
+        if (G.lock || (G.mode === "cpu" && G.turn === 1)) continue;
+        const down = G.cards.filter((c) => c.state === "down");
+        if (!down.length) continue;
+        if (G.open.length === 0) { (i % 3 ? down[0] : down[down.length - 1]).node.click(); }
+        else {
+          const m = down.find((c) => c.w.id === G.open[0].w.id);
+          (i % 4 === 0 ? down.find((c) => c !== m) || m : m).node.click();
+        }
+      }
+      await EC.wait(500);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
