@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>せんろ つなぎ パズル</title>
+<meta name="description" content="せんろの パネルを まわして、いわれた じゅんばんに えきを とおる せんろを つくろう。">
+<meta name="theme-color" content="#2b8a3e">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e6f4d7; color: #2a2a1a;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "M PLUS Rounded 1c", "BIZ UDPGothic", "Hiragino Sans", "Meiryo", sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  [hidden] { display: none !important; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--lc, #e2211c); color: #fff; }
+  .bar h1 { margin: 0; font-size: 22px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .round { width: 56px; height: 56px; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); background: rgba(255,255,255,.18); font-size: 26px; flex: none; }
+
+  /* めん えらび */
+  #sel .body { flex: 1; overflow: auto; padding: 14px 16px 30px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  .tabs { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .tab { border-radius: 99px; padding: 10px 20px; font-size: 20px; font-weight: bold; border: 4px solid var(--c); background: #fff; color: var(--c); }
+  .tab.on { background: var(--c); color: #fff; }
+  #note { width: 100%; max-width: 1100px; background: #fffdf3; border-radius: 18px; padding: 10px; box-shadow: 0 4px 0 rgba(0,0,0,.08); }
+  #note svg { width: 100%; height: auto; display: block; }
+  .stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; width: 100%; max-width: 1100px; }
+  .stage { border: 0; border-radius: 18px; background: #fff; padding: 10px 6px; box-shadow: 0 5px 0 rgba(0,0,0,.12); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .stage b { font-size: 30px; }
+  .stage small { font-size: 14px; }
+  .stage .stars { font-size: 18px; color: #f59f00; min-height: 1.2em; }
+  .stage:disabled { opacity: .4; }
+
+  /* パズル */
+  #game .ins { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px; flex-wrap: wrap; }
+  .tag { background: #fff; border-radius: 12px; padding: 6px 12px; font-size: 22px; font-weight: bold; border: 3px solid var(--lc); }
+  .tag.dep { background: #2b8a3e; color: #fff; border-color: #2b8a3e; }
+  .tag.done { background: #ffe066; }
+  .arr { font-size: 22px; color: #666; }
+  #play { border: 0; border-radius: 16px; padding: 10px 20px; font-size: 22px; font-weight: bold; background: #2b8a3e; color: #fff; box-shadow: 0 4px 0 #1b5e2a; }
+  #play:disabled { opacity: .5; }
+  #boardWrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 6px 10px 12px; }
+  #board { width: 100%; height: 100%; touch-action: manipulation; }
+  .cell { cursor: pointer; }
+  .spin { transition: transform .22s ease-out; transform-box: fill-box; transform-origin: center; }
+  #taps { font-size: 20px; font-weight: bold; white-space: nowrap; }
+  #msg { position: fixed; left: 50%; top: 40%; transform: translate(-50%,-50%); font-size: 42px; font-weight: bold; color: #c92a2a; text-shadow: 0 3px 0 #fff, 0 0 14px #fff;
+    pointer-events: none; z-index: 25; white-space: nowrap; text-align: center; }
+  #msg small { display: block; font-size: 24px; color: #333; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(20,40,10,.4); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 14px; }
+  .panel { background: #fff; border-radius: 28px; padding: 22px; width: min(540px, 96vw); text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; animation: pp .3s ease-out; }
+  @keyframes pp { from { transform: scale(.85); opacity: 0; } }
+  .panel h2 { margin: 0; font-size: 38px; color: #2b8a3e; }
+  .bigstars { font-size: 54px; color: #f59f00; letter-spacing: .1em; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .go { border: 0; border-radius: 20px; padding: 14px 24px; font-size: 22px; font-weight: bold; background: #2b8a3e; color: #fff; box-shadow: 0 5px 0 #1b5e2a; }
+  .go.gray { background: #868e96; box-shadow: 0 5px 0 #495057; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section id="sel" class="screen">
+  <div class="bar"><h1>🧩 せんろ つなぎ パズル</h1><button class="round" id="soundT" aria-label="おと">🔊</button></div>
+  <div class="body">
+    <div class="tabs" id="tabs"></div>
+    <div id="note"></div>
+    <div class="stages" id="stages"></div>
+  </div>
+</section>
+
+<section id="game" class="screen" hidden>
+  <div class="bar"><button class="round" id="backB" aria-label="もどる">↩️</button><h1 id="gTitle"></h1><span id="taps"></span>
+    <button class="round" id="hearB" aria-label="もういちど きく">🔈</button><button class="round" id="soundB" aria-label="おと">🔊</button></div>
+  <div class="ins" id="ins"></div>
+  <div id="boardWrap"><svg id="board"></svg></div>
+</section>
+
+<div id="msg"></div>
+<div class="overlay" id="ov" hidden><div class="panel" id="panel"></div></div>
+
+<script>
+'use strict';
+/* =========================================================
+   路線データ（eki-stamp-rally/data.js を元にした）
+   ========================================================= */
+const LINES = [
+  { id: 'keikyu', name: 'けいきゅうせん', sub: 'しながわ → よこはま', color: '#e2211c',
+    st: [['品川','しながわ'],['北品川','きたしながわ'],['新馬場','しんばんば'],['青物横丁','あおものよこちょう'],['鮫洲','さめず'],['立会川','たちあいがわ'],['大森海岸','おおもりかいがん'],['平和島','へいわじま'],['大森町','おおもりまち'],['梅屋敷','うめやしき'],['京急蒲田','けいきゅうかまた'],['雑色','ぞうしき'],['六郷土手','ろくごうどて'],['京急川崎','けいきゅうかわさき'],['八丁畷','はっちょうなわて'],['鶴見市場','つるみいちば'],['京急鶴見','けいきゅうつるみ'],['花月総持寺','かげつそうじじ'],['生麦','なまむぎ'],['京急新子安','けいきゅうしんこやす'],['子安','こやす'],['神奈川新町','かながわしんまち'],['京急東神奈川','けいきゅうひがしかながわ'],['神奈川','かながわ'],['横浜','よこはま']] },
+  { id: 'kt', name: 'けいひんとうほくせん', sub: 'しながわ → おおふな', color: '#00a7db',
+    st: [['品川','しながわ'],['大井町','おおいまち'],['大森','おおもり'],['蒲田','かまた'],['川崎','かわさき'],['鶴見','つるみ'],['新子安','しんこやす'],['東神奈川','ひがしかながわ'],['横浜','よこはま'],['桜木町','さくらぎちょう'],['関内','かんない'],['石川町','いしかわちょう'],['山手','やまて'],['根岸','ねぎし'],['磯子','いそご'],['新杉田','しんすぎた'],['洋光台','ようこうだい'],['港南台','こうなんだい'],['本郷台','ほんごうだい'],['大船','おおふな']] },
+];
+const STAGES = 12;
+function stageSpec(L, k) {
+  const K = k < 3 ? 2 : k < 7 ? 3 : 4;
+  const [C, R] = k < 2 ? [4, 3] : k < 5 ? [5, 4] : k < 8 ? [6, 4] : [7, 5];
+  const decoys = k < 2 ? 0 : k < 5 ? 1 : 2;
+  const kana = k < 4 ? 1 : k < 8 ? .4 : 0;
+  const n = L.st.length; const start = Math.round(k * (n - K) / (STAGES - 1)); // 1めん＝はじまりの駅、12めん＝しゅうてん まで
+  return { K, C, R, decoys, kana, req: L.st.slice(start, start + K) };
+}
+
+/* =========================================================
+   保存・学習きろく・おと
+   ========================================================= */
+const KEY = 'senro-puzzle-v1';
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+const save = loadJSON(KEY, {}); save.stars = save.stars || {}; save.line = save.line || 'keikyu';
+let soundOn = loadJSON(KEY + '-sound', true);
+const GAKU = 'kanji-gakushu-v1'; const INTERVAL = [0, 0, 1, 3, 7, 14];
+function today() { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function gLoad() { const g = loadJSON(GAKU, null); return g && g.items ? g : { v: 1, items: {} }; }
+function gRecord(id, ok) {
+  const g = gLoad(); const it = g.items[id] || { box: 1, due: 0, ok: 0, ng: 0 };
+  if (ok) { it.box = Math.min(5, (it.box || 1) + 1); it.ok++; } else { it.box = 1; it.ng++; }
+  it.due = today() + INTERVAL[it.box]; it.last = today(); it.app = 'senro-puzzle'; g.items[id] = it; saveJSON(GAKU, g);
+}
+let AC = null;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f, dur, type, vol, delay, slide) {
+  if (!soundOn) return; const a = ac(); if (!a) return; const t = a.currentTime + (delay || 0);
+  const o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .2, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .05);
+}
+const SE = {
+  click() { tone(1800, .03, 'square', .06); tone(700, .06, 'triangle', .12, .02); },
+  ok() { tone(880, .12, 'sine', .22); tone(1320, .2, 'sine', .2, .1); },
+  soft() { tone(330, .2, 'triangle', .14); tone(262, .3, 'triangle', .1, .15); },
+  tatan() { tone(240, .05, 'square', .06); tone(200, .05, 'square', .06, .09); },
+  bell() { for (let i = 0; i < 8; i++) tone(i % 2 ? 1046 : 1318, .08, 'square', .05, i * .09); },
+  fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, .22, 'triangle', .2, i * .14)); },
+};
+let jaVoice = null;
+function pickVoice() { try { jaVoice = speechSynthesis.getVoices().find(v => /ja[-_]JP/i.test(v.lang)) || null; } catch (e) {} }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(t) { if (!soundOn || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = .9; if (jaVoice) u.voice = jaVoice; speechSynthesis.speak(u); } catch (e) {} }
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function setSound(on) { soundOn = on; saveJSON(KEY + '-sound', on); $('soundB').textContent = $('soundT').textContent = on ? '🔊' : '🔇'; if (!on && window.speechSynthesis) speechSynthesis.cancel(); }
+let msgT = 0; function msg(h, ms) { $('msg').innerHTML = h; clearTimeout(msgT); if (ms) msgT = setTimeout(() => $('msg').innerHTML = '', ms); }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+
+/* =========================================================
+   パネルの つながり（0=うえ 1=みぎ 2=した 3=ひだり）
+   ========================================================= */
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+function conns(t) {
+  const r = ((t.rot % 4) + 4) % 4;
+  if (t.type === 'curve') return [r, (r + 1) % 4];          // rot0 = うえ＋みぎ
+  return r % 2 === 0 ? [0, 2] : [1, 3];                     // まっすぐ・えき
+}
+
+/* ---------- めんを つくる（かならず とける） ---------- */
+function makePath(C, R, minLen) {
+  for (let tries = 0; tries < 400; tries++) {
+    const r0 = Math.floor(Math.random() * R), r1 = Math.floor(Math.random() * R);
+    const seen = new Set(); const path = [[0, r0]]; seen.add('0,' + r0); let steps = 0;
+    function dfs() {
+      if (++steps > 4000) return false;
+      const [x, y] = path[path.length - 1];
+      if (x === C - 1 && y === r1 && path.length >= minLen) return true;
+      const dirs = shuffle([0, 1, 2, 3]).sort((a, b) => (b === 1) - (a === 1) + (Math.random() - .5) * 1.2);
+      for (const d of dirs) {
+        const nx = x + DX[d], ny = y + DY[d];
+        if (nx < 0 || ny < 0 || nx >= C || ny >= R || seen.has(nx + ',' + ny)) continue;
+        if (nx === C - 1 && ny === r1 && path.length + 1 < minLen) continue;
+        path.push([nx, ny]); seen.add(nx + ',' + ny);
+        if (dfs()) return true;
+        path.pop(); seen.delete(nx + ',' + ny);
+      }
+      return false;
+    }
+    if (dfs()) return { path, r0, r1 };
+  }
+  return null;
+}
+function buildStage(spec) {
+  const { C, R, K } = spec;
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const P = makePath(C, R, Math.min(C * R - 2, C + K + 1)); if (!P) continue;
+    const { path, r0, r1 } = P;
+    const grid = Array.from({ length: R }, () => Array(C).fill(null));
+    const info = path.map((c, i) => {
+      const inD = i === 0 ? 3 : dirOf(path[i - 1], c, true);
+      const outD = i === path.length - 1 ? 1 : dirOf(c, path[i + 1], false);
+      return { c, inD, outD, straight: (inD + 2) % 4 === outD };
+    });
+    // えきは まっすぐの ところに、じゅんばんに ならべる
+    const sIdx = info.map((f, i) => f.straight ? i : -1).filter(i => i >= 0);
+    if (sIdx.length < K) continue;
+    const pick = []; for (let j = 0; j < K; j++) pick.push(sIdx[Math.round((j + .5) * sIdx.length / K - .5)]);
+    if (new Set(pick).size < K) continue;
+    info.forEach((f, i) => {
+      const [x, y] = f.c; const si = pick.indexOf(i);
+      if (si >= 0) grid[y][x] = { type: 'station', rot: f.inD % 2 === 0 ? 0 : 1, st: spec.req[si], fixed: true, path: true };
+      else if (f.straight) grid[y][x] = { type: 'straight', good: f.inD % 2 === 0 ? 0 : 1, path: true };
+      else { let g = 0; for (let r = 0; r < 4; r++) { const cs = conns({ type: 'curve', rot: r }); if (cs.includes(f.inD) && cs.includes(f.outD)) g = r; } grid[y][x] = { type: 'curve', good: g, path: true }; }
+    });
+    // のこりの マス：おとりの えき と ふつうの せんろ
+    const empties = []; for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (!grid[y][x]) empties.push([x, y]);
+    shuffle(empties);
+    const dec = pickDecoys(spec);
+    for (let i = 0; i < Math.min(spec.decoys, empties.length, dec.length); i++) { const [x, y] = empties.pop(); grid[y][x] = { type: 'station', rot: Math.floor(Math.random() * 2), st: dec[i], fixed: true, decoy: true }; }
+    for (const [x, y] of empties) grid[y][x] = { type: Math.random() < .5 ? 'curve' : 'straight', rot: Math.floor(Math.random() * 4) };
+    // ぐるぐる まわして まぜる（せいかいの むきに しない）
+    let min = 0;
+    for (const row of grid) for (const t of row) if (t.path && !t.fixed) {
+      const opts = t.type === 'straight' ? [1 - t.good] : [0, 1, 2, 3].filter(r => r !== t.good);
+      t.rot = opts[Math.floor(Math.random() * opts.length)];
+      min += t.type === 'straight' ? 1 : (t.good - t.rot + 4) % 4;
+    }
+    return { grid, r0, r1, C, R, min };
+  }
+  throw new Error('stage build failed');
+}
+function dirOf(a, b, incoming) { // a から b への むき（incoming のときは b に はいる がわ）
+  for (let d = 0; d < 4; d++) if (a[0] + DX[d] === b[0] && a[1] + DY[d] === b[1]) return incoming ? (d + 2) % 4 : d;
+  return 0;
+}
+function pickDecoys(spec) {
+  const L = G.L; const reqN = spec.req.map(s => s[0]);
+  const rest = L.st.filter(s => !reqN.includes(s[0]));
+  // おなじ字が はいっている 駅を さきに（みわけの れんしゅう）
+  const sim = rest.filter(s => [...s[0]].some(c => /[一-鿿]/.test(c) && reqN.some(n => n.includes(c))));
+  return shuffle(sim).concat(shuffle(rest.filter(s => !sim.includes(s))));
+}
+
+/* =========================================================
+   めん えらび
+   ========================================================= */
+let G = { L: LINES.find(l => l.id === save.line) || LINES[0] };
+function starsOf(lineId, k) { return save.stars[lineId + ':' + k] || 0; }
+function renderSel() {
+  const L = G.L; document.documentElement.style.setProperty('--lc', L.color);
+  $('tabs').innerHTML = LINES.map(l => `<button class="tab ${l === L ? 'on' : ''}" style="--c:${l.color}" data-id="${l.id}">${l.name}<br><small>${l.sub}</small></button>`).join('');
+  $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { G.L = LINES.find(l => l.id === b.dataset.id); save.line = G.L.id; saveJSON(KEY, save); renderSel(); });
+  // ろせんず ノート：クリアした めんの 駅に いろが つく
+  const cleared = new Set(); for (let k = 0; k < STAGES; k++) if (starsOf(L.id, k)) stageSpec(L, k).req.forEach(s => cleared.add(s[0]));
+  const n = L.st.length, w = 1000, gap = (w - 60) / (n - 1);
+  let svg = `<svg viewBox="0 0 ${w} 175"><text x="10" y="24" font-size="20" font-weight="bold" fill="${L.color}">📓 ろせんず ノート（${cleared.size} / ${n}えき）</text>`;
+  svg += `<line x1="30" y1="60" x2="${w - 30}" y2="60" stroke="#ccc" stroke-width="10" stroke-linecap="round"/>`;
+  L.st.forEach(([nm], i) => { const x = 30 + i * gap; const on = cleared.has(nm);
+    if (i && on && cleared.has(L.st[i - 1][0])) svg += `<line x1="${x - gap}" y1="60" x2="${x}" y2="60" stroke="${L.color}" stroke-width="10"/>`;
+    svg += `<circle cx="${x}" cy="60" r="8" fill="${on ? '#fff' : '#eee'}" stroke="${on ? L.color : '#bbb'}" stroke-width="4"/>`;
+    svg += [...nm].map((c, j) => `<text x="${x}" y="${86 + j * 15}" font-size="14" text-anchor="middle" fill="${on ? '#222' : '#bbb'}" font-weight="bold">${c}</text>`).join(''); });
+  $('note').innerHTML = svg + '</svg>';
+  $('stages').innerHTML = Array.from({ length: STAGES }, (_, k) => {
+    const s = starsOf(L.id, k); const open = k === 0 || starsOf(L.id, k - 1) > 0; const sp = stageSpec(L, k);
+    return `<button class="stage" data-k="${k}" ${open ? '' : 'disabled'}><b>${open ? k + 1 : '🔒'}</b><small>${sp.req.map(x => x[1]).join('→')}</small><span class="stars">${'★'.repeat(s)}${'☆'.repeat(s ? 3 - s : 0)}</span></button>`;
+  }).join('');
+  $('stages').querySelectorAll('.stage').forEach(b => b.onclick = () => { ac(); startStage(+b.dataset.k); });
+}
+
+/* =========================================================
+   パズル
+   ========================================================= */
+const board = $('board'); const CELL = 100;
+function startStage(k) {
+  const L = G.L; const spec = stageSpec(L, k); G.k = k; G.spec = spec;
+  Object.assign(G, buildStage(spec)); G.taps = 0; G.running = false; G.miss = false;
+  $('gTitle').textContent = `${L.name} ${k + 1}めん`;
+  $('sel').hidden = true; $('game').hidden = false;
+  drawIns(); drawBoard(); updTaps();
+  sayOrder();
+}
+function sayOrder() { speak(G.spec.req.map(s => s[1]).join('、 ') + '、 の じゅんに とおってね'); }
+function drawIns(done) {
+  $('ins').innerHTML = `<span class="tag dep">🚉 しゅっぱつ</span>` + G.spec.req.map((s, i) => `<span class="arr">→</span><span class="tag ${done && done > i ? 'done' : ''}">${s[1]}</span>`).join('') +
+    `<span class="arr">→</span><span class="tag dep">🏁</span><button id="play">▶ はしらせる</button>`;
+  $('play').onclick = runTrain; $('play').disabled = G.running;
+}
+function updTaps() { $('taps').textContent = `🔄 ${G.taps}`; }
+function trackSVG(g, t) {
+  const wood = '#d9a066', groove = '#8b5a2b';
+  if (t.type === 'curve') {
+    el('path', { d: 'M50,0 A50,50 0 0,0 100,50', fill: 'none', stroke: wood, 'stroke-width': 34 }, g);
+    el('path', { d: 'M58,0 A42,42 0 0,0 100,42', fill: 'none', stroke: groove, 'stroke-width': 3 }, g);
+    el('path', { d: 'M42,0 A58,58 0 0,0 100,58', fill: 'none', stroke: groove, 'stroke-width': 3 }, g);
+  } else {
+    el('rect', { x: 33, y: 0, width: 34, height: 100, fill: wood }, g);
+    el('line', { x1: 42, y1: 0, x2: 42, y2: 100, stroke: groove, 'stroke-width': 3 }, g);
+    el('line', { x1: 58, y1: 0, x2: 58, y2: 100, stroke: groove, 'stroke-width': 3 }, g);
+  }
+}
+function drawBoard() {
+  const { C, R, grid, r0, r1 } = G; const L = G.L;
+  board.setAttribute('viewBox', `-110 -10 ${C * CELL + 220} ${R * CELL + 20}`);
+  board.innerHTML = '';
+  // しゅっぱつ と ゴール
+  const dep = el('g', {}, board);
+  el('rect', { x: -100, y: r0 * CELL + 33, width: 100, height: 34, fill: '#d9a066' }, dep);
+  el('rect', { x: -106, y: r0 * CELL + 6, width: 76, height: 88, rx: 12, fill: '#2b8a3e' }, dep);
+  el('text', { x: -68, y: r0 * CELL + 46, 'text-anchor': 'middle', 'font-size': 30 }, dep).textContent = '🚃';
+  el('text', { x: -68, y: r0 * CELL + 80, 'text-anchor': 'middle', 'font-size': 13, fill: '#fff', 'font-weight': 'bold' }, dep).textContent = 'しゅっぱつ';
+  const gx = C * CELL;
+  el('rect', { x: gx, y: r1 * CELL + 33, width: 100, height: 34, fill: '#d9a066' }, dep);
+  el('rect', { x: gx + 40, y: r1 * CELL + 6, width: 64, height: 88, rx: 12, fill: '#f59f00' }, dep);
+  el('text', { x: gx + 72, y: r1 * CELL + 58, 'text-anchor': 'middle', 'font-size': 36 }, dep).textContent = '🏁';
+  G.cells = [];
+  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
+    const t = grid[y][x]; const g = el('g', { transform: `translate(${x * CELL},${y * CELL})`, class: 'cell' }, board);
+    el('rect', { x: 2, y: 2, width: 96, height: 96, rx: 12, fill: t.fixed ? '#fff3bf' : '#b2f2bb', stroke: '#8fc98f', 'stroke-width': 2 }, g);
+    const sp = el('g', { class: 'spin' }, g);
+    el('rect', { x: 0, y: 0, width: 100, height: 100, fill: 'none' }, sp); // まわす ときの まんなか
+    t.deg = t.rot * 90; sp.style.transform = `rotate(${t.deg}deg)`;
+    trackSVG(sp, t);
+    if (t.type === 'station') stationSign(g, t);
+    t.sp = sp; t.g = g;
+    if (!t.fixed) g.addEventListener('click', () => rotate(t));
+    G.cells.push(t);
+  }
+  G.trainLayer = el('g', {}, board);
+}
+function stationSign(g, t) {
+  const [name, yomi] = t.st; const kana = G.spec.kana;
+  el('rect', { x: 4, y: 8, width: 92, height: kana ? 46 : 38, rx: 6, fill: '#fff', stroke: '#333', 'stroke-width': 2.5, opacity: .96 }, g);
+  el('rect', { x: 4, y: kana ? 48 : 40, width: 92, height: 6, fill: G.L.color }, g);
+  const fs = Math.min(26, 84 / name.length);
+  const k = el('text', { x: 50, y: kana ? 40 : 32, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 'bold', fill: '#222' }, g); k.textContent = name;
+  if (kana) { const y = el('text', { x: 50, y: 20, 'text-anchor': 'middle', 'font-size': Math.min(11, 88 / yomi.length), fill: '#555', opacity: kana }, g); y.textContent = yomi; }
+}
+function rotate(t) {
+  if (G.running) return; ac(); SE.click();
+  t.rot = (t.rot + 1) % 4; t.deg += 90; t.sp.style.transform = `rotate(${t.deg}deg)`;
+  G.taps++; updTaps();
+}
+
+/* ---------- はしらせる ---------- */
+function simulate() {
+  const { C, R, grid, r0, r1 } = G;
+  let x = 0, y = r0, inD = 3; const route = []; const visited = []; let result = 'dead';
+  for (let step = 0; step < C * R + 2; step++) {
+    if (x < 0 || y < 0 || x >= C || y >= R) { result = (x === C && y === r1 && inD === 3) ? 'goal' : 'dead'; break; }
+    const t = grid[y][x]; const cs = conns(t);
+    if (!cs.includes(inD)) { result = 'dead'; route.push({ x, y, inD, stop: true }); break; }
+    const out = cs[0] === inD ? cs[1] : cs[0];
+    route.push({ x, y, inD, out, t });
+    if (t.type === 'station') visited.push({ t, i: route.length - 1 });
+    x += DX[out]; y += DY[out]; inD = (out + 2) % 4;
+  }
+  return { route, visited, result };
+}
+function edgePt(x, y, d) { return [x * CELL + 50 + DX[d] * 50, y * CELL + 50 + DY[d] * 50]; }
+async function runTrain() {
+  if (G.running) return; G.running = true; drawIns(); ac();
+  const sim = simulate(); const L = G.L; const req = G.spec.req;
+  // とおる みち（えき の まんなかを とおる）
+  const pts = [[-60, G.r0 * CELL + 50]];
+  for (const r of sim.route) {
+    pts.push(edgePt(r.x, r.y, r.inD));
+    if (r.stop) break;
+    if (r.t.type === 'curve') { const a = edgePt(r.x, r.y, r.inD), b = edgePt(r.x, r.y, r.out); const c = [r.x * CELL + 50, r.y * CELL + 50]; pts.push([(a[0] + b[0] + c[0] * 2) / 4, (a[1] + b[1] + c[1] * 2) / 4]); }
+    else pts.push([r.x * CELL + 50, r.y * CELL + 50]);
+  }
+  const last = sim.route[sim.route.length - 1];
+  if (sim.result === 'goal') { pts.push(edgePt(last.x, last.y, last.out)); pts.push([G.C * CELL + 72, G.r1 * CELL + 50]); }
+  const path = el('path', { d: 'M' + pts.map(p => p.join(',')).join(' L'), fill: 'none', stroke: 'none' }, G.trainLayer);
+  const glow = el('path', { d: path.getAttribute('d'), fill: 'none', stroke: '#ffd43b', 'stroke-width': 10, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .8 }, G.trainLayer);
+  const tr = el('text', { 'font-size': 44, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, G.trainLayer); tr.textContent = '🚃';
+  const Lp = path.getTotalLength(); glow.setAttribute('stroke-dasharray', `0 ${Lp}`);
+  // えきごとに とまる ところ
+  let nextReq = 0; let fail = null;
+  const stops = sim.visited.map(v => {
+    const ok = !v.t.decoy && nextReq < req.length && v.t.st[0] === req[nextReq][0]; if (ok) nextReq++;
+    return { v, ok, len: lenAt(path, v.t) };
+  });
+  const firstBad = stops.find(s => !s.ok);
+  const endLen = firstBad ? firstBad.len : Lp;
+  SE.bell(); await wait(600);
+  let prev = 0; let passed = 0;
+  for (const s of stops.filter(s => s.len <= endLen)) {
+    await move(path, glow, tr, prev, s.len); prev = s.len;
+    if (!s.ok) break;
+    passed++; drawIns(passed); SE.ok(); speak(s.v.t.st[1]); flash(s.v.t); await wait(900);
+  }
+  if (firstBad) {
+    const t = firstBad.v.t; SE.soft(); G.miss = true;
+    const want = req[passed]; if (want) gRecord('eki:' + want[0], false);
+    msg(`あれ？ ここは ${t.st[0]}<small>${t.st[1]}。 つぎは ${want ? want[1] : 'ゴール'} だよ</small>`, 2800);
+    speak(`あれ？ ここは ${t.st[1]}。 ${want ? 'つぎは ' + want[1] + ' だよ' : ''}`);
+    await wait(2900); return resetRun();
+  }
+  await move(path, glow, tr, prev, Lp);
+  if (sim.result !== 'goal') {
+    SE.soft(); G.miss = true; msg('せんろが つながって いないよ<small>くるっと まわして つなげよう</small>', 2600); speak('せんろが つながって いないよ');
+    await wait(2700); return resetRun();
+  }
+  if (passed < req.length) { // えきを とおらずに ゴール
+    SE.soft(); G.miss = true; const want = req[passed]; gRecord('eki:' + want[0], false);
+    msg(`${want[1]}を とおって いないよ`, 2600); speak(`${want[1]}を とおって ないよ。 ${want[1]}は どれかな`);
+    await wait(2700); return resetRun();
+  }
+  clear();
+}
+function lenAt(path, t) { // えきの まんなかまでの ながさ
+  const cx = t.g.transform.baseVal[0].matrix.e + 50, cy = t.g.transform.baseVal[0].matrix.f + 50; const L = path.getTotalLength();
+  let best = 0, bd = 1e9; for (let l = 0; l <= L; l += 5) { const p = path.getPointAtLength(l); const d = Math.hypot(p.x - cx, p.y - cy); if (d < bd) { bd = d; best = l; } } return best;
+}
+function move(path, glow, tr, a, b) {
+  return new Promise(res => { const t0 = performance.now(); const dur = Math.max(200, (b - a) * 4.5); let lastTick = 0;
+    (function f(now) { const t = Math.min(1, (now - t0) / dur); const l = a + (b - a) * t; const p = path.getPointAtLength(l);
+      tr.setAttribute('x', p.x); tr.setAttribute('y', p.y); glow.setAttribute('stroke-dasharray', `${l} ${path.getTotalLength()}`);
+      if (now - lastTick > 260) { SE.tatan(); lastTick = now; }
+      t < 1 ? requestAnimationFrame(f) : res(); })(t0); });
+}
+function flash(t) { const r = el('rect', { x: 2, y: 2, width: 96, height: 96, rx: 12, fill: 'none', stroke: '#f59f00', 'stroke-width': 8 }, t.g); setTimeout(() => r.remove(), 900); }
+function resetRun() { G.trainLayer.innerHTML = ''; G.running = false; drawIns(); }
+async function clear() {
+  const L = G.L, k = G.k; SE.fanfare();
+  G.spec.req.forEach(s => gRecord('eki:' + s[0], !G.miss));
+  const extra = G.taps - G.min; const stars = extra <= 2 ? 3 : extra <= Math.max(4, G.min * .6) ? 2 : 1;
+  const key = L.id + ':' + k; save.stars[key] = Math.max(save.stars[key] || 0, stars); saveJSON(KEY, save);
+  speak('とうちゃく！ せんろが つながったね');
+  await wait(400);
+  $('panel').innerHTML = `<h2>🏁 とうちゃく！</h2><div class="bigstars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+    <div>${stars === 3 ? 'すくない かいてんで できたね！' : 'もっと すくなく まわせるかな？'}（${G.taps}かい まわした）</div>
+    <div class="row"><button class="go" id="againB">🔁 もういちど</button>${k + 1 < STAGES ? '<button class="go" id="nextB">つぎの めん ▶</button>' : ''}<button class="go gray" id="selB">📓 めん えらび</button></div>`;
+  $('ov').hidden = false;
+  $('againB').onclick = () => { $('ov').hidden = true; startStage(k); };
+  if ($('nextB')) $('nextB').onclick = () => { $('ov').hidden = true; startStage(k + 1); };
+  $('selB').onclick = () => { $('ov').hidden = true; goSel(); };
+}
+function goSel() { G.running = false; $('game').hidden = true; $('sel').hidden = false; renderSel(); }
+$('backB').onclick = goSel;
+$('hearB').onclick = sayOrder;
+$('soundB').onclick = () => setSound(!soundOn); $('soundT').onclick = () => setSound(!soundOn);
+setSound(soundOn); renderSel();
+</script>
+</body>
+</html>

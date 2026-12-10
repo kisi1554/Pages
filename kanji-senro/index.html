@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>なぞって はしれ！ かんじ せんろ</title>
+<meta name="description" content="かきじゅんどおりに ゆびで なぞると、せんろが しかれて、でんしゃが かんじの かたちを はしりぬける。">
+<meta name="theme-color" content="#e8590c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛤️</text></svg>">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff4e6; color: #3b2a1a;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "M PLUS Rounded 1c", "BIZ UDPGothic", "Hiragino Sans", "Meiryo", sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  [hidden] { display: none !important; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: #e8590c; color: #fff; }
+  .bar h1 { margin: 0; font-size: 22px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .round { width: 56px; height: 56px; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); background: rgba(255,255,255,.18); font-size: 26px; flex: none; }
+
+  /* えらぶ */
+  #list { flex: 1; overflow: auto; padding: 14px 16px 30px; }
+  .group { margin-bottom: 14px; }
+  .group h2 { margin: 6px 0 8px; font-size: 20px; color: #a0441b; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 12px; }
+  .tile { width: 96px; height: 106px; border-radius: 20px; border: 4px solid #f1c79b; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .tile .k { font-size: 56px; font-weight: bold; line-height: 1; }
+  .tile small { font-size: 16px; margin-top: 4px; }
+  .tile.done { border-color: #e8590c; background: #fff0e0; }
+  .tile.gold { border-color: #e0a800; background: linear-gradient(135deg, #fff3bf, #ffe066); }
+  .tile:active { transform: scale(.95); }
+
+  /* なぞる */
+  #trace .main { flex: 1; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 10px; min-height: 0; }
+  #padWrap { position: relative; height: 100%; aspect-ratio: 1; max-width: 100%; }
+  #pad { width: 100%; height: 100%; background: #fffdf8; border-radius: 24px; box-shadow: 0 6px 0 #f1c79b, 0 8px 24px rgba(0,0,0,.08); touch-action: none; display: block; }
+  .info { width: 220px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+  #bigK { font-size: 110px; font-weight: bold; line-height: 1; color: #e8590c; }
+  #yomi { font-size: 24px; font-weight: bold; }
+  #stepInfo { font-size: 22px; font-weight: bold; background: #fff; border-radius: 16px; padding: 8px 14px; }
+  .pill { border: 0; border-radius: 99px; padding: 12px 20px; font-size: 20px; background: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.12); }
+  @media (orientation: portrait) {
+    #trace .main { flex-direction: column; }
+    #padWrap { height: auto; width: 100%; }
+    .info { width: auto; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+    #bigK { font-size: 60px; }
+  }
+  #msg { position: fixed; left: 50%; top: 22%; transform: translate(-50%,-50%); font-size: 44px; font-weight: bold; color: #e8590c;
+    text-shadow: 0 3px 0 #fff, 0 0 14px #fff; pointer-events: none; white-space: nowrap; z-index: 10; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(60,30,0,.4); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 14px; }
+  .panel { background: #fff; border-radius: 28px; padding: 22px; width: min(560px, 96vw); text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; animation: pop .3s ease-out; }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } }
+  .panel .k { font-size: 120px; font-weight: bold; line-height: 1; color: #e8590c; }
+  .panel .word { font-size: 26px; font-weight: bold; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .go { border: 0; border-radius: 20px; padding: 14px 26px; font-size: 24px; font-weight: bold; background: #e8590c; color: #fff; box-shadow: 0 5px 0 #a0441b; }
+  .go.gray { background: #868e96; box-shadow: 0 5px 0 #495057; }
+
+  /* しゃりょうきち */
+  #depot { background: #e9ecef; }
+  #depotGrid { flex: 1; overflow: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; align-content: start; }
+  .car { border-radius: 16px; background: #fff; padding: 10px; display: flex; align-items: center; gap: 8px; border-bottom: 8px solid #555; }
+  .car .k { font-size: 48px; font-weight: bold; }
+  .car .t { font-size: 40px; }
+  .empty { grid-column: 1 / -1; text-align: center; font-size: 22px; color: #666; padding: 40px; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section id="pick" class="screen">
+  <div class="bar"><h1>🛤️ なぞって はしれ！ かんじ せんろ</h1>
+    <button class="round" id="depotB" aria-label="しゃりょうきち">🚉</button>
+    <button class="round" id="soundT" aria-label="おと">🔊</button></div>
+  <div id="list"></div>
+</section>
+
+<section id="trace" class="screen" hidden>
+  <div class="bar"><button class="round" id="backB" aria-label="もどる">↩️</button><h1 id="tTitle"></h1>
+    <button class="round" id="soundB" aria-label="おと">🔊</button></div>
+  <div class="main">
+    <div id="padWrap"><svg id="pad" viewBox="-6 -6 112 112"></svg></div>
+    <div class="info">
+      <div id="bigK"></div>
+      <div id="yomi"></div>
+      <div id="stepInfo"></div>
+      <button class="pill" id="showB">👀 おてほん</button>
+      <button class="pill" id="redoB">🔁 さいしょから</button>
+    </div>
+  </div>
+  <div id="msg"></div>
+</section>
+
+<section id="depot" class="screen" hidden>
+  <div class="bar"><button class="round" id="depotBack" aria-label="もどる">↩️</button><h1>🚉 しゃりょうきち</h1></div>
+  <div id="depotGrid"></div>
+</section>
+
+<div class="overlay" id="ov" hidden><div class="panel" id="panel"></div></div>
+
+<script>
+'use strict';
+/* =========================================================
+   かきじゅん データ
+   0〜100 の ますめの なかの てん（x, y）を、1かくずつ じゅんばんに ならべたもの。
+   書き順は 文部省『筆順指導の手びき』（教科書）の 順に あわせて 手で 入れた。
+   （王＝横・横・縦・横、田＝縦・横折・中の横・中の縦・下の横、右/左 は まだ 入れていない）
+   ========================================================= */
+const STROKES = {
+  '一': [[[12,50],[88,50]]],
+  '二': [[[24,32],[76,32]], [[12,72],[88,72]]],
+  '三': [[[24,20],[76,20]], [[30,50],[70,50]], [[12,82],[88,82]]],
+  '十': [[[12,46],[88,46]], [[50,10],[50,92]]],
+  '人': [[[50,12],[46,50],[14,88]], [[48,46],[70,72],[90,88]]],
+  '入': [[[38,12],[52,26],[44,60],[14,88]], [[50,32],[70,66],[90,88]]],
+  '八': [[[38,22],[34,56],[12,82]], [[60,20],[70,54],[90,82]]],
+  '九': [[[42,10],[40,52],[14,90]], [[16,34],[64,34],[62,80],[72,88],[90,84]]],
+  '七': [[[12,48],[88,38]], [[40,10],[40,78],[50,88],[88,88]]],
+  '口': [[[22,22],[22,82]], [[22,22],[78,22],[78,82]], [[22,80],[78,80]]],
+  '日': [[[26,12],[26,90]], [[26,12],[74,12],[74,90]], [[26,50],[74,50]], [[26,88],[74,88]]],
+  '月': [[[30,12],[30,60],[14,90]], [[30,12],[74,12],[74,88],[64,82]], [[30,38],[74,38]], [[30,62],[74,62]]],
+  '山': [[[50,10],[50,84]], [[18,36],[18,84],[82,84]], [[82,36],[82,84]]],
+  '川': [[[24,14],[24,60],[14,88]], [[50,22],[50,76]], [[78,12],[78,90]]],
+  '子': [[[22,16],[72,16],[50,40]], [[50,40],[50,86],[40,80]], [[12,56],[88,56]]],
+  '女': [[[46,10],[24,56],[80,90]], [[66,30],[50,70],[18,90]], [[10,48],[90,48]]],
+  '大': [[[12,38],[88,38]], [[52,10],[48,50],[32,74],[12,90]], [[52,44],[70,68],[90,88]]],
+  '小': [[[50,10],[50,88],[42,82]], [[32,38],[14,72]], [[68,38],[88,70]]],
+  '土': [[[22,40],[78,40]], [[50,12],[50,86]], [[12,86],[88,86]]],
+  '王': [[[18,16],[82,16]], [[24,50],[76,50]], [[50,16],[50,86]], [[12,86],[88,86]]],
+  '上': [[[46,12],[46,86]], [[46,48],[78,48]], [[12,88],[88,88]]],
+  '下': [[[12,16],[88,16]], [[48,16],[48,90]], [[54,40],[72,58]]],
+  '中': [[[24,26],[24,68]], [[24,26],[76,26],[76,68]], [[24,66],[76,66]], [[50,8],[50,94]]],
+  '木': [[[12,34],[88,34]], [[50,10],[50,92]], [[48,36],[32,62],[12,80]], [[52,36],[70,60],[90,78]]],
+  '火': [[[26,34],[36,52]], [[76,30],[64,50]], [[50,10],[50,52],[38,74],[16,90]], [[52,56],[70,76],[88,90]]],
+  '水': [[[50,10],[50,88],[42,82]], [[18,36],[42,36],[14,74]], [[80,26],[58,50]], [[56,48],[72,70],[90,86]]],
+  '田': [[[22,14],[22,88]], [[22,14],[78,14],[78,88]], [[22,50],[78,50]], [[50,14],[50,88]], [[22,86],[78,86]]],
+  '目': [[[28,10],[28,90]], [[28,10],[72,10],[72,90]], [[28,36],[72,36]], [[28,62],[72,62]], [[28,88],[72,88]]],
+  '石': [[[14,20],[86,20]], [[46,20],[30,52],[12,72]], [[32,48],[32,90]], [[32,48],[80,48],[80,90]], [[32,88],[80,88]]],
+  '力': [[[20,32],[80,32],[78,80],[64,90]], [[52,10],[46,60],[16,90]]],
+};
+/* 読み（ひらがな）と、その字を つかった ことば・駅 */
+const INFO = {
+  '一': ['いち・ひと', 'いちばん ホーム'], '二': ['に・ふた', 'ふたり'], '三': ['さん・み', 'みつざわかみちょう（三ツ沢上町）'],
+  '十': ['じゅう・とお', 'ひがしじゅうじょう（東十条）'], '人': ['ひと・にん', 'おとな ふたり'], '入': ['いる・にゅう', 'しおいり（汐入）'],
+  '八': ['はち・やっつ', 'はっちょうなわて（八丁畷）'], '九': ['きゅう・ここのつ', 'くがつ'], '七': ['しち・なな', 'ななつ'],
+  '口': ['くち・こう', 'かわぐち（川口）'], '日': ['ひ・にち', 'ひよし（日吉）'], '月': ['つき・げつ', 'かげつそうじじ（花月総持寺）'],
+  '山': ['やま・さん', 'だいかんやま（代官山）'], '川': ['かわ・せん', 'しながわ（品川）'], '子': ['こ・し', 'こやす（子安）'],
+  '女': ['おんな・じょ', 'おんなのこ'], '大': ['おお・だい', 'かみおおおか（上大岡）'], '小': ['ちいさい・しょう', 'むさしこすぎ（武蔵小杉）'],
+  '土': ['つち・ど', 'ろくごうどて（六郷土手）'], '王': ['おう', 'おうじ（王子）'], '上': ['うえ・かみ', 'うえの（上野）'],
+  '下': ['した・しも', 'しもながや（下永谷）'], '中': ['なか・ちゅう', 'なかめぐろ（中目黒）'], '木': ['き・もく', 'さくらぎちょう（桜木町）'],
+  '火': ['ひ・か', 'はなび'], '水': ['みず・すい', 'すいようび'], '田': ['た・でん', 'たまち（田町）'],
+  '目': ['め・もく', 'めぐろ（目黒）'], '石': ['いし・せき', 'いしかわちょう（石川町）'], '力': ['ちから・りょく', 'ちからもち'],
+};
+const ORDER = Object.keys(STROKES);
+
+/* =========================================================
+   保存・学習きろく・おと
+   ========================================================= */
+const KEY = 'kanji-senro-v1';
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+const save = loadJSON(KEY, {}); save.done = save.done || {};   // 字 -> { n: かいた回数, best: 'shinkansen'|'densha' }
+let soundOn = loadJSON(KEY + '-sound', true);
+const GAKU = 'kanji-gakushu-v1'; const INTERVAL = [0, 0, 1, 3, 7, 14];
+function today() { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function gLoad() { const g = loadJSON(GAKU, null); return g && g.items ? g : { v: 1, items: {} }; }
+function gBox(id) { const it = gLoad().items[id]; return it ? it.box : 0; }
+function gRecord(id, ok) {
+  const g = gLoad(); const it = g.items[id] || { box: 1, due: 0, ok: 0, ng: 0 };
+  if (ok) { it.box = Math.min(5, (it.box || 1) + 1); it.ok++; } else { it.box = 1; it.ng++; }
+  it.due = today() + INTERVAL[it.box]; it.last = today(); it.app = 'kanji-senro'; g.items[id] = it; saveJSON(GAKU, g);
+}
+let AC = null;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f, dur, type, vol, delay, slide) {
+  if (!soundOn) return; const a = ac(); if (!a) return; const t = a.currentTime + (delay || 0);
+  const o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .2, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .05);
+}
+const SE = {
+  clank() { tone(1500, .05, 'square', .08); tone(900, .12, 'triangle', .15, .04); },
+  ok() { tone(784, .12, 'sine', .22); tone(1175, .22, 'sine', .2, .1); },
+  soft() { tone(330, .18, 'triangle', .14); tone(277, .25, 'triangle', .1, .14); },
+  bell() { for (let i = 0; i < 8; i++) tone(i % 2 ? 1046 : 1318, .08, 'square', .05, i * .09); },
+  tatan() { tone(220, .06, 'square', .07); tone(180, .06, 'square', .07, .1); },
+  jump() { tone(400, .25, 'sine', .15, 0, 900); },
+  fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, .22, 'triangle', .2, i * .14)); },
+};
+let rollNode = null;
+function rollStart() { if (!soundOn || rollNode) return; const a = ac(); if (!a) return; const o = a.createOscillator(), g = a.createGain(), f = a.createBiquadFilter();
+  o.type = 'sawtooth'; o.frequency.value = 70; f.type = 'lowpass'; f.frequency.value = 400; g.gain.value = .04; o.connect(f); f.connect(g); g.connect(a.destination); o.start(); rollNode = o; }
+function rollStop() { if (rollNode) { try { rollNode.stop(); } catch (e) {} rollNode = null; } }
+let jaVoice = null;
+function pickVoice() { try { jaVoice = speechSynthesis.getVoices().find(v => /ja[-_]JP/i.test(v.lang)) || null; } catch (e) {} }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(t) { if (!soundOn || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = .9; if (jaVoice) u.voice = jaVoice; speechSynthesis.speak(u); } catch (e) {} }
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function setSound(on) { soundOn = on; saveJSON(KEY + '-sound', on); $('soundB').textContent = $('soundT').textContent = on ? '🔊' : '🔇'; if (!on) { rollStop(); if (window.speechSynthesis) speechSynthesis.cancel(); } }
+function show(id) { ['pick', 'trace', 'depot'].forEach(s => $(s).hidden = s !== id); }
+let msgT = 0; function msg(t, ms) { $('msg').textContent = t; clearTimeout(msgT); if (ms) msgT = setTimeout(() => $('msg').textContent = '', ms); }
+
+/* =========================================================
+   えらぶ がめん（画数ごと）
+   ========================================================= */
+function renderList() {
+  const groups = {};
+  ORDER.forEach(k => { const n = STROKES[k].length; (groups[n] = groups[n] || []).push(k); });
+  $('list').innerHTML = Object.keys(groups).map(n => `<div class="group"><h2>${n}かくの じ</h2><div class="tiles">${groups[n].map(k => {
+    const d = save.done[k]; const lv = gBox('kaki:' + k);
+    return `<button class="tile ${d ? 'done' : ''} ${d && d.best === 'shinkansen' ? 'gold' : ''}" data-k="${k}"><span class="k">${k}</span><small>${d ? (d.best === 'shinkansen' ? '🚅' : '🚃') + ' ' + '★'.repeat(Math.min(4, Math.max(1, lv - 1))) : 'あたらしい'}</small></button>`; }).join('')}</div></div>`).join('');
+  $('list').querySelectorAll('.tile').forEach(b => b.onclick = () => { ac(); startTrace(b.dataset.k); });
+}
+
+/* =========================================================
+   なぞる
+   ========================================================= */
+const pad = $('pad'); const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function pathD(pts) { return 'M' + pts.map(p => p.join(',')).join(' L'); }
+function resample(pts, n) {
+  const segs = []; let total = 0;
+  for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
+  const out = []; for (let k = 0; k < n; k++) {
+    let d = total * k / (n - 1), i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
+    const t = segs[i] ? Math.min(1, d / segs[i]) : 0; out.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t]);
+  } return out;
+}
+function distToPoly(p, poly) {
+  let best = 1e9;
+  for (let i = 1; i < poly.length; i++) {
+    const a = poly[i - 1], b = poly[i]; const vx = b[0] - a[0], vy = b[1] - a[1]; const l2 = vx * vx + vy * vy || 1;
+    let t = ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2; t = Math.max(0, Math.min(1, t));
+    best = Math.min(best, Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy));
+  } return best;
+}
+
+let T = null; // いま なぞっている 字
+function startTrace(k) {
+  const box = gBox('kaki:' + k);
+  // はこ0〜1：てほん こい＋やじるし／2：うすい てほん／3：1かくめの はじまりだけ／4〜：てほん なし（よみだけ）
+  const level = box <= 1 ? 0 : box === 2 ? 1 : box === 3 ? 2 : 3;
+  T = { k, i: 0, miss: 0, level, tol: [14, 12.5, 11.5, 11][level], errs: [], busy: false };
+  $('tTitle').textContent = `「${k}」を なぞろう`;
+  $('bigK').textContent = level === 3 ? '？' : k;
+  $('yomi').textContent = INFO[k][0];
+  show('trace'); drawPad();
+  const yomi = INFO[k][0].replace(/・/g, '、');
+  speak(level === 3 ? `${yomi}の かんじを かいてね` : `${yomi}。 でんしゃの ところから なぞってね`);
+}
+function drawPad() {
+  pad.innerHTML = '';
+  // ますめ
+  el('rect', { x: 0, y: 0, width: 100, height: 100, fill: '#fffdf8', stroke: '#e8c9a6', 'stroke-width': .8, rx: 3 }, pad);
+  el('path', { d: 'M50,0 V100 M0,50 H100', stroke: '#f1d9bd', 'stroke-width': .6, 'stroke-dasharray': '2 2' }, pad);
+  const S = STROKES[T.k];
+  // てほん
+  const tmpl = el('g', {}, pad);
+  if (T.level <= 1) S.forEach((s, i) => el('path', { d: pathD(s), fill: 'none', stroke: i < T.i ? 'none' : T.level === 0 ? '#e9dccb' : '#f4ece2', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, tmpl));
+  // しいた せんろ
+  T.track = el('g', {}, pad);
+  for (let i = 0; i < T.i; i++) drawTrack(S[i], T.track);
+  // いま なぞる 画の はじまり
+  T.hintLayer = el('g', {}, pad);
+  T.ink = el('path', { d: '', fill: 'none', stroke: '#1c7ed6', 'stroke-width': 3.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .8 }, pad);
+  T.trainLayer = el('g', {}, pad);
+  showHint();
+  $('stepInfo').textContent = `${Math.min(T.i + 1, S.length)} / ${S.length} かくめ`;
+}
+function drawTrack(pts, g) {
+  const d = pathD(pts);
+  el('path', { d, fill: 'none', stroke: '#c9b99a', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+  el('path', { d, fill: 'none', stroke: '#7a5536', 'stroke-width': 7.5, 'stroke-dasharray': '1.4 2.4', 'stroke-linejoin': 'round' }, g);
+  el('path', { d, fill: 'none', stroke: '#8d99a6', 'stroke-width': 4.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+  el('path', { d, fill: 'none', stroke: '#c9b99a', 'stroke-width': 2.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .9 }, g);
+}
+function showHint() {
+  const S = STROKES[T.k]; T.hintLayer.innerHTML = '';
+  if (T.i >= S.length) return;
+  const s = S[T.i]; const showStart = T.level <= 1 || (T.level === 2 && T.i === 0) || T.forceHint;
+  if (!showStart) return;
+  if (T.level === 0 || T.forceHint) {
+    // やじるし（すすむ むき）
+    el('path', { d: pathD(s), fill: 'none', stroke: '#ffa94d', 'stroke-width': 2.2, 'stroke-dasharray': '3 3', 'stroke-linecap': 'round' }, T.hintLayer);
+    const a = s[s.length - 2], b = s[s.length - 1]; const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const tip = [b[0], b[1]]; const p1 = [tip[0] - 6 * Math.cos(ang - .5), tip[1] - 6 * Math.sin(ang - .5)], p2 = [tip[0] - 6 * Math.cos(ang + .5), tip[1] - 6 * Math.sin(ang + .5)];
+    el('path', { d: `M${p1} L${tip} L${p2}`, fill: 'none', stroke: '#ffa94d', 'stroke-width': 2.6, 'stroke-linecap': 'round' }, T.hintLayer);
+  }
+  const c = el('circle', { cx: s[0][0], cy: s[0][1], r: 6.5, fill: '#ff922b', stroke: '#fff', 'stroke-width': 1.5 }, T.hintLayer);
+  el('animate', { attributeName: 'r', values: '6;8;6', dur: '1s', repeatCount: 'indefinite' }, c);
+  el('text', { x: s[0][0], y: s[0][1] + 2.2, 'text-anchor': 'middle', 'font-size': 6.5, fill: '#fff', 'font-weight': 'bold' }, T.hintLayer).textContent = T.i + 1;
+}
+
+/* ゆびの いち → 0〜100 */
+function toPad(e) { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 112 - 6, (e.clientY - r.top) / r.height * 112 - 6]; }
+let drawing = null;
+pad.addEventListener('pointerdown', e => {
+  if (!T || T.busy || T.i >= STROKES[T.k].length) return; ac();
+  pad.setPointerCapture(e.pointerId); drawing = [toPad(e)]; T.ink.setAttribute('d', pathD([drawing[0], drawing[0]]));
+});
+pad.addEventListener('pointermove', e => {
+  if (!drawing) return; const p = toPad(e); const q = drawing[drawing.length - 1];
+  if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1) { drawing.push(p); T.ink.setAttribute('d', pathD(drawing)); }
+});
+pad.addEventListener('pointerup', () => { if (drawing) { const d = drawing; drawing = null; judge(d); } });
+pad.addEventListener('pointercancel', () => { drawing = null; if (T) T.ink.setAttribute('d', ''); });
+
+function judge(user) {
+  const S = STROKES[T.k]; const s = S[T.i]; const tol = T.tol;
+  T.ink.setAttribute('d', '');
+  if (user.length < 2) user = [user[0], user[0]];
+  const tl = resample(s, 24); const ul = resample(user, 24);
+  const len = tl.reduce((a, p, i) => i ? a + Math.hypot(p[0] - tl[i - 1][0], p[1] - tl[i - 1][1]) : 0, 0);
+  const startD = Math.hypot(user[0][0] - s[0][0], user[0][1] - s[0][1]);
+  const endD = Math.hypot(user[user.length - 1][0] - s[s.length - 1][0], user[user.length - 1][1] - s[s.length - 1][1]);
+  const mean = ul.reduce((a, p) => a + distToPoly(p, s), 0) / ul.length;
+  const cover = tl.filter(p => distToPoly(p, user.length > 1 ? user : [user[0], user[0]]) < tol * 1.4).length / tl.length;
+  const shortStroke = len < 30;
+  const ok = startD < tol * 1.7 && endD < tol * (shortStroke ? 2.2 : 1.9) && mean < tol && cover > .75;
+  if (ok) { T.errs.push(mean); good(); return; }
+  // どこが ちがったか：ほかの 画の はじまりから かいたら「かきじゅん」
+  const other = S.findIndex((t, j) => j !== T.i && Math.hypot(user[0][0] - t[0][0], user[0][1] - t[0][1]) < tol && distToPoly(ul[12], t) < tol);
+  const reversed = Math.hypot(user[0][0] - s[s.length - 1][0], user[0][1] - s[s.length - 1][1]) < tol * 1.6 && endD > tol * 2;
+  bad(other >= 0 ? 'order' : reversed ? 'dir' : 'shape');
+}
+async function good() {
+  const S = STROKES[T.k]; T.busy = true;
+  drawTrack(S[T.i], T.track); SE.clank(); T.forceHint = false;
+  T.i++; $('stepInfo').textContent = `${Math.min(T.i + 1, S.length)} / ${S.length} かくめ`;
+  if (T.i >= S.length) { T.hintLayer.innerHTML = ''; await runTrain(); T.busy = false; return; }
+  showHint(); T.busy = false;
+}
+async function bad(kind) {
+  T.miss++; SE.soft(); T.busy = true;
+  const word = { order: 'かきじゅんが ちがうよ', dir: 'はんたいむき だよ', shape: 'おしい！' }[kind];
+  msg(word, 1600);
+  speak(kind === 'order' ? `かきじゅんが ちがうよ。 ${T.i + 1}かくめは ここから` : kind === 'dir' ? 'はんたいから かいたよ。 ひかっている ところから' : 'おしい！ もういちど');
+  // ただしい 画を うごく 点で みせる
+  T.forceHint = true; showHint(); await demoStroke(STROKES[T.k][T.i]);
+  T.busy = false;
+}
+function demoStroke(s) {
+  return new Promise(res => {
+    const p = el('path', { d: pathD(s), fill: 'none', stroke: 'none' }, T.hintLayer); const L = p.getTotalLength();
+    const dot = el('circle', { r: 3.5, fill: '#1c7ed6' }, T.hintLayer); const trail = el('path', { d: '', fill: 'none', stroke: '#74c0fc', 'stroke-width': 3, 'stroke-linecap': 'round' }, T.hintLayer);
+    const t0 = performance.now(); const dur = 500 + L * 9; const pts = [];
+    (function f(now) {
+      const t = Math.min(1, (now - t0) / dur); const q = p.getPointAtLength(L * t); pts.push([q.x.toFixed(1), q.y.toFixed(1)]);
+      dot.setAttribute('cx', q.x); dot.setAttribute('cy', q.y); trail.setAttribute('d', pathD(pts));
+      if (t < 1) requestAnimationFrame(f); else setTimeout(() => { dot.remove(); trail.remove(); res(); }, 250);
+    })(t0);
+  });
+}
+/* かけたら：でんしゃが かきじゅんどおりに はしる */
+async function runTrain() {
+  const S = STROKES[T.k]; const mean = T.errs.reduce((a, b) => a + b, 0) / T.errs.length;
+  const shinkansen = T.miss === 0 && mean < 5.5;
+  msg('しゅっぱつ しんこう！', 1500); SE.bell(); await wait(900);
+  const g = T.trainLayer; const tr = el('text', { 'font-size': 10, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g); tr.textContent = shinkansen ? '🚅' : '🚃';
+  rollStart();
+  for (let i = 0; i < S.length; i++) {
+    const p = el('path', { d: pathD(S[i]), fill: 'none', stroke: 'none' }, g); const L = p.getTotalLength();
+    if (i > 0) { // つぎの 画へ ジャンプ
+      const a = S[i - 1][S[i - 1].length - 1], b = S[i][0]; SE.jump();
+      await anim(400, t => { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * 18; tr.setAttribute('x', x); tr.setAttribute('y', y); });
+    }
+    SE.tatan();
+    const glow = el('path', { d: pathD(S[i]), fill: 'none', stroke: '#ffd43b', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-dasharray': `0 ${L}` }, T.track);
+    await anim(300 + L * 8, t => { const q = p.getPointAtLength(L * t); tr.setAttribute('x', q.x); tr.setAttribute('y', q.y); glow.setAttribute('stroke-dasharray', `${L * t} ${L}`); });
+  }
+  rollStop();
+  const k = T.k; const firstTry = T.miss === 0;
+  gRecord('kaki:' + k, firstTry);
+  const d = save.done[k] || { n: 0, best: 'densha' }; d.n++; if (shinkansen) d.best = 'shinkansen'; save.done[k] = d; saveJSON(KEY, save);
+  SE.fanfare(); await wait(300);
+  const [yomi, word] = INFO[k];
+  speak(`${yomi.split('・')[0]}！ ${shinkansen ? 'しんかんせんに なったよ' : 'かけたね'}`);
+  $('panel').innerHTML = `<div class="k">${k}</div><div class="word">${yomi}</div><div class="word">${shinkansen ? '🚅 しんかんせん！ すごく じょうず' : '🚃 かけたね！'}</div>
+    <div>${firstTry ? '' : 'つぎは まちがえずに かけるかな？'}</div><div class="word" style="font-size:20px">「${k}」の ことば：${word}</div>
+    <div class="row"><button class="go" id="againB">🔁 もういちど</button><button class="go" id="nextB">つぎの じ ▶</button><button class="go gray" id="listB">🏠</button></div>`;
+  $('ov').hidden = false;
+  $('againB').onclick = () => { $('ov').hidden = true; startTrace(k); };
+  $('nextB').onclick = () => { $('ov').hidden = true; startTrace(nextKanji(k)); };
+  $('listB').onclick = () => { $('ov').hidden = true; renderList(); show('pick'); };
+}
+function anim(ms, f) { return new Promise(r => { const t0 = performance.now(); (function g(now) { const t = Math.min(1, (now - t0) / ms); f(t); t < 1 ? requestAnimationFrame(g) : r(); })(t0); }); }
+/* つぎの字：ふくしゅうの日が きた字 → まだ かいていない字 → じゅんばん */
+function nextKanji(k) {
+  const g = gLoad().items;
+  const due = ORDER.filter(x => x !== k && g['kaki:' + x] && g['kaki:' + x].due <= today() && g['kaki:' + x].box < 5);
+  if (due.length) return due[0];
+  const fresh = ORDER.filter(x => !save.done[x]); if (fresh.length) return fresh[0];
+  return ORDER[(ORDER.indexOf(k) + 1) % ORDER.length];
+}
+
+$('showB').onclick = async () => { if (!T || T.busy || T.i >= STROKES[T.k].length) return; T.busy = true; T.forceHint = true; showHint(); await demoStroke(STROKES[T.k][T.i]); T.busy = false; };
+$('redoB').onclick = () => { if (T) startTrace(T.k); };
+$('backB').onclick = () => { rollStop(); T = null; renderList(); show('pick'); };
+
+/* しゃりょうきち */
+function openDepot() {
+  const ks = ORDER.filter(k => save.done[k]);
+  $('depotGrid').innerHTML = ks.length ? ks.map(k => `<button class="car" data-k="${k}"><span class="t">${save.done[k].best === 'shinkansen' ? '🚅' : '🚃'}</span><span class="k">${k}</span><small>${save.done[k].n}かい</small></button>`).join('')
+    : '<div class="empty">まだ でんしゃが いないよ。じを なぞると でんしゃが ふえるよ</div>';
+  $('depotGrid').querySelectorAll('.car').forEach(b => b.onclick = () => startTrace(b.dataset.k));
+  show('depot');
+}
+$('depotB').onclick = openDepot; $('depotBack').onclick = () => { renderList(); show('pick'); };
+$('soundB').onclick = () => setSound(!soundOn); $('soundT').onclick = () => setSound(!soundOn);
+setSound(soundOn); renderList();
+</script>
+</body>
+</html>
