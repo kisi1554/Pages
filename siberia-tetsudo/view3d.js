@@ -16,13 +16,15 @@
     { id: 'cab', e: '👀', n: 'うんてんせき' },
     { id: 'rear', e: '🔙', n: 'さいこうび' }
   ];
-  const V3 = window.V3 = { view: 'window', render: null };
+  const V3 = window.V3 = { view: 'window', render: null, reset: null };
   try { const sv = localStorage.getItem('siberia-tetsudo-view'); if (sv && VIEWS.some(x => x.id === sv)) V3.view = sv; } catch (e) {}
 
   // れっしゃの かたち（m）
-  const HEAD_OFF = 150, LOCO = 17, CAR = 25, NCARS = 12;
+  const HEAD_OFF = 150, LOCO = 17, CAR = 25, NOSE = 10;
+  const T3 = () => ROUTE.train3d;
+  const nLoco = () => T3().nose ? 0 : (T3().pano ? 1 : 2);
   const head = () => worldM + HEAD_OFF;
-  const tail = () => head() - LOCO * 2 - CAR * NCARS;
+  const tail = () => head() - LOCO * nLoco() - CAR * T3().n;
 
   const cam = { x: 0, y: 3.4, z: 1.7, yaw: Math.PI / 2, pitch: 0.05, fov: 1.0 };
   const user = { yaw: 0, pitch: 0, zoom: 1 };
@@ -167,11 +169,8 @@
       const fz = Math.abs(z) < 40 ? 0.5 : 1;
       if (r < q.forest * 0.85 * fz) o = { t: hash(ix, iz + 11) < q.birch ? 'birch' : 'conifer', sz: (hash(iz, ix + 5) * 8 + 14) };
       else {
-        const r2 = hash(ix + 19, iz);
-        if (r2 < q.village * 0.35) o = { t: hash(ix, iz + 23) < 0.05 ? 'church' : 'house', sz: hash(ix, iz + 23) < 0.05 ? 34 : 17, c: hash(ix, iz + 29) };
-        else if (r2 < q.village * 0.35 + q.field * 0.08 && G.season !== 'winter') o = { t: 'hay', sz: 9 };
-        else if (r2 < q.village * 0.35 + q.field * 0.08 + q.steppe * 0.05 + q.field * 0.02) o = { t: hash(ix, iz + 31) < 0.5 ? 'cow' : 'horse', sz: 12 };
-        else if (r2 < 0.75) o = { t: 'bush', sz: 30, h: 0.5 + hash(ix, iz + 37) * 0.5 };
+        o = extraObj(q, hash(ix + 19, iz), hash(ix, iz + 23), hash(ix, iz + 29), 0, 0.35, 0.75);
+        if (o) { o.sz = SZ[o.t] || 12; if (o.t === 'bush') o.sz = 30; }
       }
       if (o) { o.x = x; o.z = z; o.k = key; }
     }
@@ -179,6 +178,7 @@
     if (cells.size > 90000) { const lim = Math.floor((cam.x - 3000) / 16); for (const k of cells.keys()) { if (Math.floor(k / 20011) < lim) cells.delete(k); } }
     return o;
   }
+  const SZ = { house: 17, church: 34, hay: 9, elev: 36, flags: 22, pond: 36, roo: 11, emu: 11, sheep: 10, goat: 10 };
   function blocked3(x, z) {
     if (stationS !== null && x > stationS - 60 && x < stationS + 330 && z > -14 && z < 46) return true;
     for (const pc of pieces) {
@@ -220,22 +220,25 @@
   }
 
   /* ---------- れっしゃ ---------- */
-  function carDeco(x0, x1, isLoco, dist) {
+  function carDeco(x0, x1, isLoco, dist, y1, ci) {
+    const t3 = T3(), tall = !!t3.tall && !isLoco, pano = !!t3.pano && !isLoco;
     return (k, pos, dir) => {
       if (k === 's') {
         const z = pos;
-        poly3([[x0, 2.05, z], [x1, 2.05, z], [x1, 2.3, z], [x0, 2.3, z]], isLoco ? '#f1f1ee' : '#e9dcc0');
-        poly3([[x0, 0.9, z], [x1, 0.9, z], [x1, 1.25, z], [x0, 1.25, z]], '#3a2a2a');
+        poly3([[x0, 2.05, z], [x1, 2.05, z], [x1, 2.3, z], [x0, 2.3, z]], isLoco && !t3.nose ? (t3.locoStripe || '#f1f1ee') : t3.stripe);
+        poly3([[x0, 0.9, z], [x1, 0.9, z], [x1, 1.25, z], [x0, 1.25, z]], '#2a2626');
         if (dist < 420) {
           if (isLoco) {
             for (const wx of [x0 + 2, x1 - 4]) poly3([[wx, 2.8, z], [wx + 1.4, 2.8, z], [wx + 1.4, 3.9, z], [wx, 3.9, z]], '#25323d');
           } else {
-            for (let i = 0; i < 9; i++) {
-              const wx = x0 + 2.4 + i * 2.25;
-              const sp = poly3([[wx, 2.6, z], [wx + 1.4, 2.6, z], [wx + 1.4, 3.75, z], [wx, 3.75, z]], NIGHT > 0.35 && hash(i, x0 | 0) < 0.8 ? '#ffd98a' : '#2b3a4a', true);
-              if (sp && NIGHT > 0.35 && hash(i, x0 | 0) < 0.8) lit.push(sp);
+            const rows = tall ? [[2.5, 3.4], [4.3, 5.3]] : pano ? [[2.5, 4.6]] : [[2.6, 3.75]];
+            const nw = pano ? 6 : 9, stp = (x1 - x0 - 4) / nw;
+            for (const [ya, yb] of rows) for (let i = 0; i < nw; i++) {
+              const wx = x0 + 2.4 + i * stp, on = NIGHT > 0.35 && hash(i, (x0 | 0) + ya) < 0.8;
+              const sp = poly3([[wx, ya, z], [wx + stp * 0.62, ya, z], [wx + stp * 0.62, yb, z], [wx, yb, z]], on ? '#ffd98a' : '#2b3a4a', true);
+              if (sp && on) lit.push(sp);
             }
-            poly3([[x0 + 0.6, 1.3, z], [x0 + 1.5, 1.3, z], [x0 + 1.5, 4.2, z], [x0 + 0.6, 4.2, z]], '#5b1018');
+            poly3([[x0 + 0.6, 1.3, z], [x0 + 1.5, 1.3, z], [x0 + 1.5, Math.min(y1 - 0.8, 4.2), z], [x0 + 0.6, Math.min(y1 - 0.8, 4.2), z]], scl(t3.car, 0.6));
           }
         }
         // だいしゃ
@@ -244,29 +247,61 @@
         const x = pos;
         poly3([[x, 3.1, -1.35], [x, 3.1, 1.35], [x, 4.3, 1.35], [x, 4.3, -1.35]], NIGHT > 0.4 ? '#3a4b5a' : '#1f2b35');
         poly3([[x, 1.5, -1.3], [x, 1.5, 1.3], [x, 1.8, 1.3], [x, 1.8, -1.3]], '#f1f1ee');
-      } else if (k === 't' && isLoco) {
+      } else if (k === 't' && (isLoco || ci === 2) && ROUTE.electric) {
         const xm = (x0 + x1) / 2;
-        line3([xm - 1.5, 5.1, 0], [xm, 6.5, 0], '#333', 0.08); line3([xm + 1.5, 5.1, 0], [xm, 6.5, 0], '#333', 0.08);
+        line3([xm - 1.5, y1, 0], [xm, 6.5, 0], '#333', 0.08); line3([xm + 1.5, y1, 0], [xm, 6.5, 0], '#333', 0.08);
         line3([xm - 0.8, 6.5, 0], [xm + 0.8, 6.5, 0], '#333', 0.1);
+      } else if (k === 't' && pano) {
+        for (const zz of [-1.2, 1.2]) poly3([[x0 + 1, pos, zz - 0.35], [x1 - 1, pos, zz - 0.35], [x1 - 1, pos, zz + 0.35], [x0 + 1, pos, zz + 0.35]], '#3d5566');
       }
     };
   }
+  // しんかんせんの はな
+  function noseItem(xb, dir, col) {
+    const tip = xb + dir * NOSE;
+    pushItem(xb + dir * NOSE / 2, 2.5, 0, () => {
+      const sides = cam.z > 0 ? [-1.6, 1.6] : [1.6, -1.6];
+      for (const z of sides) poly3([[xb, 0.9, z], [xb, 4.5, z], [tip, 1.5, z * 0.35], [tip, 0.9, z * 0.35]], shade(col.side, [dir * 0.3, 0, Math.sign(z)]));
+      poly3([[xb, 4.5, -1.6], [xb, 4.5, 1.6], [tip, 1.5, 0.56], [tip, 1.5, -0.56]], shade(col.side, [dir * 0.6, 0.8, 0]));
+      const a = 0.18, b2 = 0.42;
+      poly3([[xb + dir * NOSE * a, 4.5 - 3 * a, -1.2], [xb + dir * NOSE * a, 4.5 - 3 * a, 1.2], [xb + dir * NOSE * b2, 4.5 - 3 * b2, 0.9], [xb + dir * NOSE * b2, 4.5 - 3 * b2, -0.9]], '#1f2b35');
+      for (const z of [-1.6, 1.6]) if (cam.z * z > 0) poly3([[xb, 2.05, z], [xb + dir * NOSE * 0.6, 1.85, z * 0.6], [xb + dir * NOSE * 0.6, 2.05, z * 0.6], [xb, 2.3, z]], T3().stripe);
+    });
+  }
   function trainItems() {
-    const h = head();
-    const locoCol = { side: '#a8232c', end: '#8e1d25', top: '#59606a' };
-    const carCol = { side: '#7d1a24', end: '#651520', top: '#4f555c' };
-    for (let s = 0; s < 2; s++) {
+    const h = head(), t3 = T3(), nl = nLoco();
+    const locoCol = { side: t3.loco, end: scl(t3.loco, 0.85), top: t3.nose ? t3.roof : '#59606a' };
+    const carCol = { side: t3.car, end: scl(t3.car, 0.85), top: t3.roof };
+    for (let s = 0; s < nl; s++) {
       const x1 = h - s * LOCO, x0 = x1 - LOCO + 0.5;
       const d = Math.hypot((x0 + x1) / 2 - cam.x, cam.z);
-      boxItem(x0, x1, 0.9, 5.1, -1.6, 1.6, locoCol, carDeco(x0, x1, s === 0 ? 'front' : 'back', d));
+      boxItem(x0, x1, 0.9, 5.1, -1.6, 1.6, locoCol, carDeco(x0, x1, s === 0 ? 'front' : 'back', d, 5.1));
     }
-    for (let i = 0; i < NCARS; i++) {
-      const x1 = h - LOCO * 2 - CAR * i - 0.6, x0 = x1 - CAR + 1.2;
+    const n = t3.n;
+    for (let i = 0; i < n; i++) {
+      let x1 = h - LOCO * nl - CAR * i - 0.6, x0 = x1 - CAR + 1.2;
+      const y1 = t3.tall ? 6.2 : t3.nose ? 4.5 : 5.0;
+      if (t3.nose && i === 0) { x1 = h - NOSE; noseItem(x1, 1, carCol); }
+      if (t3.nose && i === n - 1) { x0 += NOSE; noseItem(x0, -1, carCol); }
       const d = Math.hypot((x0 + x1) / 2 - cam.x, cam.z);
-      boxItem(x0, x1, 0.9, 5.0, -1.6, 1.6, carCol, carDeco(x0, x1, false, d));
+      boxItem(x0, x1, 0.9, y1, -1.6, 1.6, carCol, carDeco(x0, x1, false, d, y1, i));
+      if (t3.dome && i % 4 === 2) boxItem(x0 + 5, x1 - 5, y1, y1 + 1.3, -1.3, 1.3, { side: '#2c3e50', top: '#3d5566' }, null);
+    }
+  }
+  function paxItems(pc) {
+    const c = pc.col, hs = pc.pax === 'hs';
+    for (let k = 0; k < pc.cars; k++) {
+      const x0 = pc.wx + k * 14 + (k % 2 ? 0 : 0.8), x1 = pc.wx + k * 14 + 14 - (k % 2 ? 0.8 : 0);
+      if (Math.abs((x0 + x1) / 2 - cam.x) > FOG1 + 50) continue;
+      boxItem(x0, x1, 0.9, hs ? 4.5 : 4.8, -6.2, -3.0, { side: c.car, top: WINTER ? '#eef3f7' : c.roof }, (kk, pos) => {
+        if (kk !== 's') return;
+        poly3([[x0, 2.05, pos], [x1, 2.05, pos], [x1, 2.3, pos], [x0, 2.3, pos]], c.stripe);
+        poly3([[x0 + 0.5, c.pano ? 2.5 : 2.6, pos], [x1 - 0.5, c.pano ? 2.5 : 2.6, pos], [x1 - 0.5, c.pano ? 4.4 : 3.6, pos], [x0 + 0.5, c.pano ? 4.4 : 3.6, pos]], NIGHT > 0.4 ? '#ffd98a' : '#2b3a4a');
+      });
     }
   }
   function freightItems(pc) {
+    if (pc.pax) { paxItems(pc); return; }
     const cols = { tank: '#222222', box: '#7a3e2a', hop: '#7d8b8f', log: '#8a6440', cont: '#2a6f97' };
     for (let k = 0; k < pc.cars; k++) {
       const x0 = pc.wx + k * 14, x1 = x0 + 13.2;
@@ -397,7 +432,8 @@
       if (s > 1.2) {
         ctx.fillStyle = '#fff'; ctx.font = `bold ${s * 1.4}px sans-serif`; ctx.textAlign = 'center';
         ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
-        ctx.strokeText('ЕВРОПА | АЗИЯ', p[0], p[1] - s * 17.5); ctx.fillText('ЕВРОПА | АЗИЯ', p[0], p[1] - s * 17.5);
+        const lb = `${pc.l || ''} | ${pc.r || ''}`;
+        ctx.strokeText(lb, p[0], p[1] - s * 17.5); ctx.fillText(lb, p[0], p[1] - s * 17.5);
       }
     });
   }
@@ -412,7 +448,7 @@
     teaRect = null;
     const saveWin = win; win = { x: 0, y: 0, w: W, h: H };
     glows = []; lit = []; items = [];
-    PP = P(G.km); WINTER = G.season === 'winter';
+    PP = P(G.km); WINTER = snowy();
     const dn = dayness(); D3 = dn.d; NIGHT = 1 - D3;
     // たいようの むき
     {
@@ -465,7 +501,7 @@
       }
     }
     // じめん
-    const gc = WINTER ? '#eef3f7' : mix(mix('#6fa451', '#c9bb72', PP.steppe), '#4f7f3f', PP.forest * 0.45);
+    const gc = WINTER ? '#eef3f7' : mix(groundCol(PP), '#4f7f3f', PP.forest * 0.35);
     if (hy < H) {
       const gg = ctx.createLinearGradient(0, Math.max(0, hy), 0, H);
       gg.addColorStop(0, mix(gc, bot, 0.55)); gg.addColorStop(Math.min(1, 0.25), mix(gc, bot, 0.2)); gg.addColorStop(1, gc);
@@ -475,12 +511,21 @@
     const farCol = WINTER ? '#b7c6d6' : mix('#7c97b8', bot, 0.25);
     range(1, 9000, 250 + PP.mtn * 2100, 1, farCol);
     range(-1, 9000, 250 + PP.mtn * 2100, 5, farCol);
+    // めじるしの やま（みぎがわ）
+    for (const pk of (ROUTE.peaks || [])) {
+      const t = (G.km - pk.km0) / (pk.km1 - pk.km0);
+      if (t < -0.25 || t > 1.25) continue;
+      const px = worldM + (0.5 - t) * 26000, pz = 13000, ph = 2700 * pk.h;
+      const c = toCam(px, -40, pz); if (c[2] < 50) continue;
+      const pb = scr(c), sc = FOC / c[2];
+      drawPeak(pb[0], pb[1], ph * 1.5 * (pk.w || 1) * sc, ph * sc, pk, D3);
+    }
     if (PP.lake > 0.02) {
       ctx.globalAlpha = Math.min(1, PP.lake * 1.3);
       poly3([[cam.x - 40000, 0.05, 26], [cam.x + 40000, 0.05, 26], [cam.x + 40000, 0.05, 8800], [cam.x - 40000, 0.05, 8800]], WINTER ? '#c4dbeb' : '#3f82b3');
       ctx.globalAlpha = 1;
     }
-    const midCol = WINTER ? '#cbd5de' : mix(mix('#4d7a45', '#a8a35c', PP.steppe), '#2f5a3a', PP.forest * 0.5);
+    const midCol = WINTER ? '#cbd5de' : mix(mix(mix('#4d7a45', '#a8a35c', PP.steppe), '#2f5a3a', PP.forest * 0.5), ROUTE.desertCol || '#c9a46a', PP.desert * 0.8);
     range(1, 1500, (20 + PP.hill * 170) * (1 - PP.lake), 4, mix(midCol, bot, 0.3));
     range(-1, 1500, 20 + PP.hill * 170, 8, mix(midCol, bot, 0.3));
 
@@ -488,7 +533,8 @@
     const gxC = cam.x + F[0] * Math.min(300, camDist), gzC = cam.z + F[2] * Math.min(300, camDist);
     {
       const cs = 90, Rg = FOG1;
-      const fcols = WINTER ? ['#f6f9fb', '#e3eaf0', '#dfe7ee'] : ['#c9b458', '#8fae4a', '#a7884f', '#b9c46a'];
+      const fcols = WINTER ? ['#f6f9fb', '#e3eaf0', '#dfe7ee'] : (ROUTE.fieldCols || ['#c9b458', '#8fae4a', '#a7884f', '#b9c46a']);
+      const rcols = WINTER ? fcols : ['#7fb85a', '#8cc463', '#9fd06e', '#6fa84f'];
       for (let ix = Math.floor((gxC - Rg) / cs); ix <= Math.floor((gxC + Rg) / cs); ix++) {
         for (let iz = Math.floor((gzC - Rg) / cs); iz <= Math.floor((gzC + Rg) / cs); iz++) {
           const x0 = ix * cs, z0 = iz * cs;
@@ -496,7 +542,8 @@
           const r = hash(ix + 101, iz);
           let col = null;
           if (r < PP.forest * 0.55) col = WINTER ? '#d7e0e6' : mix('#3e6a36', gc, 0.25);
-          else if (r < PP.forest * 0.55 + PP.field * 0.6) col = fcols[Math.floor(hash(ix, iz + 77) * fcols.length)];
+          else if (r < PP.forest * 0.55 + PP.field * 0.6) col = (hash(ix + 7, iz + 3) < PP.rice ? rcols : fcols)[Math.floor(hash(ix, iz + 77) * fcols.length)];
+          else if (r < PP.forest * 0.55 + PP.field * 0.6 + PP.desert * 0.25 && !WINTER) col = mix(ROUTE.desertCol || '#c9a46a', '#8a6a48', 0.25 + hash(ix, iz + 79) * 0.3);
           if (!col) continue;
           const dd = Math.hypot(x0 + cs / 2 - cam.x, z0 + cs / 2 - cam.z);
           if (dd > FOG1 + 100) continue;
@@ -556,7 +603,7 @@
       }
     }
     // でんちゅう（かせんちゅう）
-    {
+    if (ROUTE.electric) {
       const sp = 50;
       for (let x = Math.floor((cam.x - FOG0) / sp) * sp; x < cam.x + FOG0; x += sp) {
         if (pieces.some(pc => pc.t === 'tunnel' && x > pc.S - 3 && x < pc.S + pc.len + 3)) continue;
@@ -582,7 +629,7 @@
     for (const it of items) { ctx.globalAlpha = fogA(it[0]); it[1](); }
     ctx.globalAlpha = 1;
     // かせん（でんせん）
-    for (const zc of [0, -4.6]) line3([cam.x - 2500, 6.9, zc], [cam.x + 2500, 6.9, zc], 'rgba(40,40,40,.75)', 0.03);
+    if (ROUTE.electric) for (const zc of [0, -4.6]) line3([cam.x - 2500, 6.9, zc], [cam.x + 2500, 6.9, zc], 'rgba(40,40,40,.75)', 0.03);
 
     // よる
     if (NIGHT > 0.02) { ctx.fillStyle = `rgba(6,10,32,${NIGHT * 0.62})`; ctx.fillRect(0, 0, W, H); }
@@ -611,6 +658,7 @@
     win = saveWin;
   }
   V3.render = render3D;
+  V3.reset = () => { cells.clear(); spotX = null; lastS = null; };
 
   /* ---------- ボタンと ゆびの そうさ ---------- */
   const bar = document.getElementById('views'), hint = document.getElementById('hint3d');

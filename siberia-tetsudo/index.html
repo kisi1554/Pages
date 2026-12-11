@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>シベリアてつどう 9288キロの たび</title>
+<title>せかいの てつどう たび</title>
 <style>
   :root {
     --bg: #1b1420;
@@ -24,7 +24,7 @@
   #top { background: #14233a; padding: 4px 8px 2px; display: flex; align-items: center; gap: 8px; }
   #mapbtn { flex: 1; background: none; padding: 0; display: block; min-width: 0; }
   #mapbtn svg { width: 100%; height: auto; max-height: 15vh; display: block; }
-  #title-mini { font-size: 13px; color: #ffd98a; white-space: nowrap; writing-mode: vertical-rl; letter-spacing: 2px; }
+  #title-mini { font-size: 24px; line-height: 1; white-space: nowrap; }
 
   /* まど */
   #stage { position: relative; min-height: 0; background: var(--cream); overflow: hidden; }
@@ -107,6 +107,16 @@
   .stamp.got .ring { border-style: double; border-width: 6px; transform: rotate(-12deg); }
   #bigmap svg { width: 100%; height: auto; background: #14233a; border-radius: 16px; }
   #shelf { font-size: 26px; line-height: 1.6; word-break: break-all; }
+#title .card.wide { max-width: 760px; }
+#routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin: 8px 0 10px; }
+#routes button { position: relative; font: inherit; text-align: left; border: 3px solid #e3d5bd; background: #fffaf0; border-radius: 14px; padding: 8px 10px; cursor: pointer; min-height: 64px; color: #3d2c1e; }
+#routes button.on { border-color: #e76f51; background: #fff1e0; box-shadow: 0 3px 0 #e76f51; }
+#routes .fl { font-size: 26px; line-height: 1; }
+#routes .nm { display: block; font-weight: bold; font-size: 15px; margin-top: 3px; }
+#routes .km { display: block; font-size: 12px; color: #7a6650; }
+#routes .medal { position: absolute; right: 6px; top: 4px; font-size: 20px; }
+#routeInfo { background: #fff6e6; border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; font-size: 15px; line-height: 1.6; }
+#routeInfo b { font-size: 17px; }
 </style>
 <!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
 <style>
@@ -163,7 +173,7 @@
 <body>
 <div id="app">
   <header id="top">
-    <div id="title-mini">シベリア</div>
+    <div id="title-mini">🚂</div>
     <button id="mapbtn" aria-label="ちずを ひらく"></button>
   </header>
 
@@ -176,8 +186,8 @@
   </div>
 
   <div id="hud">
-    <div class="cell"><small>🛤 はしった きょり</small><b id="hKm">0</b> <small style="display:inline">/ 9288キロ</small><div id="prog"><i></i></div></div>
-    <div class="cell"><small>📍 いま どこ？</small><b id="hWhere">モスクワ</b></div>
+    <div class="cell"><small>🛤 はしった きょり</small><b id="hKm">0</b> <small id="hTot" style="display:inline">/ 9288キロ</small><div id="prog"><i></i></div></div>
+    <div class="cell"><small>📍 いま どこ？</small><b id="hWhere">-</b></div>
     <div class="cell"><small>🚉 つぎの えき</small><b id="hNext">-</b></div>
     <div class="cell"><small>🕐 その ばしょの じこく</small><b id="hLocal">13:20</b> <small id="hDiff" style="display:inline"></small></div>
     <div class="cell"><small>📅 たび</small><b id="hDay">1にちめ</b> <small id="hSpeed" style="display:inline"></small></div>
@@ -199,7 +209,7 @@
     <h2><span id="sName"></span><span class="cyr" id="sCyr"></span></h2>
     <div class="meta" id="sMeta"></div>
     <div class="fact" id="sFact"></div>
-    <div style="font-size:15px;margin-bottom:4px">ホームで おばあちゃんが うっているよ。 タップして かってみよう！</div>
+    <div style="font-size:15px;margin-bottom:4px" id="sVendor"></div>
     <div id="foods"></div>
     <div class="sheet-row">
       <button id="depart">🚂 しゅっぱつ！</button>
@@ -209,10 +219,12 @@
   </div>
 
   <div class="ovl" id="title">
-    <div class="card">
+    <div class="card wide">
       <div class="train-art">🚂🚃🚃🚃🚃</div>
-      <h1>シベリア<ruby>鉄道<rt>てつどう</rt></ruby><br>9288キロの たび</h1>
-      <p>モスクワから ウラジオストクまで。<br>せかいで いちばん ながい てつどうに のって、<br>7にちかけて ユーラシアたいりくを よこぎろう！</p>
+      <h1>せかいの <ruby>鉄道<rt>てつどう</rt></ruby> たび</h1>
+      <p>どの くにの てつどうに のる？ ルートを えらんでね。</p>
+      <div id="routes"></div>
+      <div id="routeInfo"></div>
       <div class="opt" id="seasonOpt">
         <button data-s="summer" class="on">☀️ なつ</button>
         <button data-s="winter">❄️ ふゆ</button>
@@ -234,91 +246,41 @@
   </div>
 </div>
 
+<script src="routes.js?v=a6f9df3"></script>
 <script>
 'use strict';
 /* =========================================================
    データ
    ========================================================= */
-const FOOD = {
-  pirozhki: ['🥐', 'ピロシキ'], potato: ['🥔', 'ゆでジャガイモ'], cucumber: ['🥒', 'きゅうりの しおづけ'],
-  bread: ['🍞', 'くろパン'], apple: ['🍎', 'りんご'], blini: ['🥞', 'ブリヌイ'], omul: ['🐟', 'オームリの くんせい'],
-  buuz: ['🥟', 'ボーズ（にくまん）'], berry: ['🫐', 'ベリー'], ice: ['🍦', 'アイス'], noodle: ['🍜', 'カップめん'],
-  seed: ['🌻', 'ひまわりの たね'], kvas: ['🥤', 'クワス'], nut: ['🌰', 'まつの み'], honey: ['🍯', 'はちみつ'],
-  crab: ['🦀', 'カニ'], milk: ['🥛', 'ぎゅうにゅう'], pelmeni: ['🍲', 'ペリメニ'], fish: ['🐠', 'やきざかな']
-};
-// km はモスクワ（ヤロスラフスキー駅）からの およその きょり
-const ST = [
-  { id: 'moscow', n: 'モスクワ', c: 'МОСКВА', km: 0, lat: 55.78, lon: 37.66, col: '#c0392b', stop: 0, f: 'ロシアの しゅと。 ヤロスラフスキーえき から、 9288キロの ながい たびが はじまるよ！', food: ['pirozhki', 'bread', 'apple'] },
-  { id: 'vladimir', n: 'ウラジーミル', c: 'ВЛАДИМИР', km: 210, lat: 56.13, lon: 40.41, col: '#e9c46a', stop: 15, f: '1000ねんいじょう まえから ある ふるい まち。 しろい いしで できた きょうかいが ゆうめい。', food: ['cucumber', 'apple', 'kvas'] },
-  { id: 'nizhny', n: 'ニジニ・ノヴゴロド', c: 'НИЖНИЙ НОВГОРОД', km: 442, lat: 56.32, lon: 43.94, col: '#8ecae6', stop: 15, f: 'ロシアで いちばん ながい ヴォルガがわと、 オカがわが であう まち。', food: ['pirozhki', 'ice', 'seed'] },
-  { id: 'kirov', n: 'キーロフ', c: 'КИРОВ', km: 957, lat: 58.60, lon: 49.65, col: '#f4a261', stop: 15, f: 'ディムコヴォにんぎょう という、 カラフルな つちの にんぎょうが ゆうめいな まち。', food: ['blini', 'milk', 'berry'] },
-  { id: 'perm', n: 'ペルミ', c: 'ПЕРМЬ', km: 1437, lat: 58.01, lon: 56.25, col: '#90be6d', stop: 20, f: 'カマがわの ほとりの まち。 ここは もう ウラルさんみゃくの ちかく。 じこくも 2じかん すすんだね。', food: ['pelmeni', 'potato', 'cucumber'] },
-  { id: 'ekb', n: 'エカテリンブルク', c: 'ЕКАТЕРИНБУРГ', km: 1816, lat: 56.86, lon: 60.60, col: '#a8dadc', stop: 25, f: 'アジアに はいって さいしょの おおきな まち。 すこし まえに 「ヨーロッパと アジアの さかいめ」を こえたよ！', food: ['pirozhki', 'ice', 'kvas'] },
-  { id: 'tyumen', n: 'チュメニ', c: 'ТЮМЕНЬ', km: 2144, lat: 57.15, lon: 65.53, col: '#cdb4db', stop: 15, f: '1586ねんに できた、 シベリアで いちばん ふるい ロシアの まち。', food: ['fish', 'bread', 'berry'] },
-  { id: 'omsk', n: 'オムスク', c: 'ОМСК', km: 2712, lat: 54.98, lon: 73.37, col: '#ffd166', stop: 20, f: 'イルティシがわ という おおきな かわの そばの まち。 まわりは どこまでも たいらな へいげん。', food: ['potato', 'milk', 'seed'] },
-  { id: 'nsk', n: 'ノヴォシビルスク', c: 'НОВОСИБИРСК', km: 3335, lat: 55.04, lon: 82.90, col: '#52b788', stop: 30, f: 'シベリアで いちばん おおきな まち。 みどりいろの おおきな えき。 オビがわに てつどうの はしを かけるときに できた まち なんだ。', food: ['pelmeni', 'nut', 'ice'] },
-  { id: 'kras', n: 'クラスノヤルスク', c: 'КРАСНОЯРСК', km: 4098, lat: 56.03, lon: 92.86, col: '#e76f51', stop: 20, f: 'エニセイがわの まち。 むかしの てっきょうは、 パリの ばんぱくで きんメダルを もらったんだって。', food: ['nut', 'berry', 'pirozhki'] },
-  { id: 'irkutsk', n: 'イルクーツク', c: 'ИРКУТСК', km: 5185, lat: 52.28, lon: 104.26, col: '#9bc1e8', stop: 25, f: 'きれいな まちなみで 「シベリアの パリ」と よばれた まち。 もうすぐ バイカルこ だよ！', food: ['omul', 'nut', 'bread'] },
-  { id: 'slyud', n: 'スリュジャンカ', c: 'СЛЮДЯНКА', km: 5312, lat: 51.66, lon: 103.71, col: '#e9ecef', stop: 15, f: 'バイカルこの すぐ そばの えき。 むかしの えきの たてものは、 ぴかぴかの だいりせき（いし）で できているよ。', food: ['omul', 'berry', 'potato'] },
-  { id: 'uu', n: 'ウラン・ウデ', c: 'УЛАН-УДЭ', km: 5642, lat: 51.83, lon: 107.60, col: '#f6bd60', stop: 20, f: 'ブリヤートの ひとびとの まち。 せかいいち おおきな 「レーニンの あたま」の ぞうが あるよ。', food: ['buuz', 'milk', 'omul'] },
-  { id: 'chita', n: 'チタ', c: 'ЧИТА', km: 6204, lat: 52.03, lon: 113.50, col: '#bde0fe', stop: 20, f: 'ザバイカル（バイカルの むこう）の まち。 ここで モスクワとの じさは 6じかん！', food: ['buuz', 'bread', 'berry'] },
-  { id: 'skov', n: 'スコヴォロディノ', c: 'СКОВОРОДИНО', km: 7306, lat: 53.98, lon: 123.94, col: '#ced4da', stop: 15, f: 'とても さむい まち。 じめんの したは 1ねんじゅう こおっているんだ（えいきゅうとうど）。', food: ['noodle', 'pirozhki', 'honey'] },
-  { id: 'belo', n: 'ベロゴルスク', c: 'БЕЛОГОРСК', km: 7873, lat: 50.92, lon: 128.47, col: '#ffafcc', stop: 15, f: 'アムールしゅうの まち。 まわりには ひろい だいずばたけが ひろがっているよ。', food: ['honey', 'milk', 'apple'] },
-  { id: 'biro', n: 'ビロビジャン', c: 'БИРОБИДЖАН', km: 8351, lat: 48.79, lon: 132.92, col: '#caffbf', stop: 15, f: 'えきの かんばんが、 ロシアごと イディッシュごの 2つの ことばで かいてある めずらしい まち。', food: ['fish', 'bread', 'berry'] },
-  { id: 'khab', n: 'ハバロフスク', c: 'ХАБАРОВСК', km: 8521, lat: 48.50, lon: 135.10, col: '#ffadad', stop: 25, f: 'アムールがわの まち。 2.6キロも ある ながい はしは 2かいだて（したを きしゃ、 うえを くるまが はしる）。 5000ルーブルの おさつにも かかれているよ。', food: ['fish', 'crab', 'ice'] },
-  { id: 'ussur', n: 'ウスリースク', c: 'УССУРИЙСК', km: 9177, lat: 43.80, lon: 131.95, col: '#d0f4de', stop: 15, f: 'ゴールまで あと 111キロ！ ちかくの もりには アムールトラが すんでいるよ。', food: ['honey', 'apple', 'kvas'] },
-  { id: 'vlad', n: 'ウラジオストク', c: 'ВЛАДИВОСТОК', km: 9288, lat: 43.11, lon: 131.88, col: '#4cc9f0', stop: 0, f: 'ゴール！ にほんかいに めんした みなとまち。 ホームには 「9288キロ」の きねんひが たっているよ。', food: ['crab', 'fish', 'ice'] }
-];
-const TOTAL = 9288;
-// モスクワとの じさ（じかん）。 その km から さき が その じさ
-const TZ = [[0, 0], [1200, 2], [2560, 3], [2900, 4], [4480, 5], [5750, 6], [8180, 7]];
-const RIVERS = [
-  { km: 1430, n: 'カマがわ', len: 200 }, { km: 2705, n: 'イルティシがわ', len: 220 }, { km: 3325, n: 'オビがわ', len: 260 },
-  { km: 4090, n: 'エニセイがわ', len: 260 }, { km: 5630, n: 'セレンガがわ', len: 180 }, { km: 7745, n: 'ゼーヤがわ', len: 220 },
-  { km: 8500, n: 'アムールがわ', len: 520, big: true }
-];
-const TUNNELS = [1590, 5250, 8150, 8166];
-const NOTES = [
-  [1350, '⛰ ウラルさんみゃくに はいったよ。 なだらかな やまが つづく。'],
-  [1777, '🗿 ヨーロッパと アジアの さかいめ！ まどの そとの しろい きねんひを みて！ ここから さきは アジアだよ。'],
-  [1950, '🌾 にしシベリア へいげん。 どこまでも たいらで、 しろい シラカバの もりが つづくよ。'],
-  [3600, '🌲 タイガに はいったよ。 シベリアの ふかい ふかい もり。 クマや オオカミも すんでいる。'],
-  [4644, '🎉 はんぶん きたよ！ 4644キロ。 まだ はんぶん ある…！'],
-  [5280, '💧 バイカルこが みえてきた！ せかいで いちばん ふかい みずうみ（1642メートル）。 ちきゅうの みずうみの みずの やく 5ぶんの1が ここに ある！'],
-  [5520, '🐎 バイカルこと おわかれ。 ブリヤートの そうげんに はいったよ。'],
-  [6500, '🌲 アムールの もり。 えきと えきの あいだが とても ながいよ。'],
-  [9250, '🌊 うみが みえた！ にほんかいの わん だよ。 もうすぐ ゴール！']
-];
-// けしきの パラメータ（km ごとに なめらかに かわる）
-const RK = [
-  [0, { forest: .45, birch: .7, village: .35, hill: .12, mtn: 0, steppe: 0, lake: 0, field: .55, city: 0 }],
-  [1100, { forest: .6, birch: .6, village: .22, hill: .2, mtn: .1, field: .4 }],
-  [1350, { forest: .8, birch: .3, village: .14, hill: .6, mtn: .6, field: .15 }],
-  [1800, { forest: .65, birch: .45, hill: .45, mtn: .35, field: .25 }],
-  [1950, { forest: .45, birch: .92, village: .2, hill: .04, mtn: 0, field: .55 }],
-  [3300, { forest: .5, birch: .85, hill: .1, field: .5 }],
-  [3600, { forest: .9, birch: .25, village: .08, hill: .5, mtn: .3, field: .08 }],
-  [5000, { forest: .9, birch: .2, hill: .65, mtn: .55 }],
-  [5260, { forest: .75, birch: .2, hill: .7, mtn: .8, lake: 0 }],
-  [5290, { forest: .3, hill: .25, mtn: 1, lake: 1, village: .12 }],
-  [5490, { forest: .3, hill: .25, mtn: .9, lake: 1 }],
-  [5520, { forest: .35, birch: .3, steppe: .7, hill: .6, mtn: .5, lake: 0, village: .18, field: .2 }],
-  [6300, { forest: .45, steppe: .5, hill: .6 }],
-  [6500, { forest: .88, birch: .3, steppe: 0, hill: .6, mtn: .4, village: .07, field: .05 }],
-  [7650, { forest: .55, birch: .5, hill: .2, mtn: .1, village: .2, field: .6 }],
-  [8600, { forest: .65, birch: .45, hill: .45, mtn: .3, field: .3 }],
-  [9235, { forest: .5, hill: .45, mtn: .3, lake: 0, village: .3 }],
-  [9255, { forest: .35, hill: .4, lake: 1, village: .35 }],
-  [9400, { lake: 1 }]
-];
-(function fillRK() { let prev = {}; for (const r of RK) { r[1] = Object.assign({}, prev, r[1]); prev = r[1]; } })();
+let MULTI_TZ = false, LAT = 55;
+let ROUTE, ST, TZ, RIVERS, TUNNELS, NOTES, RK, TOTAL, START_MIN, TSCALE = 1, CITY_R = 25, PNOW = null;
+const RK_DEF = { forest: 0, birch: 0, village: 0, hill: 0, mtn: 0, steppe: 0, lake: 0, field: 0, desert: 0, pond: 0, elev: 0, rice: 0, flags: 0 };
+function routeHours(r) { const st = r.st; return st[st.length - 1].km / r.speed + st.reduce((a, x) => a + (x.stop || 0), 0) / 60; }
+function setRoute(id) {
+  ROUTE = ROUTES.find(r => r.id === id) || ROUTES[0];
+  ST = ROUTE.st; TZ = ROUTE.tz; RIVERS = ROUTE.rivers || []; NOTES = ROUTE.notes || [];
+  TUNNELS = (ROUTE.tunnels || []).map(t => Array.isArray(t) ? { km: t[0], len: t[1] } : { km: t, len: 150 });
+  let prev = Object.assign({}, RK_DEF);
+  RK = ROUTE.rk.map(([k, o]) => { prev = Object.assign({}, prev, o); return [k, prev]; });
+  if (RK.length < 2) RK.push([1e9, RK[0][1]]);
+  TOTAL = ST[ST.length - 1].km; START_MIN = ROUTE.start;
+  TSCALE = Math.min(1, Math.pow(routeHours(ROUTE) / 139, 0.7));
+  MULTI_TZ = new Set(TZ.map(t => t[1])).size > 1;
+  LAT = Math.abs(ST.reduce((a, x) => a + x.lat, 0) / ST.length);
+  CITY_R = Math.min(25, TOTAL * 0.012);
+  mapBounds();
+  if (window.V3 && V3.reset) V3.reset();
+}
+function snowy() { return !!(G && G.season === 'winter' && ROUTE.snow !== false); }
+function fmtAbs(d) { d = Math.abs(d); const h = Math.floor(d), m = Math.round((d - h) * 60); return (h ? h + 'じかん' : '') + (m ? m + 'ぷん' : '') || '0じかん'; }
+function fmtOff(o) { return o === 0 ? '±0' : (o > 0 ? '＋' : '−') + fmtAbs(o); }
 function P(km) {
   let i = 0; while (i < RK.length - 2 && RK[i + 1][0] <= km) i++;
   const [k0, a] = RK[i], [k1, b] = RK[i + 1];
   const t = Math.max(0, Math.min(1, (km - k0) / (k1 - k0)));
   const o = {}; for (const k in a) o[k] = a[k] + (b[k] - a[k]) * t;
   // おおきな まちの ちかくは ビルが ふえる
-  let c = 0; for (const s of ST) { const d = Math.abs(km - s.km); if (d < 25) c = Math.max(c, 1 - d / 25); }
+  let c = 0; for (const s of ST) { const d = Math.abs(km - s.km); if (d < CITY_R) c = Math.max(c, 1 - d / CITY_R); }
   o.city = c; return o;
 }
 function tzAt(km) { let o = 0; for (const [k, v] of TZ) if (km >= k) o = v; return o; }
@@ -327,12 +289,11 @@ function tzAt(km) { let o = 0; for (const [k, v] of TZ) if (km >= k) o = v; retu
    じょうたい
    ========================================================= */
 const SPEEDS = [60, 480, 2400]; // ゲームの びょう / ほんとうの 1びょう
-const START_MIN = 13 * 60 + 20;  // モスクワ 13:20 しゅっぱつ
 const STOP_SEC = 15;
 const SAVE_KEY = 'siberia-tetsudo-v1';
 let G = null;
 function newGame(season) {
-  return { km: 0, min: 0, season, next: 1, stamps: {}, bought: {}, shelf: [], tea: 1, done: false };
+  return { route: ROUTE.id, km: 0, min: 0, season, next: 1, stamps: {}, bought: {}, shelf: [], tea: 1, done: false };
 }
 function save() { try { if (G) localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) {} }
 function load() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s.km === 'number') return s; } catch (e) {} return null; }
@@ -428,8 +389,21 @@ function setRumble() {
 /* =========================================================
    ちず（SVG）
    ========================================================= */
-const BAIKAL = [[103.8, 51.6], [104.8, 51.45], [106.0, 52.2], [107.3, 52.9], [108.5, 53.6], [109.4, 54.6], [109.7, 55.6], [109.3, 55.85], [108.8, 55.1], [107.8, 54.2], [106.6, 53.4], [105.3, 52.6], [104.3, 51.95]];
-function proj(lon, lat, big) { const h = big ? 330 : 190; return [20 + (lon - 36) / (137 - 36) * 960, 12 + (59.6 - lat) / (59.6 - 42.6) * (h - 24)]; }
+let MAPB = null;
+function mapBounds() {
+  const pts = ST.map(x => [x.lon, x.lat]);
+  let lo0 = Math.min(...pts.map(p => p[0])), lo1 = Math.max(...pts.map(p => p[0])), la0 = Math.min(...pts.map(p => p[1])), la1 = Math.max(...pts.map(p => p[1]));
+  const pad = Math.max(lo1 - lo0, la1 - la0) * 0.06 + 0.05;
+  lo0 -= pad; lo1 += pad; la0 -= pad; la1 += pad;
+  const k = Math.cos((la0 + la1) / 2 * Math.PI / 180);
+  MAPB = { cx: (lo0 + lo1) / 2, cy: (la0 + la1) / 2, w: (lo1 - lo0) * k, h: la1 - la0, k };
+}
+function proj(lon, lat, big) {
+  const h = big ? 330 : 190, b = MAPB;
+  let sx = 960 / b.w, sy = (h - 28) / b.h;
+  if (sx > sy * 1.6) sx = sy * 1.6; if (sy > sx * 1.6) sy = sx * 1.6;
+  return [500 + (lon - b.cx) * b.k * sx, h / 2 - (lat - b.cy) * sy];
+}
 function trainLonLat(km) {
   for (let i = 0; i < ST.length - 1; i++) {
     const a = ST[i], b = ST[i + 1];
@@ -443,17 +417,16 @@ function mapSVG(big) {
   let done = []; for (const s of ST) { if (s.km <= G.km) done.push(proj(s.lon, s.lat, big)); }
   done.push(proj(...trainLonLat(G.km), big));
   const [tx, ty] = proj(...trainLonLat(G.km), big);
-  const bk = BAIKAL.map(p => proj(p[0], p[1], big).join(',')).join(' ');
-  const [ux] = proj(59.7, 50, big);
   let s = `<svg viewBox="0 0 1000 ${h}" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">`;
   s += `<rect width="1000" height="${h}" fill="#14233a"/>`;
-  s += `<line x1="${ux}" y1="0" x2="${ux}" y2="${h}" stroke="#ffd98a" stroke-dasharray="6 6" opacity=".6"/>`;
-  s += `<text x="${ux - 8}" y="${h - 8}" fill="#ffd98a" font-size="${big ? 16 : 20}" text-anchor="end">ヨーロッパ</text><text x="${ux + 8}" y="${h - 8}" fill="#ffd98a" font-size="${big ? 16 : 20}">アジア</text>`;
-  s += `<polygon points="${bk}" fill="#4cc9f0"/>`;
-  if (big) {
-    const [bx, by] = proj(110.2, 54.6, big); s += `<text x="${bx}" y="${by}" fill="#8fd8f5" font-size="14">バイカルこ</text>`;
-    const [jx, jy] = proj(132.5, 43.2, big); s += `<text x="${jx}" y="${jy + 22}" fill="#8fd8f5" font-size="14" text-anchor="middle">にほんかい</text>`;
+  const ml = ROUTE.mapLine;
+  if (ml) {
+    const [ux] = proj(ml.lon, MAPB.cy, big);
+    s += `<line x1="${ux}" y1="0" x2="${ux}" y2="${h}" stroke="#ffd98a" stroke-dasharray="6 6" opacity=".6"/>`;
+    s += `<text x="${ux - 8}" y="${h - 8}" fill="#ffd98a" font-size="${big ? 16 : 20}" text-anchor="end">${ml.l}</text><text x="${ux + 8}" y="${h - 8}" fill="#ffd98a" font-size="${big ? 16 : 20}">${ml.r}</text>`;
   }
+  for (const lk of (ROUTE.lakes || [])) s += `<polygon points="${lk.map(p => proj(p[0], p[1], big).join(',')).join(' ')}" fill="#4cc9f0"/>`;
+  if (big) for (const [lo, la, t] of (ROUTE.mapLabels || [])) { const [lx, ly] = proj(lo, la, big); s += `<text x="${lx}" y="${ly}" fill="#8fd8f5" font-size="14" text-anchor="middle">${t}</text>`; }
   s += `<polyline points="${pts}" fill="none" stroke="#5a6b85" stroke-width="${big ? 5 : 7}" stroke-linejoin="round"/>`;
   s += `<polyline points="${done.map(p => p.join(',')).join(' ')}" fill="none" stroke="#ffd166" stroke-width="${big ? 5 : 7}" stroke-linejoin="round"/>`;
   ST.forEach((st, i) => {
@@ -506,7 +479,8 @@ function prune(cache, i0) { if (cache.size > 400) for (const k of cache.keys()) 
 function localMin() { return START_MIN + G.min + tzAt(G.km) * 60; }
 function dayness() {
   const h = ((localMin() / 60) % 24 + 24) % 24;
-  const [sr, ss] = G.season === 'winter' ? [9, 16.5] : [4.5, 21.5];
+  const A = 2.45 * Math.min(1.2, LAT / 55), half = 6.1 + (G.season === 'winter' ? -A : A);
+  const sr = 12.95 - half, ss = 12.95 + half;
   const sm = x => Math.max(0, Math.min(1, x));
   return { d: sm((h - sr + 0.6) / 1.2) * sm((ss - h + 0.6) / 1.2), h, sr, ss };
 }
@@ -516,7 +490,7 @@ function render(time) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const { x: wx, y: wy, w: ww, h: wh } = win;
   const cx = wx + ww / 2;
-  const p = P(G.km), winter = G.season === 'winter';
+  const p = P(G.km), winter = snowy(); PNOW = p;
   const day = dayness(), D = day.d;
   const night = 1 - D;
   glows = [];
@@ -587,6 +561,13 @@ function render(time) {
   const farAmp = wh * (0.04 + 0.22 * p.mtn);
   ridge(L_FAR, farAmp, hy + 2, 1, winter ? '#a9b9cc' : mix('#7c97b8', '#8aa3c0', p.lake), winter ? 0.5 : (p.mtn > 0.7 ? 0.2 : 0));
 
+  // --- めじるしの やま（ふじさん・マッターホルン など）
+  for (const pk of (ROUTE.peaks || [])) {
+    const t = (G.km - pk.km0) / (pk.km1 - pk.km0);
+    if (t < -0.2 || t > 1.2) continue;
+    const ph = wh * 0.4 * pk.h;
+    drawPeak(wx + ww * (1.1 - 1.2 * t), hy + 3, ph * 1.5 * (pk.w || 1), ph, pk, D);
+  }
   // --- みずうみ（バイカル・うみ）
   if (p.lake > 0.01) {
     ctx.globalAlpha = Math.min(1, p.lake * 1.3);
@@ -611,7 +592,7 @@ function render(time) {
   const midBase = hy + wh * 0.04 + lakeShift;
   if (p.lake < 0.95) {
     ctx.globalAlpha = 1 - p.lake;
-    const midCol = winter ? '#c9d3dc' : mix(mix('#55804a', '#a8a35c', p.steppe), '#2f5a3a', p.forest * 0.5);
+    const midCol = winter ? '#c9d3dc' : mix(mix(mix('#55804a', '#a8a35c', p.steppe), '#2f5a3a', p.forest * 0.5), ROUTE.desertCol || '#c9a46a', p.desert * 0.8);
     ridge(L_MID, hillAmp, midBase, 4, midCol, 0);
     // おかの うえの き・たてもの
     const sp = 9, i0 = Math.floor((worldM * L_MID - ww / 2 - 60) / sp), i1 = Math.ceil((worldM * L_MID + ww / 2 + 60) / sp);
@@ -645,7 +626,7 @@ function render(time) {
   // --- ちかくの じめん
   const groundTop = lerp(gy, wy + wh * 0.84, p.lake);
   {
-    const gc = winter ? '#eef3f7' : mix(mix('#6fa451', '#c9bb72', p.steppe), '#5d8f45', p.forest * 0.3);
+    const gc = winter ? '#eef3f7' : groundCol(p);
     const gg = ctx.createLinearGradient(0, groundTop, 0, wy + wh);
     gg.addColorStop(0, mix(gc, winter ? '#c9d6e0' : '#3f6b33', 0.25)); gg.addColorStop(1, gc);
     ctx.fillStyle = gg;
@@ -665,12 +646,7 @@ function render(time) {
         const depth = hash(i, 62);
         if (q.lake > 0.6 && r < 0.75) return null;
         if (r < q.forest * 0.7) return { t: hash(i, 63) < q.birch ? 'birch' : 'conifer', d: depth, h: 0.7 + hash(i, 64) * 0.6 };
-        const r2 = hash(i, 65);
-        if (r2 < q.village * 0.55) return { t: hash(i, 66) < 0.06 ? 'church' : 'house', d: depth, c: hash(i, 67) };
-        if (r2 < q.village * 0.55 + q.field * 0.12 && !winterNow()) return { t: 'hay', d: depth };
-        if (r2 < q.village * 0.55 + q.steppe * 0.06 + q.field * 0.03) return { t: hash(i, 68) < 0.5 ? 'cow' : 'horse', d: depth };
-        if (r2 < 0.9) return { t: 'bush', d: depth, h: 0.5 + hash(i, 69) * 0.5 };
-        return null;
+        return extraObj(q, hash(i, 65), hash(i, 66), hash(i, 67), depth, 0.55, 0.9);
       });
       if (!o) continue;
       const wM = i * sp;
@@ -750,7 +726,7 @@ function render(time) {
 
   if (stationS !== null && curStation) drawPlatformPeople(curStation, wy, wh, cx, winter, night);
 
-  // --- きねんひ（ヨーロッパと アジアの さかい）
+  // --- きねんひ（さかいめ・とうげ）
   for (const pc of pieces) if (pc.t === 'obelisk') {
     const x = cx + (pc.S - worldM) * L_NEAR, base = groundTop + wh * 0.18;
     if (x < wx - 100 || x > wx + ww + 100) continue;
@@ -758,7 +734,7 @@ function render(time) {
     ctx.beginPath(); ctx.moveTo(x - 12, base - 12); ctx.lineTo(x - 7, base - wh * 0.42); ctx.lineTo(x, base - wh * 0.47); ctx.lineTo(x + 7, base - wh * 0.42); ctx.lineTo(x + 12, base - 12); ctx.fill();
     ctx.fillStyle = '#c0392b'; ctx.fillRect(x - 1, base - wh * 0.42, 2, wh * 0.3);
     ctx.fillStyle = '#2b2118'; ctx.font = `bold ${Math.max(10, wh * 0.035)}px sans-serif`; ctx.textAlign = 'right';
-    ctx.fillText('ЕВРОПА', x - 16, base - wh * 0.2); ctx.textAlign = 'left'; ctx.fillText('АЗИЯ', x + 16, base - wh * 0.2);
+    ctx.fillText(pc.l || '', x - 16, base - wh * 0.2); ctx.textAlign = 'left'; ctx.fillText(pc.r || '', x + 16, base - wh * 0.2);
   }
 
   // --- すれちがう かもつれっしゃ
@@ -825,7 +801,48 @@ function render(time) {
 
   drawInterior(night, time);
 }
-function winterNow() { return G && G.season === 'winter'; }
+function drawPeak(x, base, w, h, pk, D) {
+  if (x < -w || x > W + w) return;
+  const winter = snowy();
+  ctx.save();
+  ctx.beginPath();
+  if (pk.fuji) {
+    ctx.moveTo(x - w / 2, base); ctx.quadraticCurveTo(x - w * 0.22, base - h * 0.5, x - w * 0.07, base - h);
+    ctx.lineTo(x + w * 0.07, base - h); ctx.quadraticCurveTo(x + w * 0.22, base - h * 0.5, x + w / 2, base);
+  } else {
+    ctx.moveTo(x - w / 2, base); ctx.lineTo(x - w * 0.14, base - h * 0.58); ctx.lineTo(x - w * 0.03, base - h);
+    ctx.lineTo(x + w * 0.05, base - h * 0.93); ctx.lineTo(x + w * 0.2, base - h * 0.5); ctx.lineTo(x + w / 2, base);
+  }
+  ctx.closePath();
+  ctx.fillStyle = mix('#1b2540', pk.fuji ? '#5a78aa' : '#6f7c8a', D); ctx.fill();
+  ctx.clip();
+  const cap = h * (winter ? 0.7 : (pk.fuji ? 0.3 : 0.42));
+  ctx.fillStyle = mix('#5a647c', '#f6f9fc', D);
+  ctx.beginPath(); ctx.moveTo(x - w, base - h + cap);
+  for (let k = 0; k <= 14; k++) ctx.lineTo(x - w / 2 + k * w / 14, base - h + cap * (k % 2 ? 1.08 : 0.8));
+  ctx.lineTo(x + w, base - h + cap); ctx.lineTo(x + w, base - h - 20); ctx.lineTo(x - w, base - h - 20); ctx.fill();
+  ctx.fillStyle = 'rgba(10,15,40,.2)'; ctx.beginPath(); ctx.moveTo(x + w * 0.02, base - h - 4); ctx.lineTo(x + w / 2, base); ctx.lineTo(x + w * 0.1, base); ctx.fill();
+  ctx.restore();
+}
+function groundCol(p) {
+  let c = mix(mix('#6fa451', '#c9bb72', p.steppe), '#5d8f45', p.forest * 0.3);
+  c = mix(c, ROUTE.desertCol || '#c9a46a', p.desert);
+  return mix(c, '#86bf5c', p.rice * 0.5);
+}
+// き いがいの もの（いえ・どうぶつ・くら・いけ…）を きめる。 まど と 3D で おなじ きまり
+function extraObj(q, r2, a, b, depth, vk, bushP) {
+  let acc = q.village * vk;
+  if (r2 < acc) return { t: a < (ROUTE.church === 'onion' ? 0.06 : 0.03) && ROUTE.church !== 'none' ? 'church' : 'house', d: depth, c: b };
+  if (r2 < (acc += q.elev * 0.09)) return { t: 'elev', d: depth, c: b };
+  if (r2 < (acc += q.flags * 0.1)) return { t: 'flags', d: depth, c: b };
+  if (r2 < (acc += q.pond * 0.14)) return { t: 'pond', d: depth, h: 0.6 + b * 0.8 };
+  if (r2 < (acc += q.field * 0.12 * (1 - q.rice)) && !snowy()) return { t: 'hay', d: depth };
+  const an = ROUTE.animals || [];
+  if (an.length && r2 < (acc += q.steppe * 0.06 + q.field * 0.03 + q.desert * 0.04)) return { t: an[Math.floor(a * an.length)], d: depth, c: b };
+  if (r2 < bushP) return { t: 'bush', d: depth, h: 0.5 + b * 0.5 };
+  return null;
+}
+function winterNow() { return snowy(); }
 function blockedNear(wM) {
   if (stationS !== null && wM > stationS - 45 && wM < stationS + 320) return true;
   for (const pc of pieces) if ((pc.t === 'bridge' || pc.t === 'tunnel') && wM > pc.S - 5 && wM < pc.S + pc.len + 5) return true;
@@ -846,20 +863,20 @@ function drawNear(o, x, base, s, winter, night, i) {
       break;
     }
     case 'birch': {
-      ctx.fillStyle = '#f2f0ea'; ctx.fillRect(x - s * 0.025, base - s * 0.85, s * 0.05, s * 0.85);
+      ctx.fillStyle = ROUTE.trunk || '#f2f0ea'; ctx.fillRect(x - s * 0.025, base - s * 0.85, s * 0.05, s * 0.85);
       ctx.fillStyle = '#222';
-      for (let k = 0; k < 6; k++) ctx.fillRect(x - s * 0.025, base - s * (0.1 + k * 0.12 + hash(i, 90 + k) * 0.05), s * 0.03, s * 0.012);
+      if (!ROUTE.trunk) for (let k = 0; k < 6; k++) ctx.fillRect(x - s * 0.025, base - s * (0.1 + k * 0.12 + hash(i, 90 + k) * 0.05), s * 0.03, s * 0.012);
       if (winter) {
         ctx.strokeStyle = 'rgba(90,80,75,.8)'; ctx.lineWidth = 1;
         for (let k = 0; k < 7; k++) { const y = base - s * (0.45 + k * 0.06); const dir = k % 2 ? 1 : -1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dir * s * 0.18, y - s * 0.14); ctx.stroke(); }
       } else {
-        ctx.fillStyle = hash(i, 81) < 0.5 ? '#86b84f' : '#9cc95a';
+        ctx.fillStyle = ROUTE.leaf ? mix(ROUTE.leaf, '#6f8f62', hash(i, 81) * 0.5) : (hash(i, 81) < 0.5 ? '#86b84f' : '#9cc95a');
         for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(x + (hash(i, 82 + k) - 0.5) * s * 0.25, base - s * (0.65 + k * 0.08), s * 0.16, s * 0.13, 0, 0, 7); ctx.fill(); }
       }
       break;
     }
     case 'bush': {
-      ctx.fillStyle = winter ? '#e1e8ee' : '#4f7d3a';
+      ctx.fillStyle = winter ? '#e1e8ee' : mix('#4f7d3a', '#8f8a4e', PNOW ? Math.min(1, PNOW.desert + PNOW.steppe * 0.4) : 0);
       ctx.beginPath(); ctx.ellipse(x, base - s * 0.05 * o.h, s * 0.12 * o.h, s * 0.07 * o.h, 0, 0, 7); ctx.fill();
       break;
     }
@@ -868,15 +885,73 @@ function drawNear(o, x, base, s, winter, night, i) {
       ctx.fillRect(x - s * 0.12, base - s * 0.08, s * 0.24, s * 0.08);
       break;
     }
-    case 'cow': case 'horse': {
-      const k = s * 0.12, c = o.t === 'cow' ? '#f4f1ea' : '#7a4b2a';
-      ctx.fillStyle = c; ctx.fillRect(x - k, base - k * 1.0, k * 2, k * 0.7);
-      ctx.fillRect(x - k * 0.9, base - k * 0.35, k * 0.18, k * 0.35); ctx.fillRect(x + k * 0.7, base - k * 0.35, k * 0.18, k * 0.35);
-      ctx.fillRect(x + k * 0.9, base - k * (o.t === 'horse' ? 1.5 : 1.15), k * 0.45, k * 0.4);
+    case 'cow': case 'horse': case 'deer': case 'bison': case 'goat': case 'yak': case 'antelope': case 'sheep': {
+      const A = { cow: ['#f4f1ea', 1, 1.15], horse: ['#7a4b2a', 1, 1.5], deer: ['#94643a', 0.8, 1.5], bison: ['#4a3222', 1.15, 1.05], goat: ['#e8e2d6', 0.6, 1.3], yak: ['#2b2420', 1.1, 1.05], antelope: ['#c9a26b', 0.75, 1.45], sheep: ['#f2efe8', 0.7, 1.0] }[o.t];
+      const k = s * 0.12 * A[1], thin = o.t === 'deer' || o.t === 'antelope' || o.t === 'goat';
+      ctx.fillStyle = A[0];
+      if (o.t === 'sheep') { ctx.beginPath(); ctx.ellipse(x, base - k * 0.7, k * 1.05, k * 0.5, 0, 0, 7); ctx.fill(); }
+      else ctx.fillRect(x - k, base - k * 1.0, k * 2, k * 0.7);
+      ctx.fillRect(x - k * 0.9, base - k * 0.35, k * (thin ? 0.12 : 0.18), k * 0.35); ctx.fillRect(x + k * 0.7, base - k * 0.35, k * (thin ? 0.12 : 0.18), k * 0.35);
+      if (o.t === 'bison' || o.t === 'yak') { ctx.beginPath(); ctx.ellipse(x + k * 0.45, base - k * 0.95, k * 0.6, k * 0.45, 0, 0, 7); ctx.fill(); }
+      if (o.t === 'yak') ctx.fillRect(x - k, base - k * 0.45, k * 2, k * 0.22);
+      ctx.fillStyle = o.t === 'sheep' ? '#333' : A[0];
+      ctx.fillRect(x + k * 0.9, base - k * A[2], k * 0.45, k * 0.4);
       if (o.t === 'cow') { ctx.fillStyle = '#222'; ctx.fillRect(x - k * 0.4, base - k * 0.9, k * 0.5, k * 0.35); }
+      if (o.t === 'deer' || o.t === 'goat' || o.t === 'yak' || o.t === 'bison' || o.t === 'antelope') {
+        ctx.strokeStyle = o.t === 'deer' ? '#5a3c22' : '#d9d0bf'; ctx.lineWidth = Math.max(1, k * 0.08);
+        const hx = x + k * 1.1, hy2 = base - k * A[2];
+        ctx.beginPath(); ctx.moveTo(hx, hy2); ctx.lineTo(hx - k * 0.15, hy2 - k * (o.t === 'antelope' ? 0.6 : 0.35));
+        if (o.t === 'deer') { ctx.moveTo(hx - k * 0.08, hy2 - k * 0.2); ctx.lineTo(hx + k * 0.15, hy2 - k * 0.45); }
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'roo': {
+      const k = s * 0.12;
+      ctx.fillStyle = '#a8673a';
+      ctx.beginPath(); ctx.ellipse(x, base - k * 0.75, k * 0.42, k * 0.7, -0.35, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + k * 0.38, base - k * 1.55, k * 0.22, k * 0.15, 0.3, 0, 7); ctx.fill();
+      ctx.fillRect(x + k * 0.3, base - k * 1.85, k * 0.07, k * 0.22);
+      ctx.fillRect(x - k * 0.15, base - k * 0.12, k * 0.75, k * 0.12);
+      ctx.strokeStyle = '#a8673a'; ctx.lineWidth = Math.max(2, k * 0.16); ctx.beginPath(); ctx.moveTo(x - k * 0.25, base - k * 0.35); ctx.lineTo(x - k * 1.1, base - k * 0.02); ctx.stroke();
+      break;
+    }
+    case 'emu': {
+      const k = s * 0.12;
+      ctx.fillStyle = '#4b3b2c'; ctx.beginPath(); ctx.ellipse(x, base - k * 1.0, k * 0.6, k * 0.38, 0, 0, 7); ctx.fill();
+      ctx.fillRect(x + k * 0.35, base - k * 1.9, k * 0.13, k * 0.9);
+      ctx.fillStyle = '#5b7a8c'; ctx.beginPath(); ctx.ellipse(x + k * 0.45, base - k * 1.95, k * 0.15, k * 0.1, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#6b5a48'; ctx.lineWidth = Math.max(1, k * 0.07);
+      ctx.beginPath(); ctx.moveTo(x - k * 0.1, base - k * 0.7); ctx.lineTo(x - k * 0.2, base); ctx.moveTo(x + k * 0.1, base - k * 0.7); ctx.lineTo(x + k * 0.15, base); ctx.stroke();
+      break;
+    }
+    case 'pond': {
+      const pw = s * 0.45 * o.h;
+      ctx.fillStyle = winter ? '#d4e3ee' : '#4f8fbf'; ctx.beginPath(); ctx.ellipse(x, base - s * 0.01, pw, s * 0.045 * o.h, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x - pw * 0.4, base - s * 0.02, pw * 0.5, 2);
+      break;
+    }
+    case 'elev': {
+      const w = s * 0.22, h = s * (0.8 + o.c * 0.3);
+      ctx.fillStyle = mix('#cfcac0', '#e6dfd2', o.c);
+      for (let k = 0; k < 3; k++) { ctx.fillRect(x - w * 1.5 + k * w, base - h, w * 0.92, h); ctx.beginPath(); ctx.ellipse(x - w * 1.04 + k * w, base - h, w * 0.46, w * 0.12, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = mix('#b8b0a2', '#8c4a3a', o.c < 0.4 ? 0.8 : 0); ctx.fillRect(x + w * 1.4, base - h * 1.15, w * 0.9, h * 1.15);
+      ctx.beginPath(); ctx.moveTo(x + w * 1.4, base - h * 1.15); ctx.lineTo(x + w * 1.85, base - h * 1.28); ctx.lineTo(x + w * 2.3, base - h * 1.15); ctx.fill();
+      break;
+    }
+    case 'flags': {
+      const h = s * 0.5, w = s * 1.1, cols = ['#2a6fdb', '#ffffff', '#d62828', '#2a9d4f', '#f2c14e'];
+      ctx.fillStyle = '#5a4632'; ctx.fillRect(x - w / 2, base - h, 3, h); ctx.fillRect(x + w / 2, base - h * 0.7, 3, h * 0.7);
+      ctx.strokeStyle = 'rgba(80,60,40,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - w / 2, base - h); ctx.quadraticCurveTo(x, base - h * 0.55, x + w / 2, base - h * 0.7); ctx.stroke();
+      const wave = Math.sin(performance.now() / 300 + i) * 2;
+      for (let k = 1; k < 12; k++) {
+        const t = k / 12, fx = x - w / 2 + w * t, fy = (1 - t) * (1 - t) * (base - h) + 2 * (1 - t) * t * (base - h * 0.55) + t * t * (base - h * 0.7);
+        ctx.fillStyle = cols[k % 5]; ctx.fillRect(fx - s * 0.03, fy, s * 0.06, s * 0.08 + wave * (k % 2 ? 1 : -1) * 0.5);
+      }
       break;
     }
     case 'house': {
+      if (ROUTE.house !== 'izba') { drawHouse(o, x, base, s, winter, night); break; }
       const w = s * 0.42, h = s * 0.26, cols = ['#7b5534', '#8a6040', '#5e7f9a', '#9a6b4f', '#6b8f5e'];
       ctx.fillStyle = cols[Math.floor(o.c * cols.length)]; ctx.fillRect(x - w / 2, base - h, w, h);
       ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1;
@@ -895,6 +970,7 @@ function drawNear(o, x, base, s, winter, night, i) {
       break;
     }
     case 'church': {
+      if (ROUTE.church !== 'onion') { drawChurch(o, x, base, s, winter, night); break; }
       const w = s * 0.3, h = s * 0.45;
       ctx.fillStyle = '#f4efe6'; ctx.fillRect(x - w / 2, base - h, w, h);
       ctx.fillRect(x - w * 0.18, base - h - s * 0.15, w * 0.36, s * 0.15);
@@ -904,6 +980,81 @@ function drawNear(o, x, base, s, winter, night, i) {
       ctx.fillStyle = '#d9a62e'; ctx.fillRect(x - 1, base - h - s * 0.45, 2, s * 0.1); ctx.fillRect(x - 5, base - h - s * 0.42, 10, 2);
       break;
     }
+  }
+}
+
+function drawHouse(o, x, base, s, winter, night) {
+  const st = ROUTE.house, lit = night > 0.45 && o.c > 0.25;
+  const win2 = (wx, wy, ww, wh) => { ctx.fillStyle = lit ? '#ffd27a' : '#2a3a4a'; ctx.fillRect(wx, wy, ww, wh); if (lit) glows.push([wx + ww / 2, wy + wh / 2, 2.5]); };
+  if (st === 'barn') {
+    const w = s * 0.5, h = s * 0.3, red = o.c < 0.6;
+    ctx.fillStyle = red ? '#a8322b' : '#f1ede4'; ctx.fillRect(x - w / 2, base - h, w, h);
+    ctx.fillStyle = winter ? '#f5f8fa' : '#4d4d52';
+    ctx.beginPath(); ctx.moveTo(x - w * 0.56, base - h); ctx.lineTo(x - w * 0.4, base - h - s * 0.12); ctx.lineTo(x, base - h - s * 0.19); ctx.lineTo(x + w * 0.4, base - h - s * 0.12); ctx.lineTo(x + w * 0.56, base - h); ctx.fill();
+    ctx.strokeStyle = red ? '#f1ede4' : '#8a8a8a'; ctx.lineWidth = 2; ctx.strokeRect(x - w * 0.14, base - h * 0.75, w * 0.28, h * 0.75);
+    ctx.beginPath(); ctx.moveTo(x - w * 0.14, base - h * 0.75); ctx.lineTo(x + w * 0.14, base); ctx.moveTo(x + w * 0.14, base - h * 0.75); ctx.lineTo(x - w * 0.14, base); ctx.stroke();
+    win2(x + w * 0.24, base - h * 0.7, w * 0.12, h * 0.25);
+    if (o.c > 0.75) { ctx.fillStyle = '#b9bcc0'; ctx.fillRect(x + w * 0.62, base - h * 1.6, w * 0.2, h * 1.6); ctx.beginPath(); ctx.ellipse(x + w * 0.72, base - h * 1.6, w * 0.1, w * 0.06, 0, Math.PI, 0); ctx.fill(); }
+  } else if (st === 'chalet') {
+    const w = s * 0.5, h = s * 0.3;
+    ctx.fillStyle = '#f2efe8'; ctx.fillRect(x - w / 2, base - h * 0.4, w, h * 0.4);
+    ctx.fillStyle = o.c < 0.5 ? '#7a4a28' : '#8b5a33'; ctx.fillRect(x - w / 2, base - h, w, h * 0.6);
+    ctx.fillStyle = winter ? '#f5f8fa' : '#5b4636';
+    ctx.beginPath(); ctx.moveTo(x - w * 0.68, base - h + 2); ctx.lineTo(x, base - h - s * 0.16); ctx.lineTo(x + w * 0.68, base - h + 2); ctx.fill();
+    for (const dx of [-0.3, 0.08]) { win2(x + dx * w, base - h * 0.85, w * 0.2, h * 0.28); if (!winter) { ctx.fillStyle = '#e63946'; ctx.fillRect(x + dx * w - 2, base - h * 0.55, w * 0.2 + 4, h * 0.08); } }
+    ctx.fillStyle = '#5b3a22'; ctx.fillRect(x - w / 2, base - h * 0.42, w, 3);
+  } else if (st === 'tin') {
+    const w = s * 0.5, h = s * 0.22;
+    ctx.fillStyle = o.c < 0.5 ? '#efe6d2' : '#d8c9a8'; ctx.fillRect(x - w / 2, base - h, w, h);
+    ctx.fillStyle = '#9aa3a9'; ctx.beginPath(); ctx.moveTo(x - w * 0.62, base - h * 0.85); ctx.lineTo(x - w * 0.3, base - h - s * 0.12); ctx.lineTo(x + w * 0.3, base - h - s * 0.12); ctx.lineTo(x + w * 0.62, base - h * 0.85); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+    for (let k = -5; k <= 5; k++) { ctx.beginPath(); ctx.moveTo(x + k * w * 0.1, base - h - s * 0.11); ctx.lineTo(x + k * w * 0.12, base - h * 0.88); ctx.stroke(); }
+    ctx.fillStyle = '#7a6a55'; for (const dx of [-0.5, -0.1, 0.3, 0.5]) ctx.fillRect(x + dx * w - 1, base - h * 0.85, 2, h * 0.85);
+    win2(x - w * 0.25, base - h * 0.7, w * 0.16, h * 0.35); win2(x + w * 0.1, base - h * 0.7, w * 0.16, h * 0.35);
+    if (o.c > 0.7) { ctx.fillStyle = '#6c7378'; ctx.fillRect(x + w * 0.7, base - s * 0.45, 3, s * 0.45); ctx.beginPath(); ctx.arc(x + w * 0.7, base - s * 0.45, s * 0.08, 0, 7); ctx.strokeStyle = '#6c7378'; ctx.stroke(); }
+  } else if (st === 'tibet') {
+    const w = s * 0.46, h = s * 0.28;
+    ctx.fillStyle = o.c < 0.7 ? '#f3eee4' : '#a3423a'; ctx.beginPath(); ctx.moveTo(x - w / 2, base); ctx.lineTo(x - w * 0.46, base - h); ctx.lineTo(x + w * 0.46, base - h); ctx.lineTo(x + w / 2, base); ctx.fill();
+    ctx.fillStyle = '#5a2e22'; ctx.fillRect(x - w * 0.48, base - h - s * 0.03, w * 0.96, s * 0.03);
+    for (const dx of [-0.3, 0.1]) { ctx.fillStyle = '#1c1c1c'; ctx.beginPath(); ctx.moveTo(x + dx * w - 3, base - h * 0.35); ctx.lineTo(x + dx * w + w * 0.04, base - h * 0.8); ctx.lineTo(x + dx * w + w * 0.18, base - h * 0.8); ctx.lineTo(x + dx * w + w * 0.22 + 3, base - h * 0.35); ctx.fill(); win2(x + dx * w + 1, base - h * 0.72, w * 0.18, h * 0.3); }
+    const cols = ['#2a6fdb', '#ffffff', '#d62828', '#2a9d4f', '#f2c14e'];
+    for (let k = 0; k < 5; k++) { ctx.fillStyle = cols[k]; ctx.fillRect(x + w * 0.38, base - h - s * 0.2 + k * s * 0.03, s * 0.05, s * 0.03); }
+    ctx.fillStyle = '#5a4632'; ctx.fillRect(x + w * 0.36, base - h - s * 0.22, 2, s * 0.22);
+  } else if (st === 'jp') {
+    const w = s * 0.46, h = s * 0.24, two = o.c > 0.5;
+    const hh = two ? h * 1.5 : h;
+    ctx.fillStyle = o.c < 0.3 ? '#efe9dc' : (o.c < 0.65 ? '#e3dccd' : '#d2cbbf'); ctx.fillRect(x - w / 2, base - hh, w, hh);
+    ctx.fillStyle = winter ? '#eef2f5' : (o.c < 0.4 ? '#3f4752' : (o.c < 0.7 ? '#5b4a3c' : '#2f4b6b'));
+    ctx.beginPath(); ctx.moveTo(x - w * 0.62, base - hh); ctx.lineTo(x - w * 0.3, base - hh - s * 0.12); ctx.lineTo(x + w * 0.3, base - hh - s * 0.12); ctx.lineTo(x + w * 0.62, base - hh); ctx.fill();
+    if (two) { ctx.fillRect(x - w * 0.58, base - h * 0.75, w * 1.16, s * 0.025); }
+    win2(x - w * 0.3, base - hh * 0.8, w * 0.22, hh * 0.25); win2(x + w * 0.08, base - hh * 0.8, w * 0.22, hh * 0.25);
+    if (two) { win2(x - w * 0.3, base - hh * 0.38, w * 0.22, hh * 0.2); }
+    ctx.fillStyle = '#4b3b2c'; ctx.fillRect(x + w * 0.12, base - hh * 0.4, w * 0.16, hh * 0.4);
+  }
+}
+function drawChurch(o, x, base, s, winter, night) {
+  const st = ROUTE.church;
+  if (st === 'steeple') {
+    const w = s * 0.34, h = s * 0.32;
+    ctx.fillStyle = '#f4f1ea'; ctx.fillRect(x - w / 2, base - h, w, h);
+    ctx.fillStyle = winter ? '#f5f8fa' : '#5a5d66'; ctx.beginPath(); ctx.moveTo(x - w * 0.6, base - h); ctx.lineTo(x, base - h - s * 0.12); ctx.lineTo(x + w * 0.6, base - h); ctx.fill();
+    ctx.fillStyle = '#f4f1ea'; ctx.fillRect(x - w * 0.62, base - h * 1.5, w * 0.3, h * 1.5);
+    ctx.fillStyle = '#5a5d66'; ctx.beginPath(); ctx.moveTo(x - w * 0.66, base - h * 1.5); ctx.lineTo(x - w * 0.47, base - h * 1.5 - s * 0.32); ctx.lineTo(x - w * 0.28, base - h * 1.5); ctx.fill();
+    ctx.fillStyle = '#4a6fa5'; ctx.fillRect(x - w * 0.15, base - h * 0.7, w * 0.1, h * 0.4); ctx.fillRect(x + w * 0.15, base - h * 0.7, w * 0.1, h * 0.4);
+  } else if (st === 'pagoda') {
+    const w = s * 0.32;
+    ctx.fillStyle = '#b5452f'; ctx.fillRect(x - w * 0.25, base - s * 0.62, w * 0.5, s * 0.62);
+    for (let k = 0; k < 3; k++) {
+      const y = base - s * (0.18 + k * 0.17), rw = w * (0.85 - k * 0.15);
+      ctx.fillStyle = winter ? '#eef2f5' : '#3a3f47'; ctx.beginPath(); ctx.moveTo(x - rw, y + 4); ctx.quadraticCurveTo(x - rw * 0.4, y - s * 0.02, x - rw * 0.25, y - s * 0.07); ctx.lineTo(x + rw * 0.25, y - s * 0.07); ctx.quadraticCurveTo(x + rw * 0.4, y - s * 0.02, x + rw, y + 4); ctx.fill();
+    }
+    ctx.fillStyle = '#c9a227'; ctx.fillRect(x - 1.5, base - s * 0.86, 3, s * 0.2);
+  } else if (st === 'stupa') {
+    const w = s * 0.34;
+    ctx.fillStyle = '#f4f1ea'; ctx.fillRect(x - w / 2, base - s * 0.1, w, s * 0.1); ctx.fillRect(x - w * 0.38, base - s * 0.18, w * 0.76, s * 0.08);
+    ctx.beginPath(); ctx.arc(x, base - s * 0.18, w * 0.3, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x - w * 0.1, base - s * 0.36, w * 0.2, s * 0.06);
+    ctx.fillStyle = '#d4a72c'; ctx.beginPath(); ctx.moveTo(x - w * 0.08, base - s * 0.36); ctx.lineTo(x, base - s * 0.6); ctx.lineTo(x + w * 0.08, base - s * 0.36); ctx.fill();
   }
 }
 
@@ -997,6 +1148,7 @@ function drawPlatformPeople(st, wy, wh, cx, winter, night) {
 }
 function drawFreight(pc, wy, wh, winter, night) {
   const top = wy + wh * 0.38, bot = wy + wh * 0.97, carW = 14 * L_PASS;
+  if (pc.pax) { drawPaxTrain(pc, top, bot, carW, wh, winter, night); return; }
   for (let k = 0; k < pc.cars; k++) {
     const x = pc.x + k * carW;
     if (x > win.x + win.w + 10 || x + carW < win.x - 10) continue;
@@ -1025,6 +1177,26 @@ function drawFreight(pc, wy, wh, winter, night) {
   }
 }
 
+function drawPaxTrain(pc, top, bot, carW, wh, winter, night) {
+  const c = pc.col, hs = pc.pax === 'hs', t0 = top + (bot - top) * (hs ? 0.12 : 0.02), b0 = bot - 16;
+  for (let k = 0; k < pc.cars; k++) {
+    const x = pc.x + k * carW;
+    if (x > win.x + win.w + 10 || x + carW < win.x - 10) continue;
+    const first = k === 0, last = k === pc.cars - 1, gap = (k % 2 === 1 || last) ? 5 : 0, g0 = (k % 2 === 0) ? 5 : 0;
+    ctx.fillStyle = c.car;
+    if (hs && first) { ctx.beginPath(); ctx.moveTo(x + carW, t0); ctx.lineTo(x + carW * 0.55, t0); ctx.quadraticCurveTo(x, t0 + (b0 - t0) * 0.45, x, b0); ctx.lineTo(x + carW, b0); ctx.fill(); }
+    else if (!hs && first) { rr(x + 2, t0, carW - 2, b0 - t0, 16); ctx.fill(); }
+    else ctx.fillRect(x + g0, t0, carW - g0 - gap, b0 - t0);
+    ctx.fillStyle = c.stripe; ctx.fillRect(x + (first ? carW * (hs ? 0.3 : 0.05) : g0), t0 + (b0 - t0) * 0.68, carW - (first ? carW * (hs ? 0.3 : 0.05) : g0) - gap, (b0 - t0) * 0.08);
+    const ww = carW * 0.08, wy0 = t0 + (b0 - t0) * (c.pano ? 0.1 : 0.25), whh = (b0 - t0) * (c.pano ? 0.45 : 0.25);
+    ctx.fillStyle = night > 0.4 ? '#ffe9a8' : '#22313c';
+    if (first) { if (hs) { ctx.beginPath(); ctx.moveTo(x + carW * 0.42, t0 + 6); ctx.lineTo(x + carW * 0.6, t0 + 6); ctx.lineTo(x + carW * 0.6, t0 + (b0 - t0) * 0.3); ctx.lineTo(x + carW * 0.3, t0 + (b0 - t0) * 0.3); ctx.fill(); } else ctx.fillRect(x + 10, t0 + (b0 - t0) * 0.15, carW * 0.12, (b0 - t0) * 0.3); }
+    for (let w2 = (first ? 4 : 1); w2 < 9; w2++) ctx.fillRect(x + w2 * carW / 9.5, wy0, ww, whh);
+    if (winter) { ctx.fillStyle = '#f5f8fa'; ctx.fillRect(x + g0, t0 - 3, carW - g0 - gap, 5); }
+    ctx.fillStyle = '#151515';
+    for (const dx of [0.12, 0.88]) { ctx.beginPath(); ctx.arc(x + carW * dx, bot - 10, 11, 0, 7); ctx.fill(); }
+  }
+}
 function drawInterior(night, time) {
   const { x: wx, y: wy, w: ww, h: wh } = win;
   // かべ
@@ -1040,7 +1212,7 @@ function drawInterior(night, time) {
   const curtain = (x0, dir) => {
     for (let k = 0; k < 6; k++) {
       const x = x0 + dir * k * cw / 6;
-      ctx.fillStyle = k % 2 ? '#8b1a2b' : '#a3243a';
+      ctx.fillStyle = k % 2 ? ROUTE.curtain[0] : ROUTE.curtain[1];
       ctx.fillRect(dir > 0 ? x : x - cw / 6, 0, cw / 6 + 1, wy + wh * 0.88);
     }
     ctx.fillStyle = '#e0b44c'; ctx.fillRect(dir > 0 ? x0 + cw - 4 : x0 - cw, 0, 4, wy + wh * 0.88);
@@ -1048,7 +1220,7 @@ function drawInterior(night, time) {
   };
   curtain(wx - 12, 1); curtain(wx + ww + 12, -1);
   // うえの かざり
-  ctx.fillStyle = '#8b1a2b'; ctx.fillRect(0, 0, W, wy * 0.6 + 6);
+  ctx.fillStyle = ROUTE.curtain[0]; ctx.fillRect(0, 0, W, wy * 0.6 + 6);
   ctx.fillStyle = '#e0b44c'; for (let x = 0; x < W; x += 30) { ctx.beginPath(); ctx.arc(x + 15, wy * 0.6 + 6, 7, 0, Math.PI); ctx.fill(); }
 
   // テーブル
@@ -1109,16 +1281,17 @@ let teaRect = null;
    ========================================================= */
 function cruise() {
   const p = P(G.km);
-  let s = 70 + 12 * Math.sin(G.min / 37) + 6 * Math.sin(G.min / 11);
-  if (p.lake > 0.5) s = 55 + 5 * Math.sin(G.min / 9);
+  const sp = ROUTE.speed, t = G.min / TSCALE;
+  let s = sp * (1 + 0.17 * Math.sin(t / 37) + 0.085 * Math.sin(t / 11));
+  if (p.lake > 0.5) s = sp * (0.79 + 0.07 * Math.sin(t / 9));
   return s;
 }
 const AXLES = [0, 2.4, 17.6, 20];
 let lastClackM = 0;
 function update(dt) {
   if (mode === 'title' || mode === 'done' || paused) return;
-  let scale = sleeping ? 3600 : SPEEDS[speedIdx];
-  if (!sleeping && P(G.km).lake > 0.3) scale = Math.min(scale, 480);
+  let scale = sleeping ? 3600 : SPEEDS[speedIdx] * TSCALE;
+  if (!sleeping && P(G.km).lake > 0.3) scale = Math.min(scale, 480 * TSCALE);
   const prevM = worldM;
 
   if (mode === 'run') {
@@ -1150,7 +1323,7 @@ function update(dt) {
   } else if (mode === 'accel') {
     accelT += dt; const target = cruise();
     v = target * Math.min(1, accelT / 9) ** 1.4;
-    const gdt = dt * Math.min(scale, 240);
+    const gdt = dt * Math.min(scale, 240 * TSCALE);
     const nkm = G.km + v * gdt / 3600; events(G.km, nkm); G.km = nkm; G.min += gdt / 60;
     if (accelT >= 9) mode = 'run';
   }
@@ -1158,7 +1331,7 @@ function update(dt) {
   // けしきを うごかす
   worldM += v / 3.6 * dt;
   // ゴトン ゴトン（25m ごとの レールの つぎめ）
-  if (v > 1) for (const a of AXLES) {
+  if (v > 1 && ROUTE.clack !== false) for (const a of AXLES) {
     if (Math.floor((worldM - a) / 25) !== Math.floor((prevM - a) / 25)) { sClack(Math.min(1, 0.25 + v / 90) * (sleeping ? 0.4 : 1) * (inTunnel ? 1.4 : 1)); ripple = 1; }
   }
   ripple *= Math.pow(0.02, dt);
@@ -1167,7 +1340,7 @@ function update(dt) {
   // しーん（はし・トンネル）を おく / けす
   pieces = pieces.filter(pc => {
     if (pc.t === 'freight') {
-      pc.x -= (v / 3.6 + 22) * L_PASS * dt; pc.wx -= 22 * dt;
+      const ps = pc.sp || 22; pc.x -= (v / 3.6 + ps) * L_PASS * dt; pc.wx -= ps * dt;
       if (!pc.sounded && (!is3D() || pc.wx < worldM + 260)) { pc.sounded = true; sPass(); }
       return pc.x + pc.cars * 14 * L_PASS > win.x - 50 || pc.wx + pc.cars * 14 > worldM - 230;
     }
@@ -1183,11 +1356,17 @@ function update(dt) {
     if (freightTimer <= 0 && !pieces.some(pc => pc.t !== 'obelisk') && stationS === null) {
       freightTimer = 35 + Math.random() * 50;
       const kinds = [['tank', 'tank', 'tank', 'box'], ['log', 'log', 'box', 'hop'], ['cont', 'cont', 'cont'], ['hop', 'hop', 'box']][Math.floor(Math.random() * 4)];
-      pieces.push({ t: 'freight', x: win.x + win.w + 40, wx: worldM + (is3D() ? 950 : 20), cars: 18 + Math.floor(Math.random() * 10), kinds, loco: Math.random() < 0.5 ? '#c1272d' : '#2d6a4f' });
+      const pc = { t: 'freight', x: win.x + win.w + 40, wx: worldM + (is3D() ? 950 : 20), cars: 18 + Math.floor(Math.random() * 10), kinds, loco: ROUTE.freightLoco ? ROUTE.freightLoco[Math.floor(Math.random() * ROUTE.freightLoco.length)] : (Math.random() < 0.5 ? '#c1272d' : '#2d6a4f') };
+      if (ROUTE.pass === 'hs' || ROUTE.pass === 'passenger') {
+        const t3 = ROUTE.train3d, hs = ROUTE.pass === 'hs';
+        Object.assign(pc, { pax: hs ? 'hs' : 'pax', sp: hs ? 70 : 18, cars: hs ? 24 : 8, col: { car: t3.car, stripe: t3.stripe, pano: !!t3.pano, roof: t3.roof, loco: t3.loco, nose: !!t3.nose } });
+        if (hs) freightTimer = 20 + Math.random() * 25;
+      }
+      pieces.push(pc);
     }
   }
   // ゆき
-  if (G.season === 'winter') for (const f of flakes) {
+  if (snowy()) for (const f of flakes) {
     f[0] -= dt * (0.05 + v / 70 * 0.9) * f[2]; f[1] += dt * 0.12 * f[2];
     if (f[0] < 0) { f[0] += 1; f[1] = Math.random(); } if (f[1] > 1) { f[1] -= 1; f[0] = Math.random(); }
   }
@@ -1199,20 +1378,26 @@ function update(dt) {
 function is3D() { return !!(window.V3 && V3.view !== 'window'); }
 // そとから みている ときは、 きりの むこう（れっしゃの ずっと まえ）に おく
 function aheadS(m) { return worldM + Math.max(m, is3D() ? 650 : 0); }
+// はし・トンネルが かさならないように おく
+function placeS(S0) { let S = S0; for (const pc of pieces) if ((pc.t === 'bridge' || pc.t === 'tunnel') && pc.S + pc.len + 40 > S) S = pc.S + pc.len + 40; return S; }
 function events(k0, k1) {
-  for (const [k, msg] of NOTES) if (k0 < k && k1 >= k) {
-    if (k === 1777) pieces.push({ t: 'obelisk', S: aheadS((win.w / 2 + 120) / L_NEAR), len: 20 });
-    if (!sleeping) toast(msg);
+  for (const [k, msg] of NOTES) if (k0 < k && k1 >= k && !sleeping) toast(msg);
+  for (const m of (ROUTE.markers || [])) if (k0 < m.km && k1 >= m.km) {
+    pieces.push({ t: 'obelisk', S: aheadS((win.w / 2 + 120) / L_NEAR), len: 20, l: m.l, r: m.r });
+    if (!sleeping) toast(m.note);
   }
   for (const r of RIVERS) if (k0 < r.km && k1 >= r.km && !sleeping) {
-    pieces.push({ t: 'bridge', S: aheadS((win.w / 2 + 60) / L_POLE), len: r.len * 0.5 + 60 });
-    toast(`🌉 ${r.n}を わたるよ！${r.big ? ' 2.6キロも ある ながい はし！' : ''}`);
+    pieces.push({ t: 'bridge', S: placeS(aheadS((win.w / 2 + 60) / L_POLE)), len: (r.len || 200) * 0.5 + 60 });
+    toast(r.msg || `🌉 ${r.n}を わたるよ！${r.big ? ' 2.6キロも ある ながい はし！' : ''}`);
   }
-  for (const k of TUNNELS) if (k0 < k && k1 >= k && !sleeping) {
-    pieces.push({ t: 'tunnel', S: aheadS((win.w / 2 + 60) / L_POLE), len: 150 });
+  for (const t of TUNNELS) if (k0 < t.km && k1 >= t.km && !sleeping) {
+    pieces.push({ t: 'tunnel', S: placeS(aheadS((win.w / 2 + 60) / L_POLE)), len: t.len });
   }
   const o0 = tzAt(k0), o1 = tzAt(k1);
-  if (o1 !== o0) { sTick(); toast(`🕐 じかんたいが かわったよ！ とけいを ${o1 - o0}じかん すすめよう。 モスクワとの じさは ＋${o1}じかん`); }
+  if (o1 !== o0) {
+    sTick(); const d = o1 - o0;
+    toast(`🕐 じかんたいが かわったよ！ とけいを ${fmtAbs(d)} ${d > 0 ? 'すすめよう' : 'もどそう'}。` + (ROUTE.home ? ` ${ROUTE.home}との じさは ${fmtOff(o1)}` : ''));
+  }
 }
 function passStation(st) {
   if (!G.stamps[st.id]) G.stamps[st.id] = { day: dayNum(), sleep: true };
@@ -1230,7 +1415,7 @@ function startBrake(st) {
   curStation = st;
   if (sleeping) wake();
   pieces = pieces.filter(pc => pc.t !== 'freight');
-  if (st.id === 'vlad') toast('🏁 まもなく しゅうてん、 ウラジオストク です');
+  if (st === ST[ST.length - 1]) toast(`🏁 まもなく しゅうてん、 ${st.n} です`);
   else toast(`🚉 まもなく ${st.n}… ブレーキ キキーッ`);
   mode = 'brake';
 }
@@ -1238,14 +1423,16 @@ function arriveAt(st) {
   G.next = ST.indexOf(st) + 1;
   G.stamps[st.id] = { day: dayNum() };
   sChime(); save(); drawMiniMap(true);
-  if (st.id === 'vlad') { mode = 'done'; G.done = true; save(); setTimeout(showGoal, 1500); return; }
+  if (st === ST[ST.length - 1]) { mode = 'done'; G.done = true; save(); markDone(); setTimeout(showGoal, 1500); return; }
   openSheet(st);
 }
 function openSheet(st) {
   curStation = st;
   $('sName').textContent = st.n; $('sCyr').textContent = st.c;
   const off = tzAt(st.km);
-  $('sMeta').textContent = `モスクワから ${st.km.toLocaleString()}キロ ・ ${dayNum()}にちめ ${hm(localMin())}（モスクワとの じさ ＋${off}じかん）${st.stop ? ' ・ ていしゃ ' + st.stop + 'ふん' : ''}`;
+  const tzs = MULTI_TZ && ROUTE.home ? `（${ROUTE.home}との じさ ${fmtOff(off)}）` : '';
+  $('sMeta').textContent = `${ROUTE.from}から ${st.km.toLocaleString()}キロ ・ ${dayNum()}にちめ ${hm(localMin())}${tzs}${st.alt ? ' ・ たかさ ' + st.alt.toLocaleString() + 'メートル' : ''}${st.stop ? ' ・ ていしゃ ' + st.stop + 'ふん' : ''}`;
+  $('sVendor').textContent = ROUTE.vendor;
   $('sFact').textContent = st.f;
   const box = $('foods'); box.innerHTML = '';
   st.food.forEach(k => {
@@ -1291,16 +1478,9 @@ function nextToast() {
 function regionName(km) {
   const p = P(km);
   if (p.city > 0.4) { let best = ST[0], d = 1e9; for (const s of ST) { const dd = Math.abs(s.km - km); if (dd < d) { d = dd; best = s; } } return best.n + 'の ちかく'; }
-  if (km < 1300) return 'ロシアの もりと むら';
-  if (km < 1777) return 'ウラルさんみゃく';
-  if (km < 1950) return 'ウラル（アジアがわ）';
-  if (km < 3500) return 'にしシベリア へいげん';
-  if (km < 5270) return 'タイガ（シベリアの もり）';
-  if (km < 5520) return 'バイカルこの ほとり';
-  if (km < 6450) return 'ザバイカルの そうげん';
-  if (km < 7650) return 'アムールの もり';
-  if (km < 9240) return 'きょくとう（ロシアの ひがし）';
-  return 'にほんかいの ちかく';
+  let r = ROUTE.regions[0][1];
+  for (const [k, n] of ROUTE.regions) if (km >= k) r = n;
+  return r;
 }
 let hudT = 0;
 function hud(dt) {
@@ -1312,7 +1492,7 @@ function hud(dt) {
   $('hNext').textContent = ns ? `${ns.n} あと ${Math.max(0, Math.ceil(ns.km - G.km)).toLocaleString()}キロ` : 'ゴール！';
   const off = tzAt(G.km);
   $('hLocal').textContent = hm(localMin());
-  $('hDiff').textContent = `（モスクワ ${hm(START_MIN + G.min)}）`;
+  $('hDiff').textContent = MULTI_TZ && ROUTE.home ? `（${ROUTE.home} ${hm(START_MIN + G.min)}）` : '';
   $('hDay').textContent = dayNum() + 'にちめ';
   $('hSpeed').textContent = `じそく ${Math.round(v)}キロ`;
   $('teaLbl').textContent = G.tea > 0.05 ? 'のむ' : 'いれる';
@@ -1329,7 +1509,7 @@ function setSpeedUI() { document.querySelectorAll('[data-sp]').forEach(b => b.cl
 function teaAction() {
   initAudio();
   if (G.tea > 0.05) { G.tea = Math.max(0, G.tea - 0.34); sSip(); }
-  else { sPour(); G.tea = 1; toast('🫖 サモワール（おゆわかし）から あつい おちゃを いれたよ'); }
+  else { sPour(); G.tea = 1; toast(ROUTE.tea); }
   save();
 }
 $('teaBtn').onclick = teaAction;
@@ -1340,6 +1520,7 @@ cv.addEventListener('click', e => {
 });
 let sleepStart = 0;
 $('sleepBtn').onclick = () => {
+  if (routeHours(ROUTE) < 20) { toast('みじかい たび だから、 おきて けしきを みよう！'); return; }
   if (mode !== 'run' && mode !== 'accel') { toast('はしっている ときに ねられるよ'); return; }
   sleeping = true; sleepStart = G.min; sleptStations = [];
   $('sleepOv').classList.add('on');
@@ -1361,8 +1542,8 @@ $('wait').onclick = () => { waitHold = !waitHold; $('wait').textContent = waitHo
 
 function openModal(html) { $('modalCard').innerHTML = html + '<p><button class="big" id="closeM">とじる</button></p>'; $('modal').hidden = false; paused = true; $('closeM').onclick = closeModal; }
 function closeModal() { $('modal').hidden = true; paused = false; }
-$('mapbtn').onclick = () => openModal(`<h1 style="font-size:26px">🗺 ルートの ちず</h1><div id="bigmap">${mapSVG(true)}</div>
-  <p>きいろい せんが きた みち。 ぜんぶで やく 9288キロ（とうきょう〜おおさかの やく 18ばい！）。<br>じかんたいを 7つ とおるよ（モスクワとの じさは さいごに ＋7じかん）。</p>`);
+$('mapbtn').onclick = () => openModal(`<h1 style="font-size:26px">🗺 ${ROUTE.flag} ${ROUTE.name}</h1><div id="bigmap">${mapSVG(true)}</div>
+  <p>きいろい せんが きた みち。<br>${ROUTE.mapNote}</p>`);
 $('stampBtn').onclick = () => {
   const got = ST.filter(s => G.stamps[s.id]).length;
   let h = `<h1 style="font-size:26px">📕 えきの スタンプちょう</h1><p>${got} / ${ST.length} えき</p><div id="stamps">`;
@@ -1381,19 +1562,47 @@ $('stampBtn').onclick = () => {
    ========================================================= */
 let season = 'summer';
 document.querySelectorAll('#seasonOpt button').forEach(b => b.onclick = () => { season = b.dataset.s; document.querySelectorAll('#seasonOpt button').forEach(x => x.classList.toggle('on', x === b)); });
-const saved = load();
-if (saved && !saved.done && saved.km > 0) $('contBtn').hidden = false;
-$('startBtn').onclick = () => { G = newGame(season); begin(true); };
-$('contBtn').onclick = () => { G = saved; begin(false); };
+const DONE_KEY = 'siberia-tetsudo-done';
+function doneSet() { try { return JSON.parse(localStorage.getItem(DONE_KEY)) || {}; } catch (e) { return {}; } }
+function markDone() { const d = doneSet(); d[ROUTE.id] = (d[ROUTE.id] || 0) + 1; try { localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch (e) {} }
+function durText(h) { return h >= 30 ? `やく ${Math.round(h / 24)}にち` : `やく ${Math.round(h)}じかん`; }
+let pickId = 'siberia';
+function routeCards() {
+  const done = doneSet();
+  $('routes').innerHTML = ROUTES.map(r => `<button data-r="${r.id}" class="${r.id === pickId ? 'on' : ''}"><span class="fl">${r.flag}</span>${done[r.id] ? '<span class="medal">🏅</span>' : ''}<span class="nm">${r.name}</span><span class="km">${r.st[r.st.length - 1].km.toLocaleString()}キロ ・ ${durText(routeHours(r))}</span></button>`).join('');
+  $('routes').querySelectorAll('button').forEach(b => b.onclick = () => { pickRoute(b.dataset.r); });
+}
+function pickRoute(id) {
+  pickId = id; setRoute(id); routeCards();
+  const r = ROUTE;
+  $('routeInfo').innerHTML = `<b>${r.flag} ${r.name}</b>（${r.train}）<br>${r.from} → ${r.to} ・ ${TOTAL.toLocaleString()}キロ<br>${r.desc}`;
+  G = newGame(season); drawMiniMap(true);
+}
+let saved = load();
+function contUI() {
+  const ok = saved && !saved.done && saved.km > 0;
+  $('contBtn').hidden = !ok;
+  if (ok) { const r = ROUTES.find(x => x.id === (saved.route || 'siberia')); $('contBtn').textContent = `▶ つづきから（${r ? r.flag + ' ' + r.name : ''}）`; }
+}
+contUI();
+$('startBtn').onclick = () => { setRoute(pickId); G = newGame(season); begin(true); };
+$('contBtn').onclick = () => { setRoute(saved.route || 'siberia'); G = saved; G.route = ROUTE.id; begin(false); };
+function toTitle() {
+  saved = load(); contUI(); $('goal').hidden = true; $('title').hidden = false; mode = 'title';
+  pickRoute(pickId);
+}
 function begin(fresh) {
   initAudio();
   $('title').hidden = true; $('goal').hidden = true;
+  $('title-mini').textContent = ROUTE.flag; $('title-mini').title = ROUTE.name;
+  $('hTot').textContent = `/ ${TOTAL.toLocaleString()}キロ`;
+  if (window.V3 && V3.reset) V3.reset();
   caches.mid.clear(); caches.near.clear(); pieces = []; flakes = []; worldM = 0; v = 0; sleeping = false;
   drawMiniMap(true);
   if (fresh) {
     const st = ST[0]; G.stamps[st.id] = { day: 1 };
     curStation = st; stationS = worldM; mode = 'stopped'; openSheet(st);
-    toast('🎫 ロシアごう に ようこそ！ モスクワ ヤロスラフスキーえき から しゅっぱつ するよ');
+    toast(ROUTE.welcome);
   } else {
     G.next = ST.findIndex(s => s.km > G.km); if (G.next < 1) G.next = ST.length - 1;
     stationS = null; curStation = null; mode = 'accel'; accelT = 0; sHorn();
@@ -1404,26 +1613,33 @@ function begin(fresh) {
 function showGoal() {
   const got = ST.filter(s => G.stamps[s.id]).length;
   const foods = Object.values(G.bought).reduce((a, b) => a + b, 0);
-  $('goalCard').innerHTML = `<div class="train-art">🏁🚂🚃🚃🚃</div><h1>ウラジオストクに とうちゃく！</h1>
-    <p>モスクワから <b>9288キロ</b>。<br>${dayNum()}にちめの ${hm(localMin())} に ついたよ。 のっていた じかんは やく ${Math.round(G.min / 60)}じかん！</p>
-    <p>📕 スタンプ ${got} / ${ST.length} えき　🧺 たべもの ${foods}こ<br>🕐 とけいを ぜんぶで 7じかん すすめたね。</p>
-    <p>ホームの 「9288」の きねんひの まえで しゃしんを とろう 📸</p>
-    <button class="big" id="againS">☀️ なつに もういちど</button><button class="big" id="againW">❄️ ふゆに もういちど</button>`;
+  const tzd = tzAt(TOTAL) - tzAt(0);
+  const hrs = G.min / 60;
+  $('goalCard').innerHTML = `<div class="train-art">🏁🚂🚃🚃🚃</div><h1>${ROUTE.flag} ${ST[ST.length - 1].n}に とうちゃく！</h1>
+    <p>${ROUTE.from}から <b>${TOTAL.toLocaleString()}キロ</b>。<br>${dayNum()}にちめの ${hm(localMin())} に ついたよ。 のっていた じかんは やく ${hrs < 10 ? Math.round(hrs * 10) / 10 : Math.round(hrs)}じかん！</p>
+    <p>📕 スタンプ ${got} / ${ST.length} えき　🧺 たべもの ${foods}こ${tzd ? `<br>🕐 とけいを ぜんぶで ${fmtAbs(tzd)} ${tzd > 0 ? 'すすめた' : 'もどした'}ね。` : ''}</p>
+    <p>${ROUTE.goal}</p>
+    <button class="big" id="againS">☀️ なつに もういちど</button><button class="big" id="againW">❄️ ふゆに もういちど</button><br>
+    <button class="big sub" id="toOther">🌍 ほかの くにへ</button>`;
   $('goal').hidden = false;
   $('againS').onclick = () => { G = newGame('summer'); begin(true); };
   $('againW').onclick = () => { G = newGame('winter'); begin(true); };
+  $('toOther').onclick = () => { const i = ROUTES.findIndex(r => r.id === ROUTE.id); pickId = ROUTES[(i + 1) % ROUTES.length].id; toTitle(); };
 }
 
 /* =========================================================
    ループ
    ========================================================= */
+pickId = (saved && saved.route) || 'siberia';
+setRoute(pickId);
 G = newGame('summer');
-resize(); setSpeedUI(); sndUI(); drawMiniMap(true);
+resize(); setSpeedUI(); sndUI(); pickRoute(pickId);
 let lastT = performance.now(), saveT = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
   if (W !== $('stage').clientWidth || H !== $('stage').clientHeight) resize();
   update(dt);
+  PNOW = P(G.km);
   if (mode !== 'title') { hud(dt); saveT += dt; if (saveT > 4) { saveT = 0; save(); } }
   if (is3D() && V3.render) V3.render(t); else render(t);
   requestAnimationFrame(loop);
@@ -1431,6 +1647,6 @@ function loop(t) {
 requestAnimationFrame(loop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 </script>
-<script src="view3d.js?v=d1fa648"></script>
+<script src="view3d.js?v=a6f9df3"></script>
 </body>
 </html>
