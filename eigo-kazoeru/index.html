@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご かぞえる</title>
+<meta name="description" content="one, two, three … えいごで かぞえよう！ 1〜100の かず。thirteen と thirty の ちがいも。">
+<meta name="theme-color" content="#1971c2">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔢</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=5868a66">
+<style>
+  :root { --main: #1971c2; --main-dark: #1864ab; --bg: #e7f5ff; --bg2: #a5d8ff; }
+  #play { height: 100dvh; min-height: 0; }
+  .ask { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #fff; border-bottom: 3px solid var(--bg2); min-height: 56px; }
+  .ask .say { flex: 1; font-size: 18px; font-weight: bold; color: var(--main-dark); line-height: 1.35; cursor: pointer; }
+  .ask .say .ec-en { font-size: 22px; }
+  .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 16px; padding: 8px 12px; min-height: 46px; white-space: nowrap; }
+  .pmain { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .field { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 12px; }
+  .bottom { background: #fff; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); border-top: 3px solid var(--bg2); }
+  .nums { display: grid; grid-template-columns: repeat(var(--nc, 3), 1fr); gap: 10px; max-width: 760px; margin: 0 auto; }
+  .num { border: 3px solid var(--line); background: #fff; border-radius: 18px; min-height: 64px; font-size: 34px; font-weight: bold; color: #343a40; box-shadow: 0 4px 0 var(--bg2); font-family: var(--font-en); }
+  .num small { display: block; font-size: 14px; color: #868e96; }
+  .num.ok { border-color: #51cf66; background: #ebfbee; }
+  .num.ng { border-color: #ff8787; opacity: .45; }
+  .num.hint { box-shadow: 0 0 0 5px #ffe066, 0 0 18px 6px #ffe066; }
+  /* かぞえる もの */
+  .grp { display: grid; grid-template-columns: repeat(5, var(--s)); gap: 6px; padding: 8px; background: rgba(255,255,255,.7); border-radius: 16px; border: 2px dashed var(--bg2); }
+  .obj { width: var(--s); height: var(--s); font-size: calc(var(--s) * .78); line-height: 1; border: 0; background: none; padding: 0; position: relative; display: grid; place-items: center; border-radius: 50%; }
+  .obj.done { background: #fff3bf; }
+  .obj .no { position: absolute; right: -4px; top: -6px; background: var(--main); color: #fff; font-size: 14px; font-weight: bold; border-radius: 10px; padding: 0 5px; font-family: var(--font-en); min-width: 20px; text-align: center; }
+  .ten { display: grid; grid-template-rows: repeat(10, minmax(0, 1fr)); gap: 3px; padding: 6px; border-radius: 14px; background: #fff; border: 3px solid #fab005; width: calc(var(--s) * .9); height: calc(var(--s) * 4.4); position: relative; }
+  .ten i { display: block; border-radius: 50%; background: #fab005; aspect-ratio: 1; height: 100%; max-width: 100%; margin: auto; }
+  .ten.done { background: #fff3bf; }
+  .ten .no { position: absolute; left: 50%; transform: translateX(-50%); top: -12px; background: var(--main); color: #fff; font-size: 13px; font-weight: bold; border-radius: 10px; padding: 0 5px; font-family: var(--font-en); white-space: nowrap; }
+  .one { width: calc(var(--s) * .55); height: calc(var(--s) * .55); border-radius: 50%; background: #fab005; border: 3px solid #e67700; position: relative; }
+  .one.done { box-shadow: 0 0 0 4px #fff3bf; }
+  .one .no { position: absolute; left: 50%; transform: translateX(-50%); top: -20px; background: var(--main); color: #fff; font-size: 13px; font-weight: bold; border-radius: 10px; padding: 0 5px; font-family: var(--font-en); }
+  .tens { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; justify-content: center; }
+  .ones { display: flex; gap: 10px; flex-wrap: wrap; max-width: calc(var(--s) * 3.4); align-content: flex-end; padding-top: 16px; }
+  .counter { position: absolute; left: 10px; top: 8px; background: #fff; border-radius: 14px; padding: 2px 12px; font-family: var(--font-en); font-weight: bold; font-size: 24px; color: var(--main-dark); box-shadow: 0 2px 0 var(--bg2); }
+  .counter:empty { display: none; }
+  /* ちょうだい */
+  .give { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; }
+  .shop { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  .shop .who { font-size: 54px; line-height: 1; }
+  .plate { flex: 1; min-height: 92px; border-radius: 50%/40%; background: #fff; border: 4px solid #dee2e6; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; padding: 6px 14px; }
+  .plate.ok { border-color: #51cf66; }
+  .plate .obj { --s: clamp(32px, 6vmin, 54px); }
+  .plate .ten { --s: 26px; }
+  .plate .one { --s: 34px; }
+  .supply { overflow: auto; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; justify-content: center; padding: 8px; }
+  /* じゅんばん */
+  .order { position: relative; padding-bottom: 60px !important; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--oc), 1fr); grid-template-rows: repeat(var(--or), 1fr); gap: 8px; padding: 10px; }
+  .ball { border: 0; border-radius: 50%; aspect-ratio: 1; max-height: 100%; justify-self: center; align-self: center; width: min(100%, 110px); font-family: var(--font-en); font-weight: bold; font-size: clamp(22px, 6vmin, 40px); color: #fff; background: var(--c); box-shadow: inset 0 -6px 0 rgba(0,0,0,.18); transition: transform .3s, opacity .3s; }
+  .ball.gone { transform: scale(0); opacity: 0; pointer-events: none; }
+  .ball.hint { box-shadow: 0 0 0 5px #ffe066, 0 0 18px 6px #ffe066; }
+  .rocket { position: absolute; right: 6px; bottom: 6px; font-size: 48px; z-index: -0; transition: bottom 1.6s ease-in; pointer-events: none; }
+  .rocket.fly { bottom: 120%; }
+  .seq { text-align: center; font-family: var(--font-en); font-size: 20px; font-weight: bold; color: var(--main-dark); min-height: 1.6em; padding: 0 8px; }
+  .wlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+  .wlist button { border: 2px solid var(--line); border-radius: 12px; background: #fff; padding: 4px; min-height: 56px; font-weight: bold; }
+  .wlist b { display: block; font-size: 22px; color: var(--main-dark); }
+  .wlist span { font-family: var(--font-en); font-size: 13px; color: #495057; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div style="font-size:64px">🔢🍎</div>
+      <h1>えいご かぞえる</h1>
+      <p>one, two, three …<br>えいごで かぞえよう！</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>🎮 あそびかた</h2><div id="optMode"></div></div>
+    <div class="ec-sec"><h2>📏 かずの はんい</h2><div id="optLv"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">🔢 はじめる</button></div>
+    <div class="ec-sec"><h2>📖 かずの ことば（タッチで よむよ）</h2><div class="wlist" id="wlist"></div>
+      <p class="ec-note">13〜19 は 「ティーン」、20・30… は 「ティ」。<b class="ec-en">thirteen</b>（13）と <b class="ec-en">thirty</b>（30）は おしまいの おとが ちがうよ。</p></div>
+    <p class="ec-help" id="best"></p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="ask"><div class="say" id="say"></div><button class="mini" id="again" type="button">👂 もういちど</button></div>
+  <div class="pmain" id="pmain"></div>
+</section>
+
+<script src="eigo-core.js?v=5868a66"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-kazoeru" });
+
+  /* ---------- かずの えいご ---------- */
+  const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+  const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+  function numEn(n) {
+    if (n < 20) return SMALL[n];
+    if (n === 100) return "one hundred";
+    return TENS[Math.floor(n / 10)] + (n % 10 ? "-" + SMALL[n % 10] : "");
+  }
+  // まちがえやすい かず
+  function confusers(n, lo, hi) {
+    const c = [];
+    if (n >= 13 && n <= 19) c.push((n - 10) * 10);          // thirteen ↔ thirty
+    if (n >= 30 && n <= 90 && n % 10 === 0) c.push(n / 10 + 10);
+    if (n >= 10 && n < 100 && n % 10) c.push((n % 10) * 10 + Math.floor(n / 10)); // 12 ↔ 21
+    c.push(n + 1, n - 1, n + 10, n - 10);
+    return [...new Set(c)].filter((x) => x !== n && x >= Math.max(1, lo - 10) && x <= Math.min(100, hi + 10) && x > 0);
+  }
+
+  const OBJ = ["apple", "banana", "strawberry", "cherry", "egg", "fish", "cat", "dog", "duck", "star", "ball", "car", "candy", "cookie", "penguin", "rabbit", "frog", "bee", "flower", "tomato", "carrot", "donut", "lemon"].map((id) => EC.word(id)).filter(Boolean);
+  const pl = (w, n) => (n === 1 ? w.en : EC.plural(w.en));
+
+  const MODES = [
+    { v: "count", label: "👆 タッチで かぞえる", sub: "How many apples?" },
+    { v: "find", label: "👂 かずを さがす", sub: "Find fifteen!" },
+    { v: "give", label: "🍓 ちょうだい", sub: "Give me five, please." },
+    { v: "order", label: "🚀 じゅんばん タッチ", sub: "ten, nine, eight … blast off!" },
+  ];
+  const LVS = [
+    { v: "1", label: "🌱 1〜10", sub: "one … ten", lo: 1, hi: 10 },
+    { v: "2", label: "🌿 11〜20", sub: "eleven … twenty", lo: 11, hi: 20 },
+    { v: "3", label: "🌳 10〜100", sub: "thirty-two …", lo: 10, hi: 100 },
+  ];
+  let S = { mode: ST.get("mode", "count"), lv: ST.get("lv", "1") };
+  const LV = () => LVS.find((l) => l.v === S.lv);
+
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("🔢 えいご かぞえる", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const d = EC.$("#optMode"); d.innerHTML = ""; d.appendChild(EC.choices(MODES, S.mode, (v) => { S.mode = v; ST.set("mode", v); }));
+    const l = EC.$("#optLv"); l.innerHTML = ""; l.appendChild(EC.choices(LVS, S.lv, (v) => { S.lv = v; ST.set("lv", v); }));
+    const wl = EC.$("#wlist"); wl.innerHTML = "";
+    [...Array(20).keys()].map((i) => i + 1).concat([30, 40, 50, 60, 70, 80, 90, 100]).forEach((n) => {
+      wl.appendChild(EC.btn("", `<b>${n}</b><span>${numEn(n)}</span>`, () => EC.say(numEn(n))));
+    });
+    const b = ST.get("best", {});
+    EC.$("#best").innerHTML = Object.keys(b).length ? "さいこう: " + Object.keys(b).sort().map((k) => { const [m, v] = k.split("-"); return `${MODES.find((x) => x.v === m).label.split(" ")[0]}${LVS.find((x) => x.v === v).label.split(" ")[1]} ${EC.stars(b[k])}`; }).join("　") : "";
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  function pickN(lv) {
+    if (lv.v === "3") return EC.rand(3) === 0 ? (EC.rand(10) + 1) * 10 : 10 + EC.rand(90);
+    return lv.lo + EC.rand(lv.hi - lv.lo + 1);
+  }
+  function makeTasks(n, lv, f) {
+    const out = [], seen = new Set();
+    for (let k = 0; out.length < n && k < 200; k++) { const x = f ? f() : pickN(lv); if (!seen.has(x) || k > 100) { seen.add(x); out.push(x); } }
+    return out;
+  }
+  function start(opts) {
+    opts = opts || {};
+    const mode = S.mode, lv = LV();
+    G = { mode, lv, miss: 0, missNow: 0, idx: 0, lock: false, done: false, key: mode + "-" + lv.v };
+    const R = opts.round;
+    if (mode === "count") G.tasks = makeTasks(R || 6, lv, lv.v === "3" ? () => 10 + EC.rand(50) : null).map((n) => ({ n, w: EC.pick(OBJ) }));
+    if (mode === "find") G.tasks = makeTasks(R || 8, lv).map((n) => ({ n }));
+    if (mode === "give") G.tasks = makeTasks(R || 5, lv, lv.v === "3" ? () => 10 + EC.rand(90) : lv.v === "2" ? () => 11 + EC.rand(10) : () => 2 + EC.rand(9)).map((n) => ({ n, w: EC.pick(OBJ.filter((w) => w.t === "food")) }));
+    if (mode === "order") {
+      const seqs = lv.v === "1" ? [EC.shuffle([1, 2])[0] === 1 ? "up" : "down", "down"] : lv.v === "2" ? ["up", "down"] : ["tens", "tensdown"];
+      G.tasks = seqs.slice(0, R || 2).map((s) => ({ s }));
+    }
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar(MODES.find((m) => m.v === mode).label, () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    next();
+  }
+  function line() {
+    const t = G.tasks[G.idx];
+    if (G.mode === "count") return `How many ${pl(t.w, 2)}?`;
+    if (G.mode === "find") return `Find ${numEn(t.n)}!`;
+    if (G.mode === "give") return `Give me ${numEn(t.n)} ${pl(t.w, t.n)}, please.`;
+    return G.seq && G.seq.dir === "down" ? "Count down! " + numEn(G.seq.list[0]) + "!" : "Count up! Start with " + numEn(G.seq.list[0]) + ".";
+  }
+  const speak = () => { if (G && !G.done) EC.say(line()); };
+  EC.$("#say").addEventListener("click", speak);
+  EC.$("#again").addEventListener("click", speak);
+
+  function next() {
+    if (G.done) return;
+    if (G.idx >= G.tasks.length) return finish();
+    G.missNow = 0; G.lock = false;
+    const no = `<small>${G.idx + 1}/${G.tasks.length}</small>　`;
+    const t = G.tasks[G.idx];
+    const pm = EC.$("#pmain"); pm.innerHTML = "";
+    if (G.mode === "count") { EC.$("#say").innerHTML = `🔊 ${no}いくつ あるかな？ タッチして かぞえよう`; buildCount(pm, t); }
+    if (G.mode === "find") { EC.$("#say").innerHTML = `🔊 ${no}きこえた かずを さがそう`; buildFind(pm, t); }
+    if (G.mode === "give") { EC.$("#say").innerHTML = `🔊 ${no}いわれた かずだけ おさらに のせよう`; buildGive(pm, t); }
+    if (G.mode === "order") { buildOrder(pm, t); EC.$("#say").innerHTML = `🔊 ${no}${G.seq.dir === "down" ? "カウントダウン！ おおきい かずから" : "ちいさい かずから じゅんばんに"} タッチ`; }
+    setTimeout(speak, 300);
+  }
+
+  /* ----- 👆 かぞえる ----- */
+  function sizeFor(n) { const w = Math.min(innerWidth, 900), h = innerHeight; const s = n <= 5 ? 76 : n <= 10 ? 64 : 48; return Math.max(34, Math.min(s, (w - 80) / (n <= 10 ? 5.6 : 11.5), (h - 330) / (n <= 10 ? 2.6 : 2.8))); }
+  function buildCount(pm, t) {
+    const field = EC.el("div", "field"); pm.appendChild(field);
+    const ctr = EC.el("div", "counter"); field.appendChild(ctr);
+    G.count = 0;
+    const tap = (node, val) => {
+      if (G.lock || node.classList.contains("done")) return;
+      node.classList.add("done");
+      G.count += val;
+      node.appendChild(EC.el("span", "no", String(G.count)));
+      ctr.textContent = numEn(G.count);
+      EC.sfx.pop();
+      EC.say(numEn(G.count), { rate: 1 });
+    };
+    if (t.n >= 20 && G.lv.v === "3") {
+      const s = Math.max(30, Math.min(56, (innerHeight - 330) / 5.4)); field.style.setProperty("--s", s + "px");
+      const tens = EC.el("div", "tens"), ones = EC.el("div", "ones");
+      for (let i = 0; i < Math.floor(t.n / 10); i++) { const b = EC.el("button", "ten", "<i></i>".repeat(10)); b.type = "button"; b.addEventListener("click", () => tap(b, 10)); tens.appendChild(b); }
+      for (let i = 0; i < t.n % 10; i++) { const b = EC.el("button", "one"); b.type = "button"; b.addEventListener("click", () => tap(b, 1)); ones.appendChild(b); }
+      field.appendChild(tens); field.appendChild(ones);
+      G.countHelp = "10の たばは「ten, twenty …」と かぞえるよ";
+    } else {
+      field.style.setProperty("--s", sizeFor(t.n) + "px");
+      for (let g = 0; g < Math.ceil(t.n / 10); g++) {
+        const grp = EC.el("div", "grp");
+        for (let i = g * 10; i < Math.min(t.n, g * 10 + 10); i++) { const b = EC.el("button", "obj", t.w.e); b.type = "button"; b.addEventListener("click", () => tap(b, 1)); grp.appendChild(b); }
+        field.appendChild(grp);
+      }
+    }
+    const bt = EC.el("div", "bottom"); pm.appendChild(bt);
+    const nums = EC.el("div", "nums"); bt.appendChild(nums);
+    nums.style.setProperty("--nc", 3);
+    const cand = EC.sample(confusers(t.n, G.lv.lo, G.lv.hi).filter((x) => x >= 1), 2);
+    EC.shuffle([t.n, ...cand]).forEach((x) => nums.appendChild(numBtn(x, () => answerCount(x, t))));
+  }
+  function numBtn(x, fn) { const b = EC.btn("num", String(x), null); b.dataset.n = x; b.addEventListener("click", () => fn(b)); return b; }
+  async function answerCount(x, t) {
+    const b = EC.$(`.num[data-n="${x}"]`);
+    if (G.lock || G.done || b.classList.contains("ng")) return;
+    if (x === t.n) {
+      G.lock = true; b.classList.add("ok"); EC.sfx.ok();
+      await EC.say(`Yes! ${cap(numEn(t.n))} ${pl(t.w, t.n)}!`);
+      await EC.wait(400); G.idx++; return next();
+    }
+    G.miss++; G.missNow++; b.classList.add("ng"); EC.sfx.ng();
+    await EC.say(`That's ${numEn(x)}. Let's count together!`);
+    if (G.missNow >= 2) EC.$(`.num[data-n="${t.n}"]`).classList.add("hint");
+  }
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+  /* ----- 👂 さがす ----- */
+  function buildFind(pm, t) {
+    const field = EC.el("div", "field"); pm.appendChild(field);
+    field.innerHTML = `<div style="font-size:clamp(70px,22vmin,150px)">👂</div>`;
+    const bt = EC.el("div", "bottom"); pm.appendChild(bt);
+    const nums = EC.el("div", "nums"); bt.appendChild(nums);
+    nums.style.setProperty("--nc", 3);
+    let cand = confusers(t.n, G.lv.lo, G.lv.hi);
+    cand = EC.shuffle(cand.slice(0, 3)).concat(EC.shuffle(cand.slice(3)));
+    const set = new Set([t.n, ...cand.slice(0, 4)]);
+    while (set.size < 6) set.add(Math.max(1, Math.min(100, pickN(G.lv))));
+    EC.shuffle([...set]).forEach((x) => nums.appendChild(numBtn(x, (b) => answerFind(x, b, t))));
+  }
+  async function answerFind(x, b, t) {
+    if (G.lock || G.done || b.classList.contains("ng")) return;
+    if (x === t.n) {
+      G.lock = true; b.classList.add("ok"); b.innerHTML = `${x}<small>${numEn(x)}</small>`; EC.sfx.ok();
+      await EC.say(`Yes! ${cap(numEn(x))}!`);
+      await EC.wait(400); G.idx++; return next();
+    }
+    G.miss++; G.missNow++; b.classList.add("ng"); b.innerHTML = `${x}<small>${numEn(x)}</small>`; EC.sfx.ng();
+    await EC.say(`That's ${numEn(x)}.`);
+    if (G.missNow >= 2) EC.$(`.num[data-n="${t.n}"]`).classList.add("hint");
+    if (!G.done) EC.say(`Find ${numEn(t.n)}!`);
+  }
+
+  /* ----- 🍓 ちょうだい ----- */
+  function buildGive(pm, t) {
+    const big = G.lv.v === "3";
+    const wrap = EC.el("div", "give"); pm.appendChild(wrap);
+    const shop = EC.el("div", "shop");
+    shop.appendChild(EC.el("div", "who", EC.pick(["🐻", "🐼", "🐰", "🦊", "🐨"])));
+    const plate = EC.el("div", "plate"); shop.appendChild(plate);
+    wrap.appendChild(shop);
+    const sup = EC.el("div", "supply"); wrap.appendChild(sup);
+    G.plateN = 0;
+    const s = Math.max(36, Math.min(60, (Math.min(innerWidth, 900) - 60) / 7));
+    sup.style.setProperty("--s", s + "px");
+    const add = (node, val) => {
+      if (G.lock) return;
+      const onPlate = node.parentNode === plate;
+      (onPlate ? sup : plate).appendChild(node);
+      G.plateN += onPlate ? -val : val;
+      plate.classList.remove("ok");
+      EC.sfx[onPlate ? "whoosh" : "pop"]();
+      EC.say(G.plateN ? numEn(G.plateN) : "zero", { rate: 1 });
+    };
+    if (big) {
+      for (let i = 0; i < 9; i++) { const b = EC.el("button", "ten", "<i></i>".repeat(10)); b.type = "button"; b.dataset.v = 10; b.addEventListener("click", () => add(b, 10)); sup.appendChild(b); }
+      for (let i = 0; i < 9; i++) { const b = EC.el("button", "one"); b.type = "button"; b.dataset.v = 1; b.addEventListener("click", () => add(b, 1)); sup.appendChild(b); }
+      sup.style.setProperty("--s", Math.max(26, Math.min(40, (innerHeight - 420) / 4.6)) + "px");
+    } else {
+      const total = Math.min(t.n + 3 + EC.rand(4), 25);
+      for (let i = 0; i < total; i++) { const b = EC.el("button", "obj", t.w.e); b.type = "button"; b.dataset.v = 1; b.addEventListener("click", () => add(b, 1)); sup.appendChild(b); }
+    }
+    const bt = EC.el("div", "bottom"); pm.appendChild(bt);
+    bt.appendChild(EC.btn("ec-btn", "🍽️ はい、どうぞ！", () => answerGive(t, plate)));
+    EC.$(".ec-btn", bt).style.cssText = "display:block;margin:0 auto";
+  }
+  async function answerGive(t, plate) {
+    if (G.lock || G.done) return;
+    if (G.plateN === t.n) {
+      G.lock = true; plate.classList.add("ok"); EC.sfx.ok();
+      await EC.say(`${cap(numEn(t.n))} ${pl(t.w, t.n)}. Thank you!`);
+      await EC.wait(400); G.idx++; return next();
+    }
+    G.miss++; G.missNow++; EC.sfx.ng(); EC.shake(plate);
+    await EC.say(`Hmm, that's ${G.plateN ? numEn(G.plateN) : "zero"}. ${G.plateN < t.n ? "More, please!" : "Too many!"}`);
+    if (!G.done) EC.say(line());
+  }
+
+  /* ----- 🚀 じゅんばん ----- */
+  const BALLC = ["#fa5252", "#fd7e14", "#fab005", "#40c057", "#15aabf", "#4c6ef5", "#be4bdb", "#e64980", "#20c997", "#7950f2"];
+  function buildOrder(pm, t) {
+    let list;
+    if (t.s === "up") list = G.lv.v === "2" ? [11, 12, 13, 14, 15, 16, 17, 18, 19, 20] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    if (t.s === "down") list = G.lv.v === "2" ? [20, 19, 18, 17, 16, 15, 14, 13, 12, 11] : [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    if (t.s === "tens") list = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    if (t.s === "tensdown") list = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10];
+    G.seq = { list, pos: 0, dir: t.s === "down" || t.s === "tensdown" ? "down" : "up" };
+    const seq = EC.el("div", "seq"); seq.id = "seq"; pm.appendChild(seq);
+    const land = innerWidth > innerHeight;
+    const box = EC.el("div", "order"); pm.appendChild(box);
+    const cols = land ? 5 : 4, rows = land ? 3 : 4;
+    box.style.setProperty("--oc", cols); box.style.setProperty("--or", rows);
+    const cells = EC.shuffle([...Array(cols * rows).keys()]).slice(0, 10);
+    list.forEach((n, i) => {
+      const b = EC.btn("ball", String(n), null);
+      b.style.setProperty("--c", BALLC[i]);
+      b.style.gridColumn = (cells[i] % cols) + 1; b.style.gridRow = Math.floor(cells[i] / cols) + 1;
+      b.dataset.n = n;
+      b.addEventListener("click", () => tapBall(n, b));
+      box.appendChild(b);
+    });
+    if (G.seq.dir === "down") { const r = EC.el("div", "rocket", "🚀"); r.id = "rocket"; box.appendChild(r); }
+  }
+  async function tapBall(n, b) {
+    if (G.lock || G.done) return;
+    const want = G.seq.list[G.seq.pos];
+    if (n === want) {
+      b.classList.add("gone"); EC.sfx.pop();
+      G.seq.pos++; G.missNow = 0;
+      EC.$$(".ball.hint").forEach((x) => x.classList.remove("hint"));
+      EC.$("#seq").textContent = G.seq.list.slice(0, G.seq.pos).map(numEn).join(", ");
+      if (G.seq.pos < G.seq.list.length) { EC.say(numEn(n), { rate: 1 }); return; }
+      G.lock = true;
+      if (G.seq.dir === "down") {
+        await EC.say(numEn(n) + "… Blast off!", { rate: 1.05 });
+        const r = EC.$("#rocket"); if (r) r.classList.add("fly");
+        EC.sfx.whoosh(); await EC.wait(1500);
+      } else { await EC.say(numEn(n) + "! Great counting!"); }
+      G.idx++; return next();
+    }
+    G.miss++; G.missNow++; EC.sfx.boing(); EC.shake(b);
+    if (G.missNow >= 2) { const h = EC.$(`.ball[data-n="${want}"]`); if (h) h.classList.add("hint"); }
+    EC.say(G.seq.pos ? `What comes after ${numEn(G.seq.list[G.seq.pos - 1])}?` : line());
+  }
+
+  function finish() {
+    G.done = true;
+    const stars = EC.starsFor(G.miss, 2);
+    const best = ST.get("best", {}); if (stars > (best[G.key] || 0)) { best[G.key] = stars; ST.set("best", best); }
+    EC.sfx.win(); EC.confetti(60);
+    EC.say("Good job! You can count in English!");
+    setTimeout(() => EC.modal({
+      emoji: "🔢", title: "かぞえる めいじん！", stars,
+      html: `<p>まちがい: ${G.miss}かい</p>`,
+      buttons: [{ label: "🔁 もういちど", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    }), 700);
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["count-1", "count-3", "find-2", "give-1", "give-3", "order-1"],
+    async play(plan) {
+      const [m, v] = plan.split("-"); S.mode = m; S.lv = v;
+      start({ round: 2 });
+      for (let i = 0; i < 400 && !G.done; i++) {
+        await EC.wait(150); if (G.done) break;
+        if (G.lock) continue;
+        const t = G.tasks[G.idx];
+        if (m === "count") {
+          if (i === 0) { EC.$$(".obj, .ten, .one").forEach((n) => n.click()); await EC.wait(700); continue; }
+          const w = EC.$$(".num:not(.ng)").find((b) => +b.dataset.n !== t.n);
+          if (i === 1 && w) { w.click(); continue; }
+          const r = EC.$(`.num[data-n="${t.n}"]`); if (r) r.click();
+        } else if (m === "find") {
+          const w = EC.$$(".num:not(.ng)").find((b) => +b.dataset.n !== t.n);
+          if (i === 1 && w) { w.click(); continue; }
+          const r = EC.$(`.num[data-n="${t.n}"]`); if (r) r.click();
+        } else if (m === "give") {
+          if (G.plateN !== t.n) {
+            const plate = EC.$(".plate");
+            if (G.plateN > t.n) { EC.$$(".plate > *").forEach((x) => x.click()); continue; }
+            let need = t.n - G.plateN;
+            EC.$$(".supply > *").sort((a, b) => b.dataset.v - a.dataset.v).forEach((x) => { if (+x.dataset.v <= need) { need -= +x.dataset.v; x.click(); } });
+            if (i === 2 && plate) { EC.$(".bottom .ec-btn").click(); continue; }
+          }
+          if (i >= 3) EC.$(".bottom .ec-btn").click();
+        } else {
+          if (i === 1) { const w = EC.$$(".ball:not(.gone)").find((b) => +b.dataset.n !== G.seq.list[G.seq.pos]); if (w) { w.click(); continue; } }
+          const r = EC.$(`.ball[data-n="${G.seq.list[G.seq.pos]}"]`); if (r) r.click();
+        }
+      }
+      for (let i = 0; i < 20 && !EC.$(".ec-modal"); i++) await EC.wait(200);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
