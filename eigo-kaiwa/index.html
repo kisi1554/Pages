@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご おしゃべり</title>
+<meta name="description" content="どうぶつの ともだちと えいごで おしゃべり！ Hello! / What's your name? / How are you? へんじを えらんで かいわしよう。">
+<meta name="theme-color" content="#0c8599">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=7646b8f">
+<style>
+  :root { --main: #0c8599; --main-dark: #0b7285; --bg: #e3fafc; --bg2: #99e9f2; }
+  #play { height: 100dvh; min-height: 0; }
+  .ask { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #fff; border-bottom: 3px solid var(--bg2); min-height: 52px; }
+  .ask .say { flex: 1; font-size: 17px; font-weight: bold; color: var(--main-dark); line-height: 1.35; }
+  .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 16px; padding: 8px 10px; min-height: 46px; white-space: nowrap; }
+  .mini.on { background: var(--main); color: #fff; }
+  .chatwrap { flex: 1; min-height: 0; display: flex; }
+  .friend { flex: none; width: 31%; max-width: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: linear-gradient(#e3fafc, #c5f6fa); padding: 6px; }
+  .friend .av { font-size: clamp(64px, 18vmin, 150px); line-height: 1; transition: transform .2s; }
+  .friend .av.talk { animation: talk .35s ease-in-out 3; }
+  @keyframes talk { 50% { transform: translateY(-6%) scale(1.04); } }
+  .friend .av.huh { animation: huh .5s; }
+  @keyframes huh { 30% { transform: rotate(-12deg); } 70% { transform: rotate(10deg); } }
+  .friend .fn { font-family: var(--font-en); font-weight: bold; color: var(--main-dark); font-size: 18px; }
+  .friend .q { font-size: 34px; min-height: 40px; }
+  .log { flex: 1; min-width: 0; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; scroll-behavior: smooth; }
+  .b { max-width: 88%; padding: 8px 12px; border-radius: 18px; font-family: var(--font-en); font-size: 20px; font-weight: bold; line-height: 1.3; cursor: pointer; animation: bin .3s ease-out; }
+  @keyframes bin { from { transform: translateY(10px); opacity: 0; } }
+  .b.f { align-self: flex-start; background: #fff; border: 3px solid var(--bg2); border-bottom-left-radius: 4px; color: #343a40; }
+  .b.me { align-self: flex-end; background: var(--main); color: #fff; border-bottom-right-radius: 4px; }
+  .b.nar { align-self: center; background: #fff9db; color: #5c3c00; font-family: inherit; font-size: 15px; border-radius: 12px; cursor: default; }
+  .b .ja { display: block; font-family: inherit; font-size: 14px; font-weight: normal; color: #868e96; margin-top: 2px; }
+  .b.me .ja { color: #e3fafc; }
+  .hideja .b .ja { display: none; }
+  .opts { background: #fff; border-top: 3px solid var(--bg2); padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); display: grid; gap: 8px; grid-template-columns: 1fr; max-height: 46%; overflow-y: auto; }
+  @media (min-width: 700px) { .opts { grid-template-columns: 1fr 1fr; } }
+  .opts.grid4 { grid-template-columns: repeat(4, 1fr); }
+  .op { display: flex; align-items: center; gap: 10px; text-align: left; border: 3px solid var(--line); background: #fff; border-radius: 18px; padding: 6px 12px; min-height: 58px; box-shadow: 0 4px 0 var(--bg2); }
+  .op .e { font-size: 30px; flex: none; }
+  .op .t { font-family: var(--font-en); font-weight: bold; font-size: 19px; color: #343a40; line-height: 1.25; }
+  .grid4 .op { flex-direction: column; gap: 2px; text-align: center; padding: 6px 4px; }
+  .grid4 .op .t { font-size: 15px; }
+  .op.ng { border-color: #ff8787; opacity: .45; }
+  .op.hint { box-shadow: 0 0 0 5px #ffe066, 0 0 18px 6px #ffe066; }
+  .op .sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(0,0,0,.2); }
+  @media (orientation: portrait) and (max-width: 600px) {
+    .chatwrap { flex-direction: column; }
+    .friend { width: auto; max-width: none; flex-direction: row; padding: 4px 12px; justify-content: flex-start; gap: 10px; }
+    .friend .av { font-size: 56px; }
+    .friend .q { font-size: 26px; min-height: 0; }
+  }
+  .name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .name input { font-size: 20px; padding: 8px 12px; border-radius: 12px; border: 3px solid var(--bg2); width: 11em; max-width: 100%; font-family: var(--font-en); }
+  .name small { width: 100%; color: var(--ink-soft); }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div style="font-size:64px">🦊💬🐼</div>
+      <h1>えいご おしゃべり</h1>
+      <p>どうぶつの ともだちと えいごで おしゃべり！<br>へんじを えらんで、かいわを つづけよう。</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>🙋 あなたの なまえ（ローマじ）</h2>
+      <div class="name"><input id="nm" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Sora" aria-label="なまえ"><button class="ec-btn sub" id="nmSay" type="button">🔊</button>
+      <small>れい: Yui, Ken, Haruto。いれないと「Sora」に なるよ。</small></div></div>
+    <div class="ec-sec"><h2>📚 おはなしを えらぶ</h2><div id="optSc"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">💬 はじめる</button></div>
+    <p class="ec-help">へんじは タッチすると よみあげて、ともだちに つたわるよ。<br>🇯🇵 で にほんごの いみを だせるよ（おうちの ひとと いっしょに）。</p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="ask"><div class="say" id="say"></div><button class="mini" id="ja" type="button">🇯🇵 いみ</button><button class="mini" id="again" type="button">👂 もういちど</button></div>
+  <div class="chatwrap">
+    <div class="friend"><div class="av" id="av"></div><div class="fn" id="fn"></div><div class="q" id="q"></div></div>
+    <div class="log hideja" id="log"></div>
+  </div>
+  <div class="opts" id="opts"></div>
+</section>
+
+<script src="eigo-core.js?v=7646b8f"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-kaiwa" });
+
+  /* ---------- おはなし ---------- */
+  // ターン: f=ともだちの ことば, ja=いみ, opts=[[えいご, えもじ, 1=せいかい]], r=せいかいの あとの ひとこと
+  //         p=じぶんから はなす ときの せつめい, free=じゆうに えらぶ しゅるい
+  const FEEL = [["I'm fine, thank you.", "🙂", "Good!", "げんきだよ、ありがとう"], ["I'm happy!", "😄", "Yay! Me too!", "うれしい！"], ["I'm sleepy.", "😪", "Oh, you're sleepy. Me too!", "ねむい"], ["I'm hungry.", "😋", "Let's eat breakfast!", "おなかが すいた"]];
+  const PLAY = [["Let's play tag!", "🏃", "Yay! You're it!", "おにごっこ しよう！"], ["Let's play soccer!", "⚽", "Yay! Kick the ball!", "サッカー しよう！"], ["Let's play hide-and-seek!", "🙈", "OK! One, two, three …", "かくれんぼ しよう！"], ["Let's play catch!", "🥎", "OK! Catch!", "キャッチボール しよう！"]];
+  const SC = [
+    { id: "hello", title: "🤝 はじめまして", sub: "Hello! / What's your name?", av: "🦊", name: "Koko", turns: [
+      { f: "Hello!", ja: "こんにちは！", opts: [["Hello!", "👋", 1, "こんにちは！"], ["Goodbye!", "🚶", 0, "さようなら"], ["Thank you.", "🙏", 0, "ありがとう"]], hint: "あいさつを かえそう" },
+      { f: "I'm Koko. What's your name?", ja: "ぼくは ココ。きみの なまえは？", opts: [["My name is {name}.", "🙋", 1, "わたしの なまえは {name}"], ["I'm six.", "6️⃣", 0, "6さい"], ["I like red.", "🟥", 0, "あかが すき"]], hint: "なまえを きかれたよ", r: "{name}! What a nice name!" },
+      { f: "Nice to meet you!", ja: "あえて うれしいな！（よろしくね）", opts: [["Nice to meet you, too!", "🤝", 1, "こちらこそ よろしく！"], ["Good night.", "🌙", 0, "おやすみ"], ["I'm hungry.", "🍙", 0, "おなかが すいた"]], hint: "「こちらこそ」と かえそう" },
+      { f: "How old are you?", ja: "なんさい？", free: "age" },
+      { f: "Let's be friends! Goodbye!", ja: "ともだちに なろうね！ さようなら！", opts: [["Goodbye! See you!", "👋", 1, "さようなら！ またね！"], ["Good morning!", "🌅", 0, "おはよう"], ["I'm sorry.", "🙇", 0, "ごめんなさい"]], hint: "おわかれの あいさつ" },
+    ] },
+    { id: "morning", title: "🌅 おはよう", sub: "Good morning! / How are you?", av: "🐼", name: "Pan", turns: [
+      { f: "Good morning!", ja: "おはよう！", opts: [["Good morning!", "🌅", 1, "おはよう！"], ["Good night.", "🌙", 0, "おやすみ"], ["Goodbye!", "👋", 0, "さようなら"]], hint: "あさの あいさつ" },
+      { f: "How are you?", ja: "げんき？（きょうの ちょうしは どう？）", free: "feel" },
+      { p: "こんどは パンに「げんき？」と きいて みよう", opts: [["How are you?", "❓", 1, "げんき？"], ["What's your name?", "📛", 0, "なまえは なに？"], ["Thank you!", "🙏", 0, "ありがとう"]], hint: "「げんき？」は えいごで？", r: "I'm great, thank you!" },
+      { f: "Let's go to school together!", ja: "いっしょに がっこうへ いこう！", opts: [["OK! Let's go!", "👍", 1, "うん、いこう！"], ["Good night.", "🌙", 0, "おやすみ"], ["I'm sorry.", "🙇", 0, "ごめんなさい"]], hint: "「うん！」と こたえよう" },
+    ] },
+    { id: "like", title: "🎨 すきな もの", sub: "What color do you like?", av: "🐰", name: "Momo", turns: [
+      { f: "Hi! I'm Momo. What color do you like?", ja: "やあ！ モモだよ。なにいろが すき？", free: "color" },
+      { f: "Do you like bananas?", ja: "バナナは すき？", free: "yn", yn: ["Me too! Bananas are yummy!", "Oh, OK. I love carrots!"] },
+      { f: "What animal do you like?", ja: "どんな どうぶつが すき？", free: "animal" },
+      { p: "モモに「なにいろが すき？」と きいて みよう", opts: [["What color do you like?", "🎨", 1, "なにいろが すき？"], ["How old are you?", "🎂", 0, "なんさい？"], ["Good morning!", "🌅", 0, "おはよう"]], hint: "いろを きく ことば", r: "I like pink!" },
+      { f: "Bye-bye!", ja: "バイバイ！", opts: [["Bye-bye!", "👋", 1, "バイバイ！"], ["Hello!", "🙋", 0, "こんにちは"], ["Nice to meet you.", "🤝", 0, "はじめまして"]], hint: "おわかれの あいさつ" },
+    ] },
+    { id: "birthday", title: "🎂 おたんじょうび", sub: "Happy birthday! / Thank you!", av: "🐻", name: "Ben", turns: [
+      { f: "Happy birthday! This is for you.", ja: "おたんじょうび おめでとう！ これ、どうぞ。", opts: [["Thank you!", "🙏", 1, "ありがとう！"], ["I'm sorry.", "🙇", 0, "ごめんなさい"], ["Good night.", "🌙", 0, "おやすみ"]], hint: "プレゼントを もらったら？", r: "You're welcome!" },
+      { f: "Open it!", ja: "あけてみて！", opts: [["OK!", "🎁", 1, "うん！"], ["Goodbye!", "👋", 0, "さようなら"], ["Good morning!", "🌅", 0, "おはよう"]], hint: "「うん！」と こたえよう", r: "It's a ball! ⚽" },
+      { f: "Do you like it?", ja: "きにいった？", opts: [["Yes! I love it!", "😍", 1, "うん！ だいすき！"], ["I'm hungry.", "🍙", 0, "おなかが すいた"], ["My name is Ben.", "📛", 0, "わたしの なまえは ベン"]], hint: "きにいったか きかれたよ" },
+      { f: "How old are you now?", ja: "なんさいに なったの？", free: "age" },
+      { f: "Let's eat cake!", ja: "ケーキを たべよう！", opts: [["Yes, let's!", "🍰", 1, "うん、たべよう！"], ["Ouch!", "😣", 0, "いたい！"], ["Good night.", "🌙", 0, "おやすみ"]], hint: "「うん、そうしよう！」" },
+    ] },
+    { id: "sorry", title: "🙇 ごめんね", sub: "I'm sorry. / That's OK.", av: "🐸", name: "Kero", nar: "あっ！ ケロくんに ぶつかっちゃった！", turns: [
+      { f: "Ouch!", ja: "いたっ！", opts: [["I'm sorry!", "🙇", 1, "ごめんね！"], ["Thank you!", "🙏", 0, "ありがとう"], ["Hello!", "👋", 0, "こんにちは"]], hint: "ぶつかったら なんて いう？" },
+      { f: "That's OK. Are you OK?", ja: "いいよ。きみは だいじょうぶ？", opts: [["Yes, I'm OK.", "👍", 1, "うん、だいじょうぶ"], ["I like blue.", "🟦", 0, "あおが すき"], ["Happy birthday!", "🎂", 0, "おたんじょうび おめでとう"]], hint: "だいじょうぶか きかれたよ" },
+      { f: "Let's play together!", ja: "いっしょに あそぼう！", opts: [["Yes, let's play!", "🙌", 1, "うん、あそぼう！"], ["Good night.", "🌙", 0, "おやすみ"], ["I'm six.", "6️⃣", 0, "6さい"]], hint: "「うん、あそぼう！」" },
+      { p: "なにを して あそぶ？ えらんで いって みよう", free: "play" },
+    ] },
+    { id: "shop", title: "🏪 おみせやさん", sub: "An apple, please. / Here you are.", av: "🐨", name: "Kiki", turns: [
+      { f: "Hello! Can I help you?", ja: "いらっしゃいませ！ なにに しますか？", free: "food" },
+      { f: "Here you are.", ja: "はい、どうぞ。", opts: [["Thank you!", "🙏", 1, "ありがとう！"], ["I'm sorry.", "🙇", 0, "ごめんなさい"], ["Good morning.", "🌅", 0, "おはよう"]], hint: "うけとったら なんて いう？" },
+      { f: "That's one hundred yen.", ja: "100えん です。", opts: [["Here you are.", "🪙", 1, "はい、どうぞ（おかねを わたす）"], ["Ouch!", "😣", 0, "いたい！"], ["Nice to meet you.", "🤝", 0, "はじめまして"]], hint: "おかねを わたす ときの ことば", r: "Thank you! Have a nice day!" },
+      { f: "Goodbye!", ja: "さようなら！", opts: [["Goodbye!", "👋", 1, "さようなら！"], ["Good morning!", "🌅", 0, "おはよう"], ["How are you?", "❓", 0, "げんき？"]], hint: "おわかれの あいさつ" },
+    ] },
+    { id: "night", title: "🌙 おやすみ", sub: "Good night! / Sweet dreams!", av: "🦉", name: "Hoo", turns: [
+      { f: "It's night. Look at the stars!", ja: "よるだね。ほしを みて！", opts: [["Wow! So pretty!", "✨", 1, "わあ！ きれい！"], ["I'm hungry.", "🍙", 0, "おなかが すいた"], ["Ouch!", "😣", 0, "いたい！"]], hint: "ほしを みて、どう おもう？" },
+      { f: "Are you sleepy?", ja: "ねむい？", free: "yn2", yn: ["Me too! Let's go to bed.", "I'm not sleepy, either. I'm an owl!"] },
+      { p: "フーに「おやすみ」と いおう", opts: [["Good night!", "🌙", 1, "おやすみ！"], ["Good morning!", "🌅", 0, "おはよう"], ["Let's play!", "⚽", 0, "あそぼう！"]], hint: "ねる まえの あいさつ", r: "Good night! Sweet dreams!" },
+    ] },
+  ];
+  const AGE_E = ["", "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟", "1️⃣1️⃣", "1️⃣2️⃣"];
+  function freeOpts(t) {
+    switch (t.free) {
+      case "age": return [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => [`I'm ${EC.NUM_EN[n]}.`, AGE_E[n], `${cap(EC.NUM_EN[n])}! Cool!`, `${n}さい`]);
+      case "feel": return FEEL;
+      case "play": return PLAY;
+      case "color": return EC.sample(EC.words("color").filter((w) => w.id !== "white" && w.id !== "gray"), 4).map((w) => [`I like ${w.en}.`, `<span class="sw" style="background:${w.c}"></span>`, `${cap(w.en)}! Nice color!`, `${w.ja}が すき`]);
+      case "animal": return EC.sample(["cat", "dog", "rabbit", "panda", "lion", "elephant", "penguin", "monkey"].map((id) => EC.word(id)).filter(Boolean), 4).map((w) => [`I like ${EC.plural(w.en)}.`, w.e, `${cap(EC.plural(w.en))}! So cute!`, `${w.ja}が すき`]);
+      case "food": return EC.sample(["apple", "banana", "orange", "strawberry", "cake", "donut", "ice_cream", "bread"].map((id) => EC.word(id)).filter(Boolean), 4).map((w) => [`${cap(EC.article(w.en))} ${w.en}, please.`, w.e, `${cap(EC.article(w.en))} ${w.en}? OK!`, `${w.ja}を ください`]);
+      case "yn": return [["Yes, I do!", "👍", t.yn[0], "うん、すき！"], ["No, I don't.", "👎", t.yn[1], "ううん、すきじゃない"]];
+      case "yn2": return [["Yes, I am.", "😪", t.yn[0], "うん、ねむい"], ["No, I'm not.", "😃", t.yn[1], "ううん、ねむくない"]];
+    }
+    return [];
+  }
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+  /* ---------- せってい ---------- */
+  let S = { sc: ST.get("sc", "hello") };
+  const myName = () => { const v = (ST.get("name", "") || "").trim(); return v || "Sora"; };
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("💬 えいご おしゃべり", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    EC.$("#nm").value = ST.get("name", "");
+    const clear = ST.get("clear", {});
+    const d = EC.$("#optSc"); d.innerHTML = "";
+    d.appendChild(EC.choices(SC.map((s) => ({ v: s.id, label: `${s.title} ${s.av}${clear[s.id] ? " " + "⭐".repeat(clear[s.id]) : ""}`, sub: s.sub })), S.sc, (v) => { S.sc = v; ST.set("sc", v); }));
+  }
+  EC.$("#nm").addEventListener("input", (e) => {
+    const v = e.target.value.replace(/[^A-Za-z .'-]/g, "");
+    if (v !== e.target.value) { e.target.value = v; EC.toast("ローマじ（A〜Z）で いれてね"); }
+    ST.set("name", v.trim() ? cap(v.trim()) : "");
+  });
+  EC.$("#nmSay").addEventListener("click", () => EC.say(`My name is ${myName()}.`, { pitch: 1.5 }));
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  const fill = (s) => String(s).replace(/\{name\}/g, myName());
+  function start(id) {
+    const sc = SC.find((s) => s.id === (id || S.sc));
+    S.sc = sc.id; ST.set("sc", sc.id);
+    G = { sc, idx: 0, miss: 0, missNow: 0, lock: false, done: false };
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar(sc.title, () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    EC.$("#av").textContent = sc.av; EC.$("#fn").textContent = sc.name; EC.$("#q").textContent = "";
+    EC.$("#log").innerHTML = "";
+    if (sc.nar) addB("nar", sc.nar);
+    next();
+  }
+  function addB(who, en, ja, sayOpt) {
+    const b = EC.el("div", "b " + who, (who === "nar" ? EC.esc(en) : EC.esc(en)) + (ja ? `<span class="ja">${EC.esc(ja)}</span>` : ""));
+    if (who !== "nar") b.addEventListener("click", () => EC.say(en, sayOpt));
+    const log = EC.$("#log"); log.appendChild(b);
+    log.scrollTop = log.scrollHeight;
+    return b;
+  }
+  const FP = { pitch: 1.25 }, MP = { pitch: 1.6 };
+  async function friendSay(en, ja) {
+    if (G.done) return;
+    addB("f", en, ja, FP);
+    const av = EC.$("#av"); av.classList.remove("talk"); void av.offsetWidth; av.classList.add("talk");
+    await EC.say(en.replace(/[⚽]/g, ""), FP);
+  }
+  async function next() {
+    if (G.done) return;
+    if (G.idx >= G.sc.turns.length) return finish();
+    G.missNow = 0; G.lock = true;
+    const t = G.sc.turns[G.idx];
+    EC.$("#opts").innerHTML = "";
+    EC.$("#q").textContent = "";
+    if (t.f) {
+      EC.$("#say").innerHTML = `<small>${G.idx + 1}/${G.sc.turns.length}</small>　${G.sc.name}の ことばに へんじしよう`;
+      await EC.wait(350);
+      await friendSay(t.f, t.ja);
+    } else {
+      EC.$("#say").innerHTML = `<small>${G.idx + 1}/${G.sc.turns.length}</small>　${t.p}`;
+      addB("nar", "👉 " + t.p);
+      EC.$("#q").textContent = "👂";
+    }
+    if (G.done) return;
+    G.lock = false;
+    buildOpts(t);
+  }
+  function buildOpts(t) {
+    const box = EC.$("#opts"); box.innerHTML = "";
+    const list = t.free ? freeOpts(t) : EC.shuffle(t.opts);
+    box.classList.toggle("grid4", t.free === "age");
+    G.curOpts = list;
+    list.forEach((o, i) => {
+      const b = EC.btn("op", `<span class="e">${o[1]}</span><span class="t">${EC.esc(fill(o[0]))}</span>`, null);
+      b.dataset.ok = t.free || o[2] ? 1 : 0;
+      b.addEventListener("click", () => pick(t, o, b));
+      box.appendChild(b);
+    });
+  }
+  async function pick(t, o, b) {
+    if (G.lock || G.done || b.classList.contains("ng")) return;
+    G.lock = true;
+    const en = fill(o[0]);
+    addB("me", en, fill(o[3] || ""), MP);
+    EC.sfx.pop();
+    await EC.say(en, MP);
+    if (G.done) return;
+    const ok = t.free || o[2];
+    if (ok) {
+      EC.$("#q").textContent = "😊";
+      EC.$("#opts").innerHTML = "";
+      const r = t.free ? o[2] : t.r;
+      EC.sfx.ok();
+      if (r) { await EC.wait(200); await friendSay(fill(r)); }
+      await EC.wait(500);
+      G.idx++; return next();
+    }
+    G.miss++; G.missNow++;
+    b.classList.add("ng"); EC.sfx.ng();
+    const av = EC.$("#av"); av.classList.remove("huh"); void av.offsetWidth; av.classList.add("huh");
+    EC.$("#q").textContent = "🤔";
+    addB("nar", "💡 " + t.hint);
+    await friendSay("Hmm?");
+    if (G.missNow >= 2) { const c = EC.$$(".op").find((x) => x.dataset.ok === "1"); if (c) c.classList.add("hint"); }
+    if (t.f && !G.done) await friendSay(t.f, t.ja);
+    G.lock = false;
+  }
+  EC.$("#again").addEventListener("click", () => { if (!G || G.done) return; const t = G.sc.turns[G.idx]; if (t && t.f) EC.say(t.f, FP); else if (t) EC.toast(t.p); });
+  EC.$("#ja").addEventListener("click", (e) => {
+    const on = EC.$("#log").classList.toggle("hideja");
+    e.currentTarget.classList.toggle("on", !on);
+    EC.$("#log").scrollTop = EC.$("#log").scrollHeight;
+  });
+
+  function finish() {
+    G.done = true;
+    const stars = EC.starsFor(G.miss, 2);
+    const clear = ST.get("clear", {}); if (stars > (clear[G.sc.id] || 0)) { clear[G.sc.id] = stars; ST.set("clear", clear); }
+    EC.sfx.win(); EC.confetti(50);
+    const i = SC.indexOf(G.sc), nx = SC[(i + 1) % SC.length];
+    setTimeout(() => EC.modal({
+      emoji: G.sc.av, title: "おしゃべり できたね！", stars,
+      html: `<p>まちがい: ${G.miss}かい</p><p class="ec-note">ふきだしを タッチすると もういちど きけるよ</p>`,
+      buttons: [{ label: `▶ つぎ: ${nx.title}`, fn: () => start(nx.id) }, { label: "🔁 もういちど", cls: "sub", fn: () => start(G.sc.id) }, { label: "🏠 もどる", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    }), 700);
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["hello", "like", "sorry", "shop"],
+    async play(plan) {
+      start(plan);
+      if (plan === "like") EC.$("#ja").click();
+      for (let i = 0; i < 400 && !G.done; i++) {
+        await EC.wait(150); if (G.done) break;
+        if (G.lock) continue;
+        const ops = EC.$$(".op:not(.ng)");
+        if (!ops.length) continue;
+        if (i % 7 === 1) { const w = ops.find((b) => b.dataset.ok === "0"); if (w) { w.click(); continue; } }
+        const r = ops.filter((b) => b.dataset.ok === "1"); if (r.length) EC.pick(r).click();
+      }
+      for (let i = 0; i < 20 && !EC.$(".ec-modal"); i++) await EC.wait(200);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
