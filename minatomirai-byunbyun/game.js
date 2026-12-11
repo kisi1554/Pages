@@ -545,6 +545,7 @@ void main(){
       }
     }
     ANCH.forEach(consider);
+    if (VIL) VIL.anchors().forEach(consider);
     for (let i = 0; i < WHEEL.N; i++) consider(wheelPoint(i, WHEEL.ang));
     if (best && bd < 24) return { a: best, sky: false };
     // ちかくに ビルが ないときは「そらの フック」（ひくい ところ だけ。たかい そらでは とどかない）
@@ -612,7 +613,7 @@ void main(){
       const R = ME.rope; R.age += dt;
       ME.v[1] -= CH.st.grav * dt;
       ME.v = rotH(ME.v, -turn * 0.7);
-      ME.v = add(ME.v, mul(f, CH.st.pump * (0.65 + 0.35 * Math.max(sy, 0)) * dt));
+      ME.v = add(ME.v, mul(f, CH.st.pump * (ME.goo > 0 ? 0.5 : 1) * (0.65 + 0.35 * Math.max(sy, 0)) * dt));
       ME.p = add(ME.p, mul(ME.v, dt));
       const d = sub(ME.p, R.a), l = len(d);
       if (l > R.L) { const n = mul(d, 1 / l); ME.p = add(R.a, mul(n, R.L)); const rv = dot(ME.v, n); if (rv > 0) ME.v = sub(ME.v, mul(n, rv)); }
@@ -623,7 +624,7 @@ void main(){
       const rel = sub(ME.p, R.a); rel[1] = 0;
       if (R.age > 0.45 && ((dot(rel, f) > 1.5 && ME.v[1] > -2) || R.age > 2.6)) { release(true); attach(); }
     } else if (ME.ground || ME.swim) {
-      const sp = ME.swim ? CH.st.swim : CH.st.run, tv = mul(f, (sy >= 0 ? sy : sy * 0.5) * sp);
+      const sp = (ME.swim ? CH.st.swim : CH.st.run) * (ME.goo > 0 ? 0.5 : 1), tv = mul(f, (sy >= 0 ? sy : sy * 0.5) * sp);
       const k = Math.min(1, dt * (ME.swim ? 3 : 9));
       ME.v[0] += (tv[0] - ME.v[0]) * k; ME.v[2] += (tv[2] - ME.v[2]) * k;
       ME.v[1] -= CH.st.grav * dt;
@@ -726,6 +727,7 @@ void main(){
     const r0 = RINGS[0], d1 = sub(RINGS[1].p, r0.p);
     ME.p = [r0.p[0], Math.max(topAt(r0.p[0], r0.p[2]), 0) + 0.05, r0.p[2]];
     ME.v = [0, 0, 0]; ME.th = Math.atan2(d1[0], d1[2]);
+    if (VIL) VIL.clear();
     RACE.on = true; RACE.idx = 1; RACE.t = 0; RACE.count = 3.2;
     $('raceChip').style.display = 'block';
     cam.snap = true;
@@ -742,6 +744,7 @@ void main(){
 
   // ---------- カメラ ----------
   const cam = { p: [0, 0, 0], snap: true, fov: 1.1 };
+  let shakeV = 0;
   let VP = I4;
   function updateCam(dt) {
     const f = fwd(), sp = len(ME.v);
@@ -758,6 +761,7 @@ void main(){
     if (cam.snap) { cam.p = des; cam.snap = false; }
     else { const k = Math.min(1, dt * 6); cam.p = add(cam.p, mul(sub(des, cam.p), k)); }
     if (cam.p[1] < WL + 0.4) cam.p[1] = WL + 0.4;
+    if (shakeV > 0) { shakeV = Math.max(0, shakeV - dt); const k = shakeV * 0.8; cam.p = add(cam.p, [(Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k]); }
     cam.fov = lerp(cam.fov, (60 + Math.min(sp, 45) * 0.45) * Math.PI / 180, Math.min(1, dt * 3));
     const asp = cv.width / cv.height;
     const fov = asp < 1 ? cam.fov * 1.18 : cam.fov;
@@ -820,6 +824,7 @@ void main(){
     $('charBtn').textContent = CH.emoji;
     document.querySelectorAll('#charList button').forEach((b) => b.classList.toggle('sel', b.dataset.id === CH.id));
     ME.scarf = [0, 0, 0]; ME.tail = [0, 0, 0];
+    if (VIL) VIL.onChar();
     if (!quiet) { audio(); voice(CH); banner(`${CH.emoji} ${CH.name}（${CH.kind}）<small>${CH.desc}</small>`, 3); }
   }
 
@@ -859,6 +864,7 @@ void main(){
       const sh = at(0.93, 0, s * 0.3);
       let hand, rope = false;
       if (R && s === ropeSide) { hand = add(sh, mul(norm(sub(R.a, sh)), 0.6 * z)); rope = true; }
+      else if (ME.atk > 0 && s === (R ? -ropeSide : 1)) hand = at(0.98, 0.72, s * 0.12);
       else if (sliding) hand = at(0.75, -0.1, s * 0.5);
       else if (ME.climbing) hand = at(1.2 + Math.sin(ME.phase + (s > 0 ? Math.PI : 0)) * 0.25, 0.35, s * 0.3);
       else if (o.air) hand = at(0.8, -0.15, s * 0.68);
@@ -987,7 +993,7 @@ void main(){
 
   function drawHero(t, dt) {
     const o = heroPose(t, dt);
-    DRAW[CH.id](o);
+    if (!(ME.inv > 0 && Math.floor(t * 14) % 2 === 0)) DRAW[CH.id](o);
     const R = o.R;
     if (R && o.ropeHand) {
       const rp = CH.rope;
@@ -1037,6 +1043,7 @@ void main(){
     });
     // つぶつぶ
     PARTS.forEach((q) => { const s = q.s * (0.4 + q.t); draw(CUBE, basis([s, 0, 0], [0, s, 0], [0, 0, s], q.p), q.c, q.e ? 0.8 : 0.3); });
+    if (VIL) VIL.draw(t);
     drawHero(t, dt);
   }
 
@@ -1086,6 +1093,7 @@ void main(){
         hc.beginPath(); hc.moveTo(26, 0); hc.lineTo(-12, -18); hc.lineTo(-4, 0); hc.lineTo(-12, 18); hc.closePath(); hc.fill(); hc.stroke(); hc.restore();
       }
     }
+    if (VIL) VIL.drawHud(hc, W, H, t);
   }
 
   // ---------- ミニマップ ----------
@@ -1119,6 +1127,7 @@ void main(){
     STARS.forEach((s) => { if (!got.has(s.id)) dotAt(s.p, '#f59f00', 5); });
     BALLOONS.forEach((b) => dotAt(b.p, '#f03e3e', 3.5));
     if (RACE.on && RACE.idx < RINGS.length) { dotAt(RINGS[RACE.idx].p, '#fff', 7); dotAt(RINGS[RACE.idx].p, '#fab005', 5); }
+    if (VIL) VIL.mini(dotAt);
     mc.restore();
     // じぶん（いつも うえむき）
     mc.fillStyle = '#e03131'; mc.strokeStyle = '#fff'; mc.lineWidth = 3;
@@ -1149,6 +1158,7 @@ void main(){
       }
     });
     // ふうせん
+    if (VIL) VIL.update(dt, t);
     while (BALLOONS.length < 4) spawnBalloon();
     for (let i = BALLOONS.length - 1; i >= 0; i--) {
       const b = BALLOONS[i];
@@ -1185,6 +1195,24 @@ void main(){
     if (comboT > 0) { comboT -= dt; if (comboT <= 0) $('combo').style.opacity = 0; }
     $('ropeBtn').classList.toggle('on', IN.rope);
   }
+
+  // ---------- ヴィラン（villain.js）----------
+  let VIL = null;
+  function nearLand(p) {
+    for (let r = 0; r < 200; r += 2) for (let a = 0; a < 6.28; a += 0.3) {
+      const x = p[0] + Math.cos(a) * r, z = p[2] + Math.sin(a) * r;
+      if (isLand(x, z) && isLand(x + 2, z) && isLand(x - 2, z) && topAt(x, z) < 1) return [x, 0, z];
+    }
+    return p;
+  }
+  try {
+    if (window.MMB_VILLAINS) VIL = window.MMB_VILLAINS({
+      add, sub, mul, dot, cross, len, norm, clamp, hex, basis, segM, draw, CUBE, SPHERE, STAR, TORUS, topAt, solidAt, isLand, WL,
+      tone, hiss, banner, puff, sparkle, PARTS, project, $, ME, save, store, fwd, LMP, LMTOP, nearLand,
+      getCH: () => CH, getSky: () => sky, pp, warp: (p, th) => warp(p, th), openPanel: (a, b) => openPanel(a, b), closePanel: () => closePanel(),
+      audio: () => audio(), started: () => started, raceOn: () => RACE.on, shake: (v) => { shakeV = Math.max(shakeV, v); }, snapCam: () => { cam.snap = true; },
+    });
+  } catch (e) { console.error(e); VIL = null; }
 
   // ---------- ループ ----------
   let started = false, last = 0;
@@ -1327,5 +1355,5 @@ void main(){
   });
 
   // テスト・デバッグよう
-  window.__mmb = { cam, setChar, CHARS, ME, IN, STARS, RINGS, RACE, topAt, isLand, startRace, warp, got, BX, WHEEL };
+  window.__mmb = { VIL: () => VIL, cam, setChar, CHARS, ME, IN, STARS, RINGS, RACE, topAt, isLand, startRace, warp, got, BX, WHEEL };
 })();
