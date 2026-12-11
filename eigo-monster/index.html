@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご モンスター バトル</title>
+<meta name="description" content="えいごの ことばで モンスターと たたかう ぼうけん！ せいかいで こうげき、たおした モンスターは ずかんに。ボスは ドラゴン！">
+<meta name="theme-color" content="#5f3dc4">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=53f6840">
+<style>
+  :root { --main: #5f3dc4; --main-dark: #4c2fa3; --bg: #f3f0ff; --bg2: #d0bfff; }
+  #play { height: 100dvh; min-height: 0; }
+  /* マップ */
+  .map { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .st { position: relative; border: 3px solid var(--line); border-radius: 18px; background: #fff; padding: 8px 4px; min-height: 108px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-shadow: 0 4px 0 var(--bg2); }
+  .st .m { font-size: 44px; line-height: 1.1; }
+  .st .n { font-family: var(--font-en); font-weight: bold; font-size: 15px; color: #343a40; }
+  .st small { font-size: 12px; color: var(--ink-soft); }
+  .st.lock { background: #f1f3f5; box-shadow: none; }
+  .st.lock .m { filter: grayscale(1) brightness(.3); opacity: .5; }
+  .st.beat::after { content: "🏅"; position: absolute; right: 4px; top: 2px; font-size: 22px; }
+  .st.now { border-color: var(--main); animation: glow 1.4s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 5px var(--bg2), 0 4px 0 var(--bg2); } }
+  .st.boss { grid-column: 1 / -1; background: linear-gradient(#fff, #fff0f6); }
+  .hero { display: flex; align-items: center; justify-content: center; gap: 14px; font-weight: bold; color: var(--main-dark); font-size: 18px; flex-wrap: wrap; }
+  .hero .lv { background: var(--main); color: #fff; border-radius: 12px; padding: 2px 10px; font-family: var(--font-en); }
+  .xp { width: 140px; height: 12px; background: #e9ecef; border-radius: 6px; overflow: hidden; }
+  .xp i { display: block; height: 100%; background: linear-gradient(90deg, #ffd43b, #fab005); }
+  /* バトル */
+  .field { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--sky, linear-gradient(#e5dbff, #f3f0ff 60%, #d3f9d8 60%, #b2f2bb)); }
+  .mon { position: absolute; right: 8%; top: 8%; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .mon .body { font-size: clamp(80px, 22vmin, 170px); line-height: 1; filter: drop-shadow(0 8px 4px rgba(0,0,0,.2)); animation: bob 2.2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-6%); } }
+  .mon .body.hit { animation: hit .5s; }
+  @keyframes hit { 0%, 100% { transform: none; filter: none; } 20% { transform: translateX(10%) rotate(8deg); filter: brightness(2.2); } 50% { transform: translateX(-6%); filter: brightness(1.6); } }
+  .mon .body.atk { animation: atk .55s; }
+  @keyframes atk { 40% { transform: translate(-60%, 30%) scale(1.15); } }
+  .mon .body.down { animation: down .9s forwards; }
+  @keyframes down { to { transform: translateY(40%) scale(.2) rotate(40deg); opacity: 0; } }
+  .nm { font-family: var(--font-en); font-weight: bold; color: #fff; background: rgba(0,0,0,.45); border-radius: 10px; padding: 0 10px; font-size: 16px; }
+  .hp { width: clamp(120px, 30vw, 220px); height: 14px; border-radius: 7px; background: rgba(0,0,0,.25); overflow: hidden; border: 2px solid #fff; }
+  .hp i { display: block; height: 100%; background: linear-gradient(90deg, #ff6b6b, #fa5252); transition: width .4s; }
+  .me { position: absolute; left: 7%; bottom: 8%; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .me .body { font-size: clamp(64px, 16vmin, 130px); line-height: 1; transition: transform .2s; }
+  .me .body.atk { animation: hatk .5s; }
+  @keyframes hatk { 40% { transform: translate(40%, -20%) rotate(12deg); } }
+  .me .body.ouch { animation: hit .5s; }
+  .hearts { font-size: 20px; letter-spacing: 1px; white-space: nowrap; }
+  .fx { position: absolute; font-size: clamp(50px, 14vmin, 110px); pointer-events: none; animation: fx .7s ease-out forwards; z-index: 3; }
+  @keyframes fx { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+  .dmg { position: absolute; font-family: var(--font-en); font-weight: 900; font-size: 34px; color: #fff; -webkit-text-stroke: 2px #c92a2a; pointer-events: none; animation: dmg 1s ease-out forwards; z-index: 4; }
+  @keyframes dmg { to { transform: translateY(-60px); opacity: 0; } }
+  .combo { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); font-family: var(--font-en); font-weight: 900; font-size: clamp(28px, 8vmin, 54px); color: #ffd43b; -webkit-text-stroke: 2px #e8590c; white-space: nowrap; pointer-events: none; animation: cmb 1.1s ease-out forwards; z-index: 4; }
+  @keyframes cmb { from { transform: translate(-50%, -50%) scale(.4); } 30% { transform: translate(-50%, -50%) scale(1.15); } to { transform: translate(-50%, -80%) scale(1); opacity: 0; } }
+  .shake { animation: scr .4s; }
+  @keyframes scr { 25% { transform: translate(-8px, 4px); } 50% { transform: translate(8px, -4px); } 75% { transform: translate(-4px, 2px); } }
+  .qbox { background: #fff; border-top: 4px solid var(--main); padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+  .qline { display: flex; align-items: center; gap: 10px; min-height: 64px; }
+  .qline .pic { font-size: 56px; line-height: 1; cursor: pointer; }
+  .qline .txt { flex: 1; font-weight: bold; color: var(--main-dark); font-size: 17px; line-height: 1.35; }
+  .qline .word { font-family: var(--font-en); font-size: 30px; letter-spacing: .12em; color: #343a40; }
+  .qline .word b { color: var(--main); border-bottom: 4px solid var(--main); padding: 0 .1em; }
+  .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 16px; padding: 8px 12px; min-height: 46px; white-space: nowrap; }
+  .ch { display: grid; grid-template-columns: repeat(var(--cc, 3), 1fr); gap: 10px; }
+  .c { border: 3px solid var(--line); background: #fff; border-radius: 18px; min-height: 72px; box-shadow: 0 4px 0 var(--bg2); display: flex; align-items: center; justify-content: center; padding: 4px; }
+  .c .ec-pic { font-size: 50px; }
+  .c .w { font-family: var(--font-en); font-weight: bold; font-size: 22px; color: #343a40; }
+  .c .l { font-family: var(--font-en); font-weight: bold; font-size: 40px; color: #343a40; }
+  .c.ok { border-color: #51cf66; background: #ebfbee; }
+  .c.ng { border-color: #ff8787; opacity: .45; }
+  .book { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .book div { background: #fff; border-radius: 16px; border: 3px solid var(--line); padding: 8px; text-align: center; }
+  .book .m { font-size: 52px; }
+  .book b { display: block; font-family: var(--font-en); }
+  .book small { color: var(--ink-soft); font-size: 13px; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div style="font-size:60px">🧒⚔️🐉</div>
+      <h1>えいご モンスター バトル</h1>
+      <p>えいごの ことばで モンスターと たたかおう！<br>せいかいで こうげき。さいごは ドラゴンだ！</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><div class="hero" id="heroInfo"></div></div>
+    <div class="ec-sec"><h2>🗺️ ぼうけんの ちず（タッチで たたかう）</h2><div class="map" id="map"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">⚔️ つぎの モンスターへ</button>
+      <button class="ec-btn sub" id="toBook" type="button">📕 モンスター ずかん</button></div>
+    <p class="ec-help">❤️が なくなると まけ。なんかいでも ちょうせん できるよ。<br>3かい つづけて せいかいすると スーパー こうげき！</p>
+    <p class="ec-help"><button class="ec-btn sub" id="resetAll" type="button" style="font-size:14px;min-height:40px">🔄 さいしょから（きろくを けす）</button></p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="field" id="field">
+    <div class="mon"><div class="nm" id="mName"></div><div class="hp"><i id="mHp"></i></div><div class="body" id="mBody"></div></div>
+    <div class="me"><div class="body" id="hBody">🧒</div><div class="hearts" id="hearts"></div></div>
+  </div>
+  <div class="qbox">
+    <div class="qline"><div class="pic" id="qPic"></div><div class="txt" id="qTxt"></div><button class="mini" id="again" type="button">👂</button></div>
+    <div class="ch" id="ch"></div>
+  </div>
+</section>
+
+<section class="ec-screen" id="bookS" hidden>
+  <div id="bookTop"></div>
+  <div class="ec-body"><p class="ec-help" id="bookNote"></p><div class="book" id="book"></div></div>
+</section>
+
+<script src="eigo-core.js?v=53f6840"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-monster" });
+
+  /* ---------- モンスター ---------- */
+  const MON = [
+    { e: "👾", en: "Pico", theme: "color", hp: 4, sky: "linear-gradient(#e5dbff, #f3f0ff 60%, #d3f9d8 60%, #b2f2bb)", say: "I love colors!" },
+    { e: "🦇", en: "Batty", theme: "animal", hp: 4, sky: "linear-gradient(#364fc7, #748ffc 60%, #5c940d 60%, #2b8a3e)", say: "Squeak! Animals are my friends!" },
+    { e: "👻", en: "Boo", theme: "food", hp: 5, sky: "linear-gradient(#495057, #868e96 60%, #868e96 60%, #495057)", say: "Boo! I'm hungry!" },
+    { e: "🐙", en: "Tako", theme: "body", hp: 5, sky: "linear-gradient(#74c0fc, #a5d8ff 60%, #ffe066 60%, #fcc419)", say: "I have eight legs!" },
+    { e: "🤖", en: "Robo", theme: "number", hp: 6, sky: "linear-gradient(#adb5bd, #dee2e6 60%, #868e96 60%, #495057)", say: "Beep! Count with me!" },
+    { e: "🎃", en: "Jack", theme: "thing", hp: 6, sky: "linear-gradient(#e8590c, #ffa94d 60%, #5c3c00 60%, #3b2600)", say: "Trick or treat!" },
+    { e: "☃️", en: "Frosty", theme: "nature", hp: 7, sky: "linear-gradient(#a5d8ff, #e7f5ff 60%, #fff 60%, #e9ecef)", say: "Brrr! I like snow!" },
+    { e: "🦖", en: "Rex", theme: "vehicle", hp: 7, sky: "linear-gradient(#ffd8a8, #fff4e6 60%, #c0eb75 60%, #82c91e)", say: "Roar! Vroom vroom!" },
+    { e: "🐉", en: "King Dragon", theme: "all", hp: 10, boss: true, sky: "linear-gradient(#5f3dc4, #c92a2a 60%, #343a40 60%, #212529)", say: "Ha ha ha! I am the king!" },
+  ];
+  // モンスターの つよさ → もんだいの しゅるい
+  function typesFor(i) { return i < 2 ? ["listen"] : i < 4 ? ["listen", "read"] : i < 6 ? ["listen", "read", "letter"] : i < 8 ? ["listen", "read", "letter", "spell"] : ["read", "letter", "spell", "listen"]; }
+  const simple = (w) => /^[a-z]{3,6}$/.test(w.en);
+
+  /* ---------- きろく ---------- */
+  const P = () => ST.get("prog", { beat: [], xp: 0 });
+  const setP = (p) => ST.set("prog", p);
+  const lvOf = (xp) => 1 + Math.floor(xp / 10);
+  const maxHearts = (lv) => Math.min(8, 4 + Math.floor((lv - 1) / 2));
+
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("⚔️ モンスター バトル", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const p = P(), lv = lvOf(p.xp);
+    EC.$("#heroInfo").innerHTML = `<span style="font-size:44px">🧒</span><span class="lv">Lv ${lv}</span><span>${"❤️".repeat(maxHearts(lv))}</span><span class="xp" title="つぎの レベルまで"><i style="width:${(p.xp % 10) * 10}%"></i></span>`;
+    const map = EC.$("#map"); map.innerHTML = "";
+    const nowI = MON.findIndex((m, i) => !p.beat.includes(i));
+    MON.forEach((m, i) => {
+      const open = i === 0 || p.beat.includes(i - 1) || p.beat.includes(i);
+      const cls = "st" + (open ? "" : " lock") + (p.beat.includes(i) ? " beat" : "") + (i === nowI ? " now" : "") + (m.boss ? " boss" : "");
+      const th = m.theme === "all" ? "ぜんぶ" : EC.THEMES[m.theme].emoji + " " + EC.THEMES[m.theme].name;
+      const b = EC.btn(cls, `<span class="m">${m.e}</span><span class="n">${open ? m.en : "？？？"}</span><small>${open ? th : "まだ ひみつ"}</small>`, () => { if (open) start(i); else { EC.sfx.boing(); EC.toast("まえの モンスターを たおしてね"); } }, true);
+      map.appendChild(b);
+    });
+    EC.$("#go").textContent = nowI < 0 ? "🐉 ボスと もういちど" : `⚔️ ${MON[nowI].en} と たたかう`;
+  }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); const p = P(); const i = MON.findIndex((m, k) => !p.beat.includes(k)); start(i < 0 ? MON.length - 1 : i); });
+  EC.$("#toBook").addEventListener("click", () => { EC.sfx.tap(); openBook(); });
+  EC.$("#resetAll").addEventListener("click", () => {
+    EC.modal({ emoji: "🔄", title: "きろくを けす？", html: "<p>レベルと ずかんが さいしょに もどるよ</p>", buttons: [{ label: "けす", fn: () => { setP({ beat: [], xp: 0 }); renderSetup(); } }, { label: "やめる", cls: "sub" }] });
+  });
+
+  /* ---------- バトル ---------- */
+  let G = null;
+  function start(i, opts) {
+    opts = opts || {};
+    const m = MON[i], p = P(), lv = lvOf(p.xp);
+    G = { i, m, hp: opts.hp || m.hp, maxHp: opts.hp || m.hp, hearts: maxHearts(lv), maxH: maxHearts(lv), combo: 0, miss: 0, lock: true, done: false, used: new Set(), q: null, turns: 0 };
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar(`⚔️ ${m.en}`, () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    EC.$("#field").style.setProperty("--sky", m.sky);
+    EC.$("#mName").textContent = m.en;
+    const mb = EC.$("#mBody"); mb.className = "body"; mb.textContent = m.e;
+    drawBars();
+    EC.$("#qPic").innerHTML = ""; EC.$("#ch").innerHTML = "";
+    EC.$("#qTxt").innerHTML = `${m.e} <b class="ec-en">${m.en}</b> が あらわれた！`;
+    EC.sfx.whoosh();
+    EC.say([`${m.en} appeared!`, m.say]).then(() => { if (!G.done) nextQ(); });
+  }
+  function drawBars() {
+    EC.$("#mHp").style.width = (G.hp / G.maxHp) * 100 + "%";
+    EC.$("#hearts").textContent = "❤️".repeat(G.hearts) + "🤍".repeat(G.maxH - G.hearts);
+  }
+  function poolFor() {
+    const th = G.m.theme;
+    return th === "all" ? EC.WORDS.filter((w) => w.e && !w.c && w.n == null) : EC.words(th);
+  }
+  function nextQ() {
+    if (G.done) return;
+    G.lock = false;
+    const type = EC.pick(typesFor(G.i));
+    let pool = poolFor();
+    if (type === "letter" || type === "spell") { const s = pool.filter(simple); pool = s.length >= 4 ? s : EC.WORDS.filter((w) => simple(w) && w.e && !w.c && w.n == null); }
+    let fresh = pool.filter((w) => !G.used.has(w.id));
+    if (fresh.length < 4) { G.used.clear(); fresh = pool; }
+    const ans = EC.pick(fresh); G.used.add(ans.id);
+    G.q = { type, ans };
+    const ch = EC.$("#ch"); ch.innerHTML = "";
+    const qp = EC.$("#qPic"), qt = EC.$("#qTxt");
+    if (type === "listen") {
+      qp.textContent = "👂";
+      qt.textContent = "きこえた ものを えらんで こうげき！";
+      const n = G.i >= 6 ? 4 : 3;
+      ch.style.setProperty("--cc", n === 4 ? 2 : 3);
+      EC.shuffle([ans, ...EC.sample(pool.filter((w) => w.id !== ans.id), n - 1)]).forEach((w) => addC(EC.pic(w), w.id === ans.id, w.en));
+    } else if (type === "read") {
+      qp.innerHTML = EC.pic(ans);
+      qt.textContent = "えに あう ことばは どれ？";
+      ch.style.setProperty("--cc", 3);
+      EC.shuffle([ans, ...EC.sample(pool.filter((w) => w.id !== ans.id && w.en[0] !== ans.en[0]).concat(pool.filter((w) => w.id !== ans.id && w.en[0] === ans.en[0])).slice(0, 12), 2)]).forEach((w) => addC(`<span class="w">${w.en}</span>`, w.id === ans.id, w.en));
+    } else if (type === "letter") {
+      qp.innerHTML = EC.pic(ans);
+      qt.innerHTML = `<span class="ec-en">${ans.en}</span> の さいしょの もじは？`;
+      ch.style.setProperty("--cc", 3);
+      const first = ans.en[0];
+      const others = EC.sample("abcdefghijklmnoprstuwy".split("").filter((c) => c !== first), 2);
+      EC.shuffle([first, ...others]).forEach((c) => addC(`<span class="l">${c}</span>`, c === first, EC.letter(c)));
+    } else {
+      const k = 1 + EC.rand(ans.en.length - 1);
+      const miss = ans.en[k];
+      G.q.k = k;
+      qp.innerHTML = EC.pic(ans);
+      qt.innerHTML = `<span class="word">${ans.en.slice(0, k)}<b>?</b>${ans.en.slice(k + 1)}</span>`;
+      ch.style.setProperty("--cc", 3);
+      const vow = "aeiou".includes(miss) ? "aeiou" : "bcdfghklmnprstw";
+      const others = EC.sample(vow.split("").filter((c) => c !== miss), 2);
+      EC.shuffle([miss, ...others]).forEach((c) => addC(`<span class="l">${c}</span>`, c === miss, EC.letter(c)));
+    }
+    sayQ();
+  }
+  function sayQ() {
+    if (!G || G.done || !G.q) return;
+    const { type, ans } = G.q;
+    if (type === "listen") return EC.say(ans.en);
+    if (type === "read") return EC.say("Which word?");
+    if (type === "letter") return EC.say([ans.en, "What's the first letter?"]);
+    return EC.say([ans.en, "Which letter is missing?"]);
+  }
+  EC.$("#again").addEventListener("click", sayQ);
+  EC.$("#qPic").addEventListener("click", sayQ);
+  function addC(html, ok, sayIt) {
+    const b = EC.btn("c", html, null);
+    b.dataset.ok = ok ? 1 : 0;
+    b.addEventListener("click", () => answer(b, ok, sayIt));
+    EC.$("#ch").appendChild(b);
+  }
+  function fxAt(node, em, cls) {
+    const f = EC.$("#field"), r = node.getBoundingClientRect(), fr = f.getBoundingClientRect();
+    const d = EC.el("div", cls || "fx", em);
+    d.style.left = r.left - fr.left + r.width * 0.15 + "px"; d.style.top = r.top - fr.top + r.height * 0.1 + "px";
+    f.appendChild(d); setTimeout(() => d.remove(), 1100);
+  }
+  async function answer(b, ok, sayIt) {
+    if (G.lock || G.done || b.classList.contains("ng")) return;
+    G.lock = true;
+    const { ans, type } = G.q;
+    G.turns++;
+    if (ok) {
+      b.classList.add("ok");
+      if (type === "spell") EC.$("#qTxt").innerHTML = `<span class="word">${ans.en.slice(0, G.q.k)}<b>${ans.en[G.q.k]}</b>${ans.en.slice(G.q.k + 1)}</span>`;
+      G.combo++;
+      const dmg = G.combo >= 3 ? 2 : 1;
+      if (G.combo >= 3) G.combo = 0;
+      EC.sfx.ok();
+      const hb = EC.$("#hBody"); hb.classList.remove("atk"); void hb.offsetWidth; hb.classList.add("atk");
+      EC.say(ans.en);
+      await EC.wait(300);
+      const mb = EC.$("#mBody");
+      fxAt(mb, dmg === 2 ? "⚡" : EC.pick(["✨", "💥", "🔥", "⭐"]));
+      if (dmg === 2) { const c = EC.el("div", "combo", "SUPER ATTACK!"); EC.$("#field").appendChild(c); setTimeout(() => c.remove(), 1200); EC.sfx.star(); }
+      mb.classList.remove("hit"); void mb.offsetWidth; mb.classList.add("hit");
+      EC.sfx.block();
+      fxAt(mb, "-" + dmg, "dmg");
+      G.hp = Math.max(0, G.hp - dmg); drawBars();
+      await EC.wait(dmg === 2 ? 1100 : 750);
+      if (G.hp <= 0) return win();
+      return nextQ();
+    }
+    G.combo = 0; G.miss++;
+    b.classList.add("ng"); EC.sfx.ng();
+    const mb = EC.$("#mBody"); mb.classList.remove("atk"); void mb.offsetWidth; mb.classList.add("atk");
+    await EC.wait(280);
+    const hb = EC.$("#hBody"); hb.classList.remove("ouch"); void hb.offsetWidth; hb.classList.add("ouch");
+    EC.$("#field").classList.remove("shake"); void EC.$("#field").offsetWidth; EC.$("#field").classList.add("shake");
+    EC.sfx.boing();
+    G.hearts--; drawBars();
+    // こたえを おしえる
+    const right = EC.$$(".c").find((c) => c.dataset.ok === "1"); if (right) right.classList.add("ok");
+    if (type === "spell") EC.$("#qTxt").innerHTML = `<span class="word">${ans.en.slice(0, G.q.k)}<b>${ans.en[G.q.k]}</b>${ans.en.slice(G.q.k + 1)}</span>`;
+    await EC.say(type === "letter" ? [`${ans.en} starts with`, EC.letter(ans.en[0])] : type === "spell" ? [`${ans.en}.`, ...ans.en.split("").map(EC.letter)] : `It's ${ans.en}.`);
+    await EC.wait(400);
+    if (G.done) return;
+    if (G.hearts <= 0) return lose();
+    nextQ();
+  }
+
+  async function win() {
+    G.done = true;
+    EC.$("#mBody").classList.add("down");
+    EC.sfx.win(); EC.confetti(G.m.boss ? 120 : 60);
+    const p = P(), lv0 = lvOf(p.xp);
+    const first = !p.beat.includes(G.i);
+    if (first) p.beat.push(G.i);
+    const gain = (first ? 6 : 3) + (G.m.boss ? 6 : 0) + (G.miss === 0 ? 2 : 0);
+    p.xp += gain; setP(p);
+    const lv1 = lvOf(p.xp);
+    const stars = EC.starsFor(G.miss, 2);
+    await EC.say(G.m.boss ? "You beat King Dragon! You are a hero!" : `You beat ${G.m.en}!`);
+    const nextI = G.i + 1 < MON.length ? G.i + 1 : -1;
+    EC.modal({
+      emoji: G.m.boss ? "👑" : G.m.e, title: G.m.boss ? "ドラゴンを たおした！ ゆうしゃだ！" : `${G.m.en} を たおした！`, stars,
+      html: `<p>けいけんち +${gain}${lv1 > lv0 ? `　<b style="color:#e8590c">レベル アップ！ Lv ${lv1}</b>` : ""}</p>${first ? `<p>📕 ずかんに ${G.m.e} ${G.m.en} が はいったよ</p>` : ""}${lv1 > lv0 && maxHearts(lv1) > maxHearts(lv0) ? "<p>❤️ が 1つ ふえた！</p>" : ""}`,
+      buttons: [nextI >= 0 ? { label: `▶ つぎ: ${MON[nextI].e} ${MON[nextI].en}`, fn: () => start(nextI) } : { label: "📕 ずかんを みる", fn: openBook }, { label: "🗺️ ちずへ", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    });
+    if (lv1 > lv0) setTimeout(() => EC.sfx.star(), 400);
+  }
+  function lose() {
+    G.done = true;
+    EC.say("Oh no! Try again!");
+    EC.modal({
+      emoji: "😵", title: "まけちゃった…", html: `<p>${G.m.e} ${G.m.en} の のこり HP: ${G.hp}</p><p class="ec-note">👂 で なんかいでも きけるよ。もういちど！</p>`,
+      buttons: [{ label: "🔁 もういちど", fn: () => start(G.i) }, { label: "🗺️ ちずへ", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    });
+  }
+
+  /* ---------- ずかん ---------- */
+  function openBook() {
+    EC.show("bookS");
+    const top = EC.$("#bookTop"); top.innerHTML = ""; top.appendChild(EC.topbar("📕 モンスター ずかん", () => { renderSetup(); EC.show("setup"); }));
+    const p = P();
+    EC.$("#bookNote").textContent = `${p.beat.length} / ${MON.length} ひき。タッチすると モンスターが しゃべるよ`;
+    const box = EC.$("#book"); box.innerHTML = "";
+    MON.forEach((m, i) => {
+      const got = p.beat.includes(i);
+      const th = m.theme === "all" ? "ぜんぶの ことば" : EC.THEMES[m.theme].name + "の ことば";
+      const d = EC.el("div", "", got ? `<div class="m">${m.e}</div><b>${m.en}</b><small>${th}</small>` : `<div class="m" style="filter:grayscale(1) brightness(.2);opacity:.4">${m.e}</div><b>？？？</b><small>まだ あっていない</small>`);
+      if (got) d.addEventListener("click", () => EC.say(`I'm ${m.en}. ${m.say}`));
+      box.appendChild(d);
+    });
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["m0", "m5", "m7", "boss"],
+    async play(plan) {
+      const i = plan === "boss" ? 8 : +plan.slice(1);
+      start(i, { hp: 3 });
+      let wrongOnce = false;
+      for (let k = 0; k < 400 && !G.done; k++) {
+        await EC.wait(150); if (G.done) break;
+        if (G.lock) continue;
+        const cs = EC.$$(".c:not(.ng)");
+        if (!cs.length) continue;
+        if (!wrongOnce && G.turns === 1) { const w = cs.find((c) => c.dataset.ok === "0"); if (w) { wrongOnce = true; w.click(); continue; } }
+        const r = cs.find((c) => c.dataset.ok === "1"); if (r) r.click();
+      }
+      for (let k = 0; k < 30 && !EC.$(".ec-modal"); k++) await EC.wait(200);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; openBook(); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
