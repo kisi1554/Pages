@@ -17,11 +17,15 @@ window.MMB_VILLAINS = function (A) {
   save.kos = save.kos || 0;
   save.boss = save.boss || {};
   const DIFF = [
-    { name: 'やさしい', hp: 0.7, dmg: 0.5, cd: 1.45, cap: 4 },
-    { name: 'ふつう', hp: 1, dmg: 1, cd: 1, cap: 6 },
-    { name: 'てごわい', hp: 1.4, dmg: 1.5, cd: 0.72, cap: 9 },
+    { name: 'やさしい', hp: 0.7, dmg: 0.5, cd: 1.45, cap: 8 },
+    { name: 'ふつう', hp: 1, dmg: 1, cd: 1, cap: 12 },
+    { name: 'てごわい', hp: 1.4, dmg: 1.5, cd: 0.72, cap: 18 },
   ];
   const D = () => DIFF[save.diff] || DIFF[1];
+  // てきの かず（つよさ と べつに えらべる）
+  const MANY = [{ name: 'すこし', k: 0.5 }, { name: 'ふつう', k: 1 }, { name: 'いっぱい', k: 1.6 }, { name: 'だいぐんだん', k: 2.4 }];
+  if (save.many === undefined) save.many = 2;
+  const capN = () => Math.min(30, Math.round(D().cap * (MANY[save.many] || MANY[2]).k));
 
   // ---------- プレイヤーの たいりょく ----------
   const HPMAX = { sorato: 10, kage: 9, robo: 13, mike: 8, penta: 10, hana: 9, rin: 9, mio: 8 };
@@ -672,7 +676,8 @@ window.MMB_VILLAINS = function (A) {
     // ふつうの てきを だす
     spawnT -= dt;
     const regular = EN.filter((e) => !e.T.boss && e.k !== 'shield').length;
-    if (spawnT <= 0 && !boss && regular < D().cap) { spawnT = rnd(1.5, 3); spawnRegular(); }
+    const cap = boss ? Math.floor(capN() * 0.3) : capN(); // ボスせん でも ザコが すこし くる
+    if (spawnT <= 0 && regular < cap) { spawnT = regular < cap / 2 ? rnd(0.5, 1.2) : rnd(1, 2.2); spawnRegular(); }
     // てき
     for (const e of EN.slice()) {
       e.t += dt; e.hit = Math.max(0, e.hit - dt); e.shown = Math.max(0, e.shown - dt); e.nopeT = (e.nopeT || 0) - dt;
@@ -800,13 +805,14 @@ window.MMB_VILLAINS = function (A) {
       const fl = floorAt(x, z);
       if (T[k].fly) {
         const y = Math.max(fl + 6, ME.p[1] + rnd(2, 10));
-        if (k === 'drone') { for (let i = 0; i < 3; i++) spawn('drone', [x + rnd(-3, 3), y + rnd(-1, 1), z + rnd(-3, 3)], { ang: a + i * 2 }); }
-        else spawn(k, [x, y, z]);
+        const n = k === 'drone' ? 3 + (Math.random() < 0.5 ? 1 : 0) : k === 'crow' ? 2 + Math.floor(Math.random() * 2) : 1;
+        for (let i = 0; i < n; i++) spawn(k, [x + rnd(-3, 3) * (i ? 1 : 0), y + rnd(-1, 1) * (i ? 1 : 0), z + rnd(-3, 3) * (i ? 1 : 0)], { ang: a + i * 2 });
         return;
       }
       if (fl < 0) continue; // うみ には でない
       if (k === 'turret' && fl < 10) continue;
-      spawn(k, [x, fl, z]);
+      const n = k === 'slime' ? 2 : 1;
+      for (let i = 0; i < n; i++) spawn(k, [x + i * 2.5, floorAt(x + i * 2.5, z), z]);
       return;
     }
   }
@@ -1086,6 +1092,7 @@ window.MMB_VILLAINS = function (A) {
     const items = [
       { html: `⚔️ ヴィラン<br><b>${save.vil ? 'でる' : 'でない'}</b>`, cls: save.vil ? 'got' : '', go: () => { save.vil = !save.vil; store(); if (!save.vil) clear(); hpUI(); panel(); } },
       { html: `💪 つよさ<br><b>${D().name}</b>`, go: () => { save.diff = (save.diff + 1) % 3; store(); panel(); } },
+      { html: `👾 てきの かず<br><b>${MANY[save.many].name}</b><br><small>さいだい ${capN()}たい</small>`, go: () => { save.many = (save.many + 1) % MANY.length; store(); panel(); } },
       ...LAIRS.map((L) => {
         const lock = L.final && !finalOpen();
         return {
@@ -1100,7 +1107,7 @@ window.MMB_VILLAINS = function (A) {
           },
         };
       }),
-      { html: `👾 やっつけた<br><b>${save.kos}</b>`, go: () => {} },
+      { html: `🏅 やっつけた<br><b>${save.kos}</b>`, go: () => {} },
     ];
     A.openPanel('👿 ヴィラン と たたかう', items);
   }
