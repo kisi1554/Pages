@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1c4fd0">
+<title>ビュンビュン ヒーロー みなとみらい</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8ec9ff;
+    font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Rounded Mplus 1c", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #cv, #hud { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #cv { touch-action: none; }
+  #hud { pointer-events: none; }
+  button { font-family: inherit; touch-action: manipulation; }
+
+  /* うえの HUD */
+  .top { position: fixed; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px); right: 0;
+    display: flex; gap: 8px; padding: 8px; align-items: flex-start; pointer-events: none; flex-wrap: wrap; }
+  .chip { background: rgba(255,255,255,.9); border-radius: 16px; padding: 6px 12px; font-size: 20px; font-weight: bold;
+    color: #1b2a4a; box-shadow: 0 2px 6px rgba(0,0,0,.25); white-space: nowrap; }
+  .chip.race { background: #fff3bf; display: none; }
+  .btns { position: fixed; top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px); padding: 8px;
+    display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+  .row { display: flex; gap: 8px; }
+  .btn { pointer-events: auto; border: none; border-radius: 16px; background: rgba(255,255,255,.92); font-size: 24px;
+    min-width: 52px; height: 52px; padding: 0 8px; box-shadow: 0 2px 6px rgba(0,0,0,.25); color: #1b2a4a; font-weight: bold; }
+  .btn:active { transform: scale(.94); }
+  #mini { width: 132px; height: 132px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3);
+    background: #7fb6e0; pointer-events: none; }
+
+  /* そうさ */
+  #stickZone { position: fixed; left: 0; bottom: 0; width: 46%; height: 58%; touch-action: none; }
+  #stickBase { position: fixed; width: 132px; height: 132px; border-radius: 50%; background: rgba(255,255,255,.22);
+    border: 3px solid rgba(255,255,255,.7); left: calc(28px + env(safe-area-inset-left, 0px)); bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    pointer-events: none; transition: opacity .2s; }
+  #stickKnob { position: absolute; left: 36px; top: 36px; width: 60px; height: 60px; border-radius: 50%;
+    background: rgba(255,255,255,.9); box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  #stickBase .lab { position: absolute; left: 0; right: 0; top: -30px; text-align: center; color: #fff; font-size: 16px;
+    font-weight: bold; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+  .act { position: fixed; border: none; border-radius: 50%; color: #fff; font-weight: bold; touch-action: none;
+    box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 -6px 0 rgba(0,0,0,.18); text-shadow: 0 2px 2px rgba(0,0,0,.35); }
+  #ropeBtn { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+    width: 128px; height: 128px; font-size: 22px; line-height: 1.1;
+    background: radial-gradient(circle at 40% 35%, #ffe066, #f08c00 70%); }
+  #ropeBtn.on { background: radial-gradient(circle at 40% 35%, #fff3bf, #ffd43b 70%); transform: scale(.95); }
+  #jumpBtn { right: calc(158px + env(safe-area-inset-right, 0px)); bottom: calc(34px + env(safe-area-inset-bottom, 0px));
+    width: 90px; height: 90px; font-size: 18px; line-height: 1.1;
+    background: radial-gradient(circle at 40% 35%, #74c0fc, #1c7ed6 70%); }
+  #jumpBtn.on { transform: scale(.93); }
+  .act .big { font-size: 34px; display: block; }
+
+  #banner { position: fixed; left: 50%; top: 20%; transform: translateX(-50%); background: rgba(255,255,255,.95);
+    border-radius: 20px; padding: 10px 22px; font-size: 26px; font-weight: bold; color: #1b2a4a; text-align: center;
+    box-shadow: 0 4px 14px rgba(0,0,0,.3); opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 86vw; }
+  #banner small { display: block; font-size: 17px; color: #495057; margin-top: 4px; }
+  #banner.show { opacity: 1; }
+  #combo { position: fixed; left: 50%; top: 34%; transform: translateX(-50%); font-size: 40px; font-weight: 900;
+    color: #ffd43b; -webkit-text-stroke: 2px #e8590c; text-shadow: 0 3px 6px rgba(0,0,0,.4); opacity: 0;
+    transition: opacity .25s; pointer-events: none; white-space: nowrap; }
+  #count { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 120px; font-weight: 900;
+    color: #fff; -webkit-text-stroke: 4px #1c7ed6; pointer-events: none; display: none; }
+
+  /* パネル */
+  .ov { position: fixed; inset: 0; background: rgba(10,25,60,.55); display: flex; align-items: center; justify-content: center;
+    z-index: 10; padding: 12px; box-sizing: border-box; }
+  .ov[hidden] { display: none; }
+  .card { background: #fff; border-radius: 24px; padding: 18px 20px; max-width: 560px; width: 100%; max-height: 92vh;
+    overflow-y: auto; box-sizing: border-box; text-align: center; color: #1b2a4a; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+  .card h1 { margin: 4px 0 6px; font-size: 30px; color: #1c4fd0; line-height: 1.25; }
+  .card h2 { margin: 2px 0 10px; font-size: 24px; }
+  .card p { font-size: 18px; margin: 8px 0; line-height: 1.6; }
+  .how { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; text-align: left; font-size: 18px; margin: 10px 0;
+    align-items: center; }
+  .how .ic { font-size: 28px; text-align: center; }
+  .go { border: none; border-radius: 20px; font-size: 26px; font-weight: bold; padding: 14px 34px; margin: 8px 6px;
+    background: linear-gradient(#ffe066, #f08c00); color: #5c2b00; box-shadow: 0 4px 0 #c25e00; }
+  .go:active { transform: translateY(3px); box-shadow: 0 1px 0 #c25e00; }
+  .go.sub { background: linear-gradient(#e7f5ff, #a5d8ff); color: #1b2a4a; box-shadow: 0 4px 0 #74a9d8; font-size: 20px; padding: 10px 20px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+  .list button { border: 3px solid #dee2e6; border-radius: 14px; background: #f8f9fa; font-size: 17px; padding: 10px 6px;
+    font-weight: bold; color: #1b2a4a; }
+  .list button.got { border-color: #fab005; background: #fff9db; }
+  .keys { font-size: 14px; color: #868e96; }
+  .credit { font-size: 12px; color: #868e96; margin-top: 8px; }
+  #nogl { position: fixed; inset: 0; background: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 22px; padding: 20px; text-align: center; z-index: 20; }
+  #nogl[hidden] { display: none; }
+  @media (max-width: 560px) {
+    .top { right: 116px; }
+    #mini { width: 100px; height: 100px; }
+    .btn { min-width: 46px; height: 46px; font-size: 21px; }
+    .chip { font-size: 17px; padding: 5px 10px; }
+    #ropeBtn { width: 112px; height: 112px; font-size: 19px; }
+    #jumpBtn { right: calc(34px + env(safe-area-inset-right, 0px)); bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+      width: 80px; height: 80px; font-size: 15px; }
+    #jumpBtn .big { font-size: 26px; }
+    .card h1 { font-size: 24px; } .card p { font-size: 16px; } .how { font-size: 15px; } .how .ic { font-size: 22px; }
+    #combo { font-size: 32px; }
+  }
+  @media (max-height: 520px) {
+    #ropeBtn { width: 104px; height: 104px; font-size: 18px; }
+    #jumpBtn { width: 76px; height: 76px; right: calc(132px + env(safe-area-inset-right, 0px)); }
+    #mini { width: 100px; height: 100px; }
+    .btn { min-width: 44px; height: 44px; font-size: 20px; }
+  }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="cv"></canvas>
+<canvas id="hud"></canvas>
+
+<div class="top">
+  <div class="chip" id="starChip">⭐ 0/0</div>
+  <div class="chip" id="balChip">🎈 0</div>
+  <div class="chip race" id="raceChip">⏱ 0.0</div>
+</div>
+<div class="btns">
+  <canvas id="mini" width="264" height="264"></canvas>
+  <div class="row">
+    <button class="btn" id="soundBtn" aria-label="おと">🔊</button>
+    <button class="btn" id="skyBtn" aria-label="そらの いろ">☀️</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="warpBtn" aria-label="ワープ">📍</button>
+    <button class="btn" id="raceBtn" aria-label="わくぐり レース">🏁</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="starBtn" aria-label="ほしの リスト">⭐</button>
+    <button class="btn" id="helpBtn" aria-label="あそびかた">？</button>
+  </div>
+</div>
+
+<div id="stickZone"></div>
+<div id="stickBase"><div class="lab">すすむ・まがる</div><div id="stickKnob"></div></div>
+<button class="act" id="jumpBtn"><span class="big">⤴️</span>ジャンプ</button>
+<button class="act" id="ropeBtn"><span class="big">🪢</span>ロープ<br><small>おしっぱなし</small></button>
+
+<div id="banner"></div>
+<div id="combo"></div>
+<div id="count"></div>
+
+<div class="ov" id="startOv">
+  <div class="card">
+    <h1>🦸 ビュンビュン ヒーロー<br>みなとみらい</h1>
+    <p>ひかりの ロープで ビルから ビルへ ビューン！<br>ほんものの ちずで つくった みなとみらいを とびまわろう。</p>
+    <div class="how">
+      <span class="ic">🪢</span><span><b>ロープ</b>を おしっぱなし → どんどん スイング！<br>はなすと ビューンと とぶ</span>
+      <span class="ic">🕹️</span><span>ひだりで <b>すすむ・まがる</b>。ビルに むかって すすむと <b>かべのぼり</b></span>
+      <span class="ic">⤴️</span><span><b>ジャンプ</b>。そらで もう いっかい とべる</span>
+      <span class="ic">⭐</span><span>みなとみらいの めいしょに ある <b>ほし</b>を あつめよう</span>
+      <span class="ic">🎈</span><span>とんでいく <b>ふうせん</b>を つかまえて あげよう</span>
+      <span class="ic">🏁</span><span><b>わくぐり レース</b>で タイムに ちょうせん</span>
+    </div>
+    <p class="keys">キーボード: ←→ まがる ・ ↑ すすむ ・ スペース ロープ ・ X / シフト ジャンプ</p>
+    <button class="go" id="goBtn">あそぶ！</button>
+    <p class="credit">ちず: © OpenStreetMap contributors (ODbL)</p>
+  </div>
+</div>
+
+<div class="ov" id="panelOv" hidden>
+  <div class="card">
+    <h2 id="panelTitle"></h2>
+    <div class="list" id="panelList"></div>
+    <button class="go sub" id="panelClose">とじる</button>
+  </div>
+</div>
+
+<div id="nogl" hidden>この きかいでは 3D が うごかないみたい…（WebGL が ひつようです）</div>
+
+<script src="map-data.js?v=832c712"></script>
+<script src="game.js?v=832c712"></script>
+</body>
+</html>
