@@ -441,7 +441,7 @@ void main(){
 
   // ---------- セーブ ----------
   const SAVE_KEY = 'minatomirai-byunbyun-v1';
-  let save = { stars: [], balloons: 0, best: 0, sound: true, sky: 0 };
+  let save = { stars: [], balloons: 0, best: 0, sound: true, sky: 0, char: 'sorato' };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s) save = Object.assign(save, s); } catch (e) { /* よめない */ }
   function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* かけない */ } }
   const got = new Set(save.stars);
@@ -481,9 +481,9 @@ void main(){
     s.connect(fl); fl.connect(g); g.connect(SND.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
   const sfx = {
-    shoot: () => { hiss(0.14, 4000, 1200, 0.18); tone(1500, 700, 0.1, 'square', 0.04); },
-    fling: () => { tone(280, 900, 0.28, 'sine', 0.12); hiss(0.3, 600, 2400, 0.1); },
-    jump: () => tone(300, 700, 0.16, 'triangle', 0.12),
+    shoot: () => { hiss(0.14, 4000, 1200, 0.18); tone(1500 * CH.pitch, 700 * CH.pitch, 0.1, 'square', 0.04); },
+    fling: () => { tone(280 * CH.pitch, 900 * CH.pitch, 0.28, 'sine', 0.12); hiss(0.3, 600, 2400, 0.1); },
+    jump: () => tone(300 * CH.pitch, 700 * CH.pitch, 0.16, CH.wave, CH.wave === 'triangle' || CH.wave === 'sine' ? 0.12 : 0.05),
     land: () => { tone(140, 60, 0.15, 'sine', 0.2); hiss(0.12, 800, 200, 0.08, 'lowpass'); },
     splash: () => { hiss(0.5, 2000, 300, 0.25, 'lowpass'); tone(400, 120, 0.2, 'sine', 0.06); },
     star: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.12, i * 0.08)),
@@ -516,7 +516,7 @@ void main(){
   const fwd = () => [Math.sin(ME.th), 0, Math.cos(ME.th)];
   const right = () => [-Math.cos(ME.th), 0, Math.sin(ME.th)];
   const IN = { sx: 0, sy: 0, rope: false, jump: false, kx: 0, ky: 0 };
-  const G_ = 24, RUN = 13, JUMP = 14.5, AIRJUMP = 12, PUMP = 15, REEL = 4.5, MAXV = 48, CLIMB = 12, R_ = 0.35, H_ = 1.25;
+  const REEL = 4.5, R_ = 0.35, H_ = 1.25;
 
   function findAnchor(side) {
     const f = fwd(), r = right(), P = ME.p;
@@ -577,11 +577,17 @@ void main(){
       sfx.fling();
     }
   }
+  function airJumpFx() {
+    if (CH.id === 'kage') { puff(ME.p); hiss(0.25, 3000, 800, 0.18); }
+    else if (CH.id === 'robo') { ME.jet = 0.6; hiss(0.5, 300, 1500, 0.25, 'lowpass'); }
+    else if (CH.id === 'penta') { tone(700, 900, 0.08, 'triangle', 0.08); tone(700, 900, 0.08, 'triangle', 0.08, 0.1); }
+    else sfx.jump();
+  }
   function rotH(v, a) { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c + v[2] * s, v[1], v[2] * c - v[0] * s]; }
 
   function step(dt) {
     const sx = clamp(IN.sx + IN.kx, -1, 1), sy = clamp(IN.sy + IN.ky, -1, 1);
-    let turn = (ME.ground ? 2.8 : 2.1) * sx * dt;
+    let turn = (ME.ground ? 2.8 : 2.1) * CH.st.turn * sx * dt;
     if (RACE.on && RACE.count <= 0 && Math.abs(sx) < 0.1 && RINGS[RACE.idx]) {
       const g = sub(RINGS[RACE.idx].p, ME.p), want = Math.atan2(g[0], g[2]);
       let da = want - ME.th; da = Math.atan2(Math.sin(da), Math.cos(da));
@@ -592,20 +598,21 @@ void main(){
     const prev = ME.p.slice();
     // ロープ
     if (ME.noRope > 0) ME.noRope -= dt;
+    if (ME.jet > 0) ME.jet -= dt;
     if (IN.rope && !ME.rope && !(ME.noRope > 0)) attach();
     if (!IN.rope && ME.rope) release(true);
     if (IN.jump) {
       IN.jump = false;
-      if (ME.ground || ME.swim) { ME.v[1] = JUMP; ME.ground = false; sfx.jump(); }
-      else if (ME.wallN) { ME.v = add(mul(ME.wallN, 9), [0, JUMP, 0]); ME.th = Math.atan2(ME.wallN[0], ME.wallN[2]); sfx.jump(); }
+      if (ME.ground || ME.swim) { ME.v[1] = ME.swim ? CH.st.swimJump : CH.st.jump; if (ME.swim && CH.st.swimJump > 18) { ME.v = add(ME.v, mul(f, 8)); splash(ME.p, 1); } ME.ground = false; sfx.jump(); }
+      else if (ME.wallN) { ME.v = add(mul(ME.wallN, 9), [0, CH.st.jump, 0]); ME.th = Math.atan2(ME.wallN[0], ME.wallN[2]); sfx.jump(); }
       else if (ME.rope) { release(true); ME.v[1] += 4; }
-      else if (ME.airJump > 0) { ME.airJump--; ME.v[1] = Math.max(ME.v[1], AIRJUMP); ME.v = add(ME.v, mul(f, 4)); sfx.jump(); }
+      else if (ME.airJump > 0) { ME.airJump--; ME.v[1] = Math.max(ME.v[1], CH.st.air); ME.v = add(ME.v, mul(f, 4)); airJumpFx(); }
     }
     if (ME.rope) {
       const R = ME.rope; R.age += dt;
-      ME.v[1] -= G_ * dt;
+      ME.v[1] -= CH.st.grav * dt;
       ME.v = rotH(ME.v, -turn * 0.7);
-      ME.v = add(ME.v, mul(f, PUMP * (0.65 + 0.35 * Math.max(sy, 0)) * dt));
+      ME.v = add(ME.v, mul(f, CH.st.pump * (0.65 + 0.35 * Math.max(sy, 0)) * dt));
       ME.p = add(ME.p, mul(ME.v, dt));
       const d = sub(ME.p, R.a), l = len(d);
       if (l > R.L) { const n = mul(d, 1 / l); ME.p = add(R.a, mul(n, R.L)); const rv = dot(ME.v, n); if (rv > 0) ME.v = sub(ME.v, mul(n, rv)); }
@@ -616,13 +623,13 @@ void main(){
       const rel = sub(ME.p, R.a); rel[1] = 0;
       if (R.age > 0.45 && ((dot(rel, f) > 1.5 && ME.v[1] > -2) || R.age > 2.6)) { release(true); attach(); }
     } else if (ME.ground || ME.swim) {
-      const sp = ME.swim ? 6 : RUN, tv = mul(f, (sy >= 0 ? sy : sy * 0.5) * sp);
+      const sp = ME.swim ? CH.st.swim : CH.st.run, tv = mul(f, (sy >= 0 ? sy : sy * 0.5) * sp);
       const k = Math.min(1, dt * (ME.swim ? 3 : 9));
       ME.v[0] += (tv[0] - ME.v[0]) * k; ME.v[2] += (tv[2] - ME.v[2]) * k;
-      ME.v[1] -= G_ * dt;
+      ME.v[1] -= CH.st.grav * dt;
       ME.p = add(ME.p, mul(ME.v, dt));
     } else {
-      ME.v[1] -= G_ * dt;
+      ME.v[1] -= CH.st.grav * dt;
       ME.v = rotH(ME.v, -turn * 0.9);
       ME.v = add(ME.v, mul(f, 9 * Math.max(sy, 0) * dt));
       ME.v = mul(ME.v, 1 - 0.04 * dt);
@@ -632,15 +639,18 @@ void main(){
     if (!ME.rope) ME.climbing = false;
     if (!ME.rope && ME.wallN && sy > 0.3 && dot(f, ME.wallN) < -0.3) {
       ME.climbing = true;
-      ME.v = [-ME.wallN[0] * 2.5, CLIMB, -ME.wallN[2] * 2.5];
+      ME.v = [-ME.wallN[0] * 2.5, CH.st.climb, -ME.wallN[2] * 2.5];
       if (Math.random() < dt * 8) sfx.climb();
-    } else if (!ME.rope && ME.wallN && !ME.ground && ME.v[1] < -4) ME.v[1] = -4;
+    } else if (!ME.rope && ME.wallN && !ME.ground && ME.v[1] < -CH.st.cling) {
+      ME.v[1] = -CH.st.cling;
+      if (CH.st.cling === 0) { ME.v[0] = -ME.wallN[0]; ME.v[2] = -ME.wallN[2]; } // ねこは かべに ぴたっ
+    }
     // すいよせ アシスト（わ・ほしの ちかくで すこし ひっぱる）
     const mag = (q, r, k) => { const d = sub(q, add(ME.p, [0, 0.6, 0])), l = len(d); if (l < r && l > 0.5) ME.v = add(ME.v, mul(d, k * dt / l)); };
     if (RACE.on && RACE.count <= 0 && RINGS[RACE.idx]) mag(RINGS[RACE.idx].p, 16, 26);
     for (const s of STARS) if (!got.has(s.id)) mag(s.p, 7, 22);
     // スピードの せいげん
-    const sp = len(ME.v); if (sp > MAXV) ME.v = mul(ME.v, MAXV / sp);
+    const sp = len(ME.v); if (sp > CH.st.maxv) ME.v = mul(ME.v, CH.st.maxv / sp);
     collide(prev);
   }
 
@@ -674,7 +684,7 @@ void main(){
     }
     if (P[0] < -900 || P[0] > 900 || P[2] < -900 || P[2] > 1100) { P[0] = clamp(P[0], -900, 900); P[2] = clamp(P[2], -900, 1100); }
     if (ME.ground || ME.swim) {
-      ME.airJump = 1;
+      ME.airJump = CH.st.airJumps;
       if (!wasGround && ME.ground && vy < -10) { sfx.land(); puff(P); }
       if (ME.combo >= 3 && (ME.ground || ME.swim)) { /* コンボ おわり */ }
       ME.combo = 0;
@@ -744,6 +754,7 @@ void main(){
       const q = add(tgt, mul(sub(des, tgt), i / steps));
       if (solidAt(q[0], q[1], q[2])) { des = add(tgt, mul(sub(des, tgt), Math.max(0.15, (i - 1.5) / steps))); break; }
     }
+    if (cam.fixed) { des = add(ME.p, cam.fixed); cam.snap = true; } // テストよう（まえから みる）
     if (cam.snap) { cam.p = des; cam.snap = false; }
     else { const k = Math.min(1, dt * 6); cam.p = add(cam.p, mul(sub(des, cam.p), k)); }
     if (cam.p[1] < WL + 0.4) cam.p[1] = WL + 0.4;
@@ -775,62 +786,213 @@ void main(){
   }
   const seg = (p0, p1, w, col, side, emit = 0) => draw(CUBE, segM(p0, p1, w, w, side), col, emit);
 
-  const HC = { suit: hex('#1c7ed6'), dark: hex('#1b2a4a'), yel: hex('#ffd43b'), red: hex('#e03131'), glove: hex('#f8f9fa'), scarf: hex('#ff922b'), skin: hex('#ffd8b5') };
-  function drawHero(t, dt) {
-    const P = ME.p, R = ME.rope, sp = Math.hypot(ME.v[0], ME.v[2]);
+  // ---------- キャラクター（5にん）----------
+  // st: run はしる / jump ジャンプ / air くうちゅうジャンプ / airJumps くうちゅうジャンプの かいすう / pump スイングの ちから /
+  //     maxv さいこうそく / climb かべのぼり / cling かべで ずりおちる はやさ（0 = ぴたっと くっつく）/ swim およぐ /
+  //     swimJump うみからの ジャンプ / grav じゅうりょく / turn まがる / size おおきさ / belly はらばいで すべる
+  const BASE_ST = { run: 13, jump: 14.5, air: 12, airJumps: 1, pump: 15, maxv: 48, climb: 12, cling: 4, swim: 6, swimJump: 14.5, grav: 24, turn: 1, size: 1, belly: false };
+  const CHARS = [
+    { id: 'sorato', emoji: '🦸', name: 'ソラト', kind: 'あおい ヒーロー', desc: 'げんき いっぱい！ なんでも ちょうど いい',
+      st: {}, rope: { col: [1, 0.97, 0.75], w: 0.07, emit: 0.9 }, pitch: 1, wave: 'triangle' },
+    { id: 'kage', emoji: '🥷', name: 'カゲマル', kind: 'にんじゃ', desc: 'あしが はやい！ そらで 2かい ジャンプ（ドロン）',
+      st: { run: 17, air: 12.5, airJumps: 2, turn: 1.35, pump: 16, climb: 15, cling: 2 }, rope: { col: [0.55, 0.4, 0.85], w: 0.06, emit: 0.35, hook: true }, pitch: 1.25, wave: 'triangle' },
+    { id: 'robo', emoji: '🤖', name: 'ガッチャン', kind: 'ロボット', desc: 'パワー まんてん！ ジェットで ドカーンと とぶ。でも およぐのは にがて',
+      st: { grav: 27, run: 12, jump: 13, air: 19, pump: 20, maxv: 56, climb: 9, cling: 6, swim: 3.5, swimJump: 17, size: 1.15 }, rope: { col: [0.35, 0.95, 1], w: 0.13, emit: 1 }, pitch: 0.6, wave: 'square' },
+    { id: 'mike', emoji: '🐱', name: 'ミケ', kind: 'ねこ', desc: 'かべのぼり めいじん！ かべに ぴたっと くっつける',
+      st: { run: 14, jump: 17, climb: 22, cling: 0, pump: 14, size: 0.85, swim: 4.5 }, rope: { col: [1, 0.55, 0.75], w: 0.1, emit: 0.25 }, pitch: 1.6, wave: 'sine' },
+    { id: 'penta', emoji: '🐧', name: 'ペンタ', kind: 'ペンギン', desc: 'うみなら いちばん！ おなかで すべって、うみから イルカジャンプ',
+      st: { run: 15, air: 9, pump: 14, swim: 18, swimJump: 23, climb: 10, size: 0.9, belly: true }, rope: { col: [0.45, 0.75, 1], w: 0.09, emit: 0.5 }, pitch: 1.3, wave: 'sawtooth' },
+  ];
+  CHARS.forEach((c) => { c.st = Object.assign({}, BASE_ST, c.st); });
+  let CH = CHARS.find((c) => c.id === save.char) || CHARS[0];
+  function voice(c) {
+    const p = c.pitch;
+    if (c.id === 'sorato') [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.15, 'triangle', 0.12, i * 0.07));
+    else if (c.id === 'kage') { hiss(0.25, 6000, 2500, 0.2); tone(1800, 2400, 0.12, 'sine', 0.06, 0.05); }
+    else if (c.id === 'robo') [400, 600, 300, 800].forEach((f, i) => tone(f, f, 0.1, 'square', 0.06, i * 0.1));
+    else if (c.id === 'mike') { tone(650, 1100, 0.18, 'sine', 0.15); tone(1100, 600, 0.3, 'sine', 0.13, 0.17); }
+    else if (c.id === 'penta') { tone(520, 360, 0.12, 'sawtooth', 0.07); tone(520, 360, 0.12, 'sawtooth', 0.07, 0.17); }
+    void p;
+  }
+  function setChar(id, quiet) {
+    CH = CHARS.find((c) => c.id === id) || CHARS[0];
+    save.char = CH.id; store();
+    $('charBtn').textContent = CH.emoji;
+    document.querySelectorAll('#charList button').forEach((b) => b.classList.toggle('sel', b.dataset.id === CH.id));
+    ME.scarf = [0, 0, 0]; ME.tail = [0, 0, 0];
+    if (!quiet) { audio(); voice(CH); banner(`${CH.emoji} ${CH.name}（${CH.kind}）<small>${CH.desc}</small>`, 3); }
+  }
+
+  // ポーズ（みんな おなじ ほね。おおきさ だけ ちがう）
+  function heroPose(t, dt) {
+    const P = ME.p, R = ME.rope, sp = Math.hypot(ME.v[0], ME.v[2]), z = CH.st.size, f0 = fwd();
+    const sliding = CH.st.belly && (ME.swim || (ME.ground && sp > 9)) && !R;
     let ut = [0, 1, 0];
     if (R) ut = norm(sub(R.a, P));
+    else if (sliding) ut = norm(add(f0, [0, 0.12, 0]));
     else if (!ME.ground && !ME.swim && !ME.climbing) ut = norm(add([0, 1, 0], mul([ME.v[0], 0, ME.v[2]], 0.012)));
     ME.up = norm(add(ME.up, mul(sub(ut, ME.up), Math.min(1, dt * 8))));
-    const Uv = ME.up, f0 = fwd(), he = sky.night * 0.3;
-    let F = sub(f0, mul(Uv, dot(f0, Uv))); F = len(F) < 1e-3 ? [0, 0, 1] : norm(F);
+    const Uv = ME.up;
+    let F = sub(f0, mul(Uv, dot(f0, Uv)));
+    if (len(F) < 0.2) F = [0, 1, 0];
+    F = norm(F);
     const S = norm(cross(Uv, F));
-    const at = (u, f, s) => add(P, add(mul(Uv, u), add(mul(F, f), mul(S, s))));
-    const hip = at(0.5, 0, 0), neck = at(1.0, 0, 0), head = at(1.24, 0.02, 0);
-    // からだ
-    seg(hip, neck, 0.44, HC.suit, S, he);
-    draw(CUBE, basis(mul(S, 0.44), mul(Uv, 0.42), mul(F, 0.42), head), HC.suit, he);
-    draw(CUBE, basis(mul(S, 0.4), mul(Uv, 0.13), mul(F, 0.08), at(1.27, 0.21, 0)), HC.yel, 0.35);
-    draw(CUBE, basis(mul(S, 0.26), mul(Uv, 0.1), mul(F, 0.05), at(1.12, 0.21, 0)), HC.skin);
-    draw(CUBE, basis(mul(S, 0.16), mul(Uv, 0.16), mul(F, 0.06), at(0.82, 0.2, 0)), HC.yel, 0.3);
-    draw(CUBE, basis(mul(S, 0.46), mul(Uv, 0.08), mul(F, 0.3), at(0.56, 0, 0)), HC.yel);
-    // あし
-    ME.phase += (ME.ground ? sp * 1.6 : ME.climbing ? 9 : 0) * dt;
-    const air = !ME.ground && !ME.swim;
-    for (const s of [-1, 1]) {
+    const base = sliding ? add(P, [0, 0.35 * z, 0]) : P;
+    const at = (u, f, s) => add(base, mul(add(mul(Uv, u), add(mul(F, f), mul(S, s))), z));
+    const o = { P, R, sp, z, Uv, F, S, at, t, dt, sliding, he: sky.night * 0.3, air: !ME.ground && !ME.swim };
+    o.box = (u, f, s, wx, wy, wz, col, emit = 0) => draw(CUBE, basis(mul(S, wx * z), mul(Uv, wy * z), mul(F, wz * z), at(u, f, s)), col, Math.max(emit, o.he));
+    o.seg = (p0, p1, w, col, side, emit = 0) => seg(p0, p1, w * z, col, side, Math.max(emit, o.he));
+    ME.phase += (ME.ground && !sliding ? sp * 1.6 / z : ME.climbing ? 9 : ME.swim ? 6 : 0) * dt;
+    o.legs = [-1, 1].map((s) => {
       let a = 0, bend = 0;
-      if (ME.ground || ME.swim) a = Math.sin(ME.phase + (s > 0 ? 0 : Math.PI)) * 0.7 * Math.min(1, sp / 5);
+      if (sliding) { a = 0; }
+      else if (ME.ground || ME.swim) a = Math.sin(ME.phase + (s > 0 ? 0 : Math.PI)) * 0.7 * Math.min(1, sp / 5);
       else if (ME.climbing) a = Math.sin(ME.phase + (s > 0 ? 0 : Math.PI)) * 0.5 + 0.4;
       else { a = s > 0 ? -0.35 : 0.3; bend = s > 0 ? 0.25 : 0; }
       const hp = at(0.5, 0, s * 0.12);
-      const knee = add(hp, add(mul(Uv, -0.27 * Math.cos(a)), mul(F, 0.27 * Math.sin(a) + bend * 0.1)));
-      const foot = add(knee, add(mul(Uv, -0.27), mul(F, air ? -bend : 0)));
-      seg(hp, knee, 0.2, HC.suit, S, he); seg(knee, foot, 0.2, HC.red, S, he);
-    }
-    // うで
+      const knee = add(hp, mul(add(mul(Uv, -0.27 * Math.cos(a)), mul(F, 0.27 * Math.sin(a) + bend * 0.1)), z));
+      const foot = add(knee, mul(add(mul(Uv, -0.27), mul(F, o.air ? -bend : 0)), z));
+      return { s, hp, knee, foot };
+    });
     const ropeSide = R ? (dot(sub(R.a, P), S) >= 0 ? 1 : -1) : 0;
-    let ropeHand = null;
-    for (const s of [-1, 1]) {
+    o.arms = [-1, 1].map((s) => {
       const sh = at(0.93, 0, s * 0.3);
-      let hand;
-      if (R && s === ropeSide) { hand = add(sh, mul(norm(sub(R.a, sh)), 0.6)); ropeHand = hand; }
+      let hand, rope = false;
+      if (R && s === ropeSide) { hand = add(sh, mul(norm(sub(R.a, sh)), 0.6 * z)); rope = true; }
+      else if (sliding) hand = at(0.75, -0.1, s * 0.5);
       else if (ME.climbing) hand = at(1.2 + Math.sin(ME.phase + (s > 0 ? Math.PI : 0)) * 0.25, 0.35, s * 0.3);
-      else if (air) hand = at(0.8, -0.15, s * 0.68);
-      else { const a = Math.sin(ME.phase + (s > 0 ? Math.PI : 0)) * 0.6 * Math.min(1, sp / 5); hand = add(sh, add(mul(Uv, -0.55 * Math.cos(a)), mul(F, 0.55 * Math.sin(a)))); }
-      const elbow = add(mul(add(sh, hand), 0.5), mul(F, -0.04));
-      seg(sh, elbow, 0.17, HC.suit, F, he); seg(elbow, hand, 0.17, HC.glove, F, he);
-    }
-    // マフラー（かぜに なびく）
-    const vdir = len(ME.v) > 1 ? norm(ME.v) : mul(F, -0.3);
-    const tail = add(at(1.0, -0.2, 0), add(mul(vdir, -0.6 - Math.min(sp, 30) * 0.015), [0, -0.25 + Math.sin(t * 14) * 0.08, 0]));
-    const off = sub(tail, P);
-    ME.scarf = len(ME.scarf) ? add(ME.scarf, mul(sub(off, ME.scarf), Math.min(1, dt * 10))) : off;
-    const sc1 = add(P, ME.scarf);
-    seg(at(1.0, -0.18, 0.05), sc1, 0.14, HC.scarf, S, 0.25);
-    seg(sc1, add(sc1, add(mul(vdir, -0.5), [0, Math.sin(t * 17) * 0.15, 0])), 0.12, HC.scarf, S, 0.25);
-    // ロープ
-    if (R && ropeHand) {
-      seg(ropeHand, R.a, 0.07, [1, 0.97, 0.75], null, 0.9);
+      else if (o.air) hand = at(0.8, -0.15, s * 0.68);
+      else { const a = Math.sin(ME.phase + (s > 0 ? Math.PI : 0)) * 0.6 * Math.min(1, sp / 5); hand = add(sh, mul(add(mul(Uv, -0.55 * Math.cos(a)), mul(F, 0.55 * Math.sin(a))), z)); }
+      const elbow = add(mul(add(sh, hand), 0.5), mul(F, -0.04 * z));
+      return { s, sh, elbow, hand, rope };
+    });
+    o.ropeHand = (o.arms.find((a) => a.rope) || {}).hand || null;
+    o.vdir = len(ME.v) > 1 ? norm(ME.v) : mul(F, -0.3);
+    // ひらひら（マフラー・はちまき・しっぽ）: root から うしろへ なびく 2せつ
+    o.flutter = (key, root, lenK, droop) => {
+      const tail = add(root, add(mul(o.vdir, -(0.6 + Math.min(sp, 30) * 0.015) * lenK * z), [0, (-droop + Math.sin(t * 14) * 0.08) * z, 0]));
+      const off = sub(tail, P);
+      ME[key] = len(ME[key] || [0, 0, 0]) ? add(ME[key], mul(sub(off, ME[key]), Math.min(1, dt * 10))) : off;
+      const p1 = add(P, ME[key]);
+      const p2 = add(p1, add(mul(o.vdir, -0.5 * lenK * z), [0, Math.sin(t * 17) * 0.15 * z, 0]));
+      return [root, p1, p2];
+    };
+    return o;
+  }
+
+  const HC = {
+    sorato: { suit: hex('#1c7ed6'), yel: hex('#ffd43b'), red: hex('#e03131'), glove: hex('#f8f9fa'), scarf: hex('#ff922b'), skin: hex('#ffd8b5') },
+    kage: { suit: hex('#2b2d42'), purple: hex('#5f3dc4'), band: hex('#e03131'), skin: hex('#ffd8b5'), eye: hex('#1b1b1b'), steel: hex('#ced4da'), hilt: hex('#7a5230'), tabi: hex('#868e96') },
+    robo: { body: hex('#adb5bd'), dark: hex('#495057'), visor: hex('#3bc9db'), red: hex('#fa5252'), yel: hex('#ffd43b'), fire: hex('#ff922b') },
+    mike: { white: hex('#f8f9fa'), orange: hex('#ff922b'), black: hex('#343a40'), pink: hex('#faa2c1'), eye: hex('#51cf66'), collar: hex('#e03131'), bell: hex('#ffd43b') },
+    penta: { black: hex('#22303f'), white: hex('#f8f9fa'), beak: hex('#ff922b'), goggle: hex('#4dabf7'), lens: hex('#d0ebff') },
+  };
+  const DRAW = {
+    sorato(o) {
+      const c = HC.sorato, { at, Uv, F, S } = o;
+      o.seg(at(0.5, 0, 0), at(1.0, 0, 0), 0.44, c.suit, S);
+      o.box(1.24, 0.02, 0, 0.44, 0.42, 0.42, c.suit);
+      o.box(1.27, 0.21, 0, 0.4, 0.13, 0.08, c.yel, 0.35);
+      o.box(1.12, 0.21, 0, 0.26, 0.1, 0.05, c.skin);
+      o.box(0.82, 0.2, 0, 0.16, 0.16, 0.06, c.yel, 0.3);
+      o.box(0.56, 0, 0, 0.46, 0.08, 0.3, c.yel);
+      o.legs.forEach((l) => { o.seg(l.hp, l.knee, 0.2, c.suit, S); o.seg(l.knee, l.foot, 0.2, c.red, S); });
+      o.arms.forEach((a) => { o.seg(a.sh, a.elbow, 0.17, c.suit, F); o.seg(a.elbow, a.hand, 0.17, c.glove, F); });
+      const [r, p1, p2] = o.flutter('scarf', at(1.0, -0.2, 0), 1, 0.25);
+      o.seg(r, p1, 0.14, c.scarf, S, 0.25); o.seg(p1, p2, 0.12, c.scarf, S, 0.25);
+      void Uv;
+    },
+    kage(o) {
+      const c = HC.kage, { at, F, S } = o;
+      o.seg(at(0.5, 0, 0), at(1.0, 0, 0), 0.4, c.suit, S);
+      o.box(0.9, 0.1, 0, 0.36, 0.2, 0.22, c.purple);
+      o.box(1.24, 0.02, 0, 0.42, 0.42, 0.42, c.suit);
+      o.box(1.27, 0.215, 0, 0.36, 0.11, 0.04, c.skin);
+      o.box(1.27, 0.24, -0.08, 0.07, 0.05, 0.02, c.eye); o.box(1.27, 0.24, 0.08, 0.07, 0.05, 0.02, c.eye);
+      o.box(1.38, 0.02, 0, 0.46, 0.07, 0.46, c.band, 0.2);
+      o.box(0.58, 0, 0, 0.44, 0.08, 0.3, c.band);
+      // せなかの かたな
+      o.seg(at(0.6, -0.24, 0.22), at(1.35, -0.24, -0.25), 0.06, c.steel, F, 0.15);
+      o.seg(at(1.3, -0.24, -0.2), at(1.5, -0.24, -0.33), 0.08, c.hilt, F);
+      o.legs.forEach((l) => { o.seg(l.hp, l.knee, 0.19, c.suit, S); o.seg(l.knee, l.foot, 0.19, c.tabi, S); });
+      o.arms.forEach((a) => { o.seg(a.sh, a.elbow, 0.15, c.suit, F); o.seg(a.elbow, a.hand, 0.15, c.purple, F); });
+      const [r, p1, p2] = o.flutter('scarf', at(1.38, -0.22, 0), 1.3, 0.1);
+      o.seg(r, p1, 0.09, c.band, S, 0.3); o.seg(p1, p2, 0.08, c.band, S, 0.3);
+      const [r2, q1, q2] = o.flutter('tail', at(1.38, -0.22, 0.06), 1.0, 0.22);
+      o.seg(r2, q1, 0.08, c.band, S, 0.3); o.seg(q1, q2, 0.07, c.band, S, 0.3);
+    },
+    robo(o) {
+      const c = HC.robo, { at, F, S, t } = o;
+      o.box(0.78, 0, 0, 0.62, 0.62, 0.44, c.body);
+      o.box(0.82, 0.23, 0, 0.36, 0.26, 0.02, c.dark);
+      for (let i = 0; i < 3; i++) o.box(0.86, 0.245, -0.1 + i * 0.1, 0.06, 0.06, 0.02, [c.red, c.yel, c.visor][i], 0.4 + 0.6 * (Math.sin(t * 6 + i * 2) > 0 ? 1 : 0));
+      o.box(1.32, 0, 0, 0.56, 0.48, 0.5, c.body);
+      o.box(1.35, 0.255, 0, 0.46, 0.14, 0.02, c.visor, 0.9);
+      o.seg(at(1.56, 0, 0.12), at(1.85, 0, 0.12), 0.04, c.dark, F);
+      o.box(1.88, 0, 0.12, 0.1, 0.1, 0.1, c.red, Math.sin(t * 8) > 0 ? 1 : 0.2);
+      o.box(1.32, 0, -0.3, 0.06, 0.2, 0.2, c.dark); o.box(1.32, 0, 0.3, 0.06, 0.2, 0.2, c.dark);
+      // ジェット
+      for (const s of [-0.15, 0.15]) {
+        o.box(0.85, -0.3, s, 0.16, 0.48, 0.16, c.dark);
+        if (ME.jet > 0 || (o.air && ME.v[1] > 3)) { const fl = 0.25 + Math.random() * 0.2; o.box(0.48 - fl / 2, -0.3, s, 0.12, fl, 0.12, c.fire, 1); }
+      }
+      o.legs.forEach((l) => { o.seg(l.hp, l.knee, 0.24, c.dark, S); o.seg(l.knee, l.foot, 0.24, c.body, S); o.box(0.02, 0.06, l.s * 0.14, 0.26, 0.1, 0.38, c.dark); });
+      o.arms.forEach((a) => { o.seg(a.sh, a.elbow, 0.2, c.dark, F); o.seg(a.elbow, a.hand, 0.22, c.body, F); });
+    },
+    mike(o) {
+      const c = HC.mike, { at, F, S, t } = o;
+      o.seg(at(0.5, 0, 0), at(1.0, 0, 0), 0.42, c.white, S);
+      o.box(0.75, -0.12, 0.12, 0.22, 0.24, 0.2, c.orange);
+      o.box(0.95, 0, 0, 0.46, 0.07, 0.4, c.collar);
+      o.box(0.9, 0.21, 0, 0.1, 0.1, 0.1, c.bell, 0.4);
+      o.box(1.25, 0.02, 0, 0.5, 0.44, 0.44, c.white);
+      o.box(1.32, 0.0, -0.14, 0.24, 0.3, 0.46, c.orange);
+      o.box(1.36, 0.02, 0.16, 0.2, 0.2, 0.46, c.black);
+      for (const s of [-1, 1]) {
+        o.box(1.52, 0.02, s * 0.15, 0.14, 0.18, 0.1, s < 0 ? c.orange : c.black);
+        o.box(1.5, 0.08, s * 0.15, 0.07, 0.1, 0.02, c.pink);
+        o.box(1.28, 0.235, s * 0.11, 0.08, 0.1, 0.02, c.eye, 0.6);
+        o.seg(at(1.18, 0.24, s * 0.08), at(1.2, 0.26, s * 0.36), 0.015, c.black, F);
+        o.seg(at(1.14, 0.24, s * 0.08), at(1.1, 0.26, s * 0.35), 0.015, c.black, F);
+      }
+      o.box(1.2, 0.24, 0, 0.06, 0.05, 0.03, c.pink);
+      o.legs.forEach((l) => { o.seg(l.hp, l.knee, 0.2, l.s < 0 ? c.orange : c.white, S); o.seg(l.knee, l.foot, 0.2, c.white, S); });
+      o.arms.forEach((a) => { o.seg(a.sh, a.elbow, 0.16, c.white, F); o.seg(a.elbow, a.hand, 0.17, a.s < 0 ? c.orange : c.white, F); });
+      // しっぽ（ゆらゆら・うえむき）
+      const sw = Math.sin(t * 4) * 0.25;
+      const t0 = at(0.5, -0.2, 0), t1 = at(0.55 + 0.25, -0.55, sw), t2 = at(1.05, -0.65, sw * 1.6);
+      o.seg(t0, t1, 0.1, c.orange, S); o.seg(t1, t2, 0.1, c.black, S);
+    },
+    penta(o) {
+      const c = HC.penta, { at, F, S, t } = o;
+      o.box(0.55, 0, 0, 0.66, 0.8, 0.56, c.black);
+      o.box(0.55, 0.25, 0, 0.5, 0.66, 0.1, c.white);
+      o.box(1.15, 0, 0, 0.5, 0.42, 0.48, c.black);
+      for (const s of [-1, 1]) { o.box(1.17, 0.22, s * 0.12, 0.14, 0.16, 0.06, c.white); o.box(1.18, 0.255, s * 0.12, 0.06, 0.07, 0.02, [0.05, 0.05, 0.05]); }
+      o.box(1.08, 0.3, 0, 0.16, 0.08, 0.18, c.beak, 0.1);
+      // おでこの ゴーグル
+      o.box(1.3, 0.0, 0, 0.53, 0.07, 0.51, c.goggle, 0.2);
+      for (const s of [-1, 1]) o.box(1.3, 0.25, s * 0.12, 0.16, 0.12, 0.04, c.lens, 0.5);
+      // あし（みじかい）
+      o.legs.forEach((l) => { const ft = add(l.hp, mul(sub(l.foot, l.hp), 0.55)); o.seg(l.hp, ft, 0.12, c.beak, S); o.box(0.0 + (o.sliding ? 0.1 : 0), 0.1, l.s * 0.14, 0.16, 0.05, 0.26, c.beak); });
+      // つばさ（パタパタ）
+      o.arms.forEach((a) => {
+        const flap = o.air && !a.rope ? Math.sin(t * 22) * 0.3 : 0;
+        const tip = a.rope ? a.hand : add(a.hand, mul(o.Uv, flap * o.z));
+        draw(CUBE, segM(at(0.85, 0, a.s * 0.3), tip, 0.2 * o.z, 0.05 * o.z, F), c.black, o.he);
+      });
+      void S;
+    },
+  };
+
+  function drawHero(t, dt) {
+    const o = heroPose(t, dt);
+    DRAW[CH.id](o);
+    const R = o.R;
+    if (R && o.ropeHand) {
+      const rp = CH.rope;
+      seg(o.ropeHand, R.a, rp.w, rp.col, null, rp.emit);
+      if (rp.hook && !R.sky) draw(CUBE, basis([0.35, 0, 0], [0, 0.35, 0], [0, 0, 0.35], R.a), [0.7, 0.72, 0.75], 0.2);
       if (R.sky) draw(STAR, basis([0.5, 0, 0], [0, 0.5, 0], [0, 0, 0.5], R.a), [1, 0.95, 0.5], 1);
     }
   }
@@ -1093,6 +1255,23 @@ void main(){
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; keyAxes(); IN.rope = false; IN.sx = IN.sy = 0; });
 
   // ---------- ボタン・パネル ----------
+  // キャラクター えらび
+  (() => {
+    const L = $('charList');
+    CHARS.forEach((c) => {
+      const b = document.createElement('button'); b.dataset.id = c.id;
+      b.innerHTML = `<span class="ce">${c.emoji}</span><b>${c.name}</b><small>${c.kind}</small><span class="cd">${c.desc}</span>`;
+      b.addEventListener('click', () => setChar(c.id));
+      L.appendChild(b);
+    });
+    setChar(CH.id, true);
+  })();
+  $('charBtn').addEventListener('click', () => {
+    openPanel('👤 だれで あそぶ？', CHARS.map((c) => ({
+      html: `<span style="font-size:34px">${c.emoji}</span><br>${c.name}<br><small>${c.kind}</small>`, cls: c.id === CH.id ? 'got' : '',
+      go: () => { closePanel(); setChar(c.id); },
+    })));
+  });
   $('goBtn').addEventListener('click', () => {
     audio(); $('startOv').hidden = true; started = true;
     banner('ロープ を おしっぱなし で とびおりよう！<small>ランドマークタワーの てっぺん から スタート</small>', 4);
@@ -1148,5 +1327,5 @@ void main(){
   });
 
   // テスト・デバッグよう
-  window.__mmb = { ME, IN, STARS, RINGS, RACE, topAt, isLand, startRace, warp, got, BX, WHEEL };
+  window.__mmb = { cam, setChar, CHARS, ME, IN, STARS, RINGS, RACE, topAt, isLand, startRace, warp, got, BX, WHEEL };
 })();
