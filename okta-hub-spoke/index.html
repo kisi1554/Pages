@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Okta Hub &amp; Spoke（ハブ＆スポーク）構成 詳細解説</title>
+<style>
+  body { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; line-height: 1.8; color: #1f2937; background: #f8fafc; margin: 0; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; background: #fff; }
+  h1 { font-size: 1.8rem; border-bottom: 4px solid #4338ca; padding-bottom: 8px; line-height: 1.4; }
+  h2 { font-size: 1.35rem; margin-top: 2.4em; border-left: 6px solid #4338ca; padding-left: 10px; }
+  h3 { font-size: 1.1rem; margin-top: 1.6em; color: #312e81; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93rem; }
+  .tw { overflow-x: auto; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; vertical-align: top; text-align: left; }
+  th { background: #eef2ff; }
+  .summary { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 12px 18px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+  .flow { background: #f1f5f9; border-radius: 8px; padding: 12px 16px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; white-space: pre; overflow-x: auto; line-height: 1.6; }
+  .meta { color: #64748b; font-size: 0.9rem; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  nav { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 20px; }
+  nav ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 32px; }
+  @media (max-width: 600px) { nav ol { columns: 1; } }
+  a { color: #4338ca; }
+  figure { margin: 1.2em 0; }
+  figure svg { width: 100%; height: auto; display: block; background: #fafaff; border: 1px solid #e0e7ff; border-radius: 10px; }
+  figcaption { font-size: 0.85rem; color: #64748b; text-align: center; margin-top: 6px; }
+  .badge { display: inline-block; font-size: 0.75rem; padding: 0 8px; border-radius: 999px; background: #e0e7ff; color: #3730a3; margin-left: 4px; vertical-align: middle; }
+  .check li { list-style: "☐ "; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<main>
+<h1>Okta Hub &amp; Spoke（ハブ＆スポーク）構成 詳細解説</h1>
+<p class="meta">対象：複数の Okta org（テナント）をつなぐ設計・構築・運用をする人 ／ 作成日：2026-12-11 ／ 関連：<a href="../okta-report/">Okta 機能レポート</a></p>
+
+<div class="summary">
+<strong>ひとことで言うと</strong>
+<ul>
+  <li><strong>Hub &amp; Spoke</strong> は、複数の Okta org を <strong>「中心の 1 org（ハブ）」と「周りの複数 org（スポーク）」</strong> に分け、ハブを経由して認証やユーザー情報をやり取りする構成。自転車の車輪（ハブ＝軸、スポーク＝輻）にたとえた名前。</li>
+  <li>つなぐ道具は主に 2 つ。<strong>Org2Org アプリ</strong>（相手 org を「アプリ」として登録し、SSO とプロビジョニングを行う）と、<strong>Okta を IdP として登録する設定（Inbound Federation ／ IdP ルーティング）</strong>。</li>
+  <li>典型的な使い道は、<strong>M&amp;A・グループ会社の統合、地域ごとのデータ所在地の分離、B2B（取引先・販売店）向けの分離、管理権限の完全な分離</strong>。</li>
+  <li>ただし org を分けると <strong>ポリシー・ログ・ライセンス・運用が org の数だけ増える</strong>。Okta 自身も「まず 1 org ＋ グループ ＋ 委任管理で足りないか」を検討するよう勧めている。マルチ org は <strong>「分ける理由がはっきりあるときの選択肢」</strong>。</li>
+  <li>設計で最初に決めるのは <strong>(1) どちらがユーザーの「正」を持つか（ソース）、(2) どこでパスワードと MFA を確認するか（認証場所）、(3) アプリをどこにぶら下げるか</strong> の 3 点。</li>
+  <li>Org2Org のプロビジョニングは、現在は <strong>OAuth 2.0（スコープを絞ったサービスアプリ）</strong> での接続が推奨。API トークン方式は「作った管理者の権限で何でもできる」ため、スコープ設計が重要になる（第 9 章）。</li>
+</ul>
+</div>
+
+<div class="note">
+<strong>表記について</strong>：「Hub &amp; Scope」と呼ばれることもありますが、Okta の公式用語は <strong>Hub and Spoke（ハブ・アンド・スポーク）</strong> です。本資料ではハブとスポークの構成全体に加え、構成の中で重要になる <strong>OAuth の「スコープ（scope）」設計</strong>（第 9 章）と、<strong>ハブに何を持たせるかという「範囲（スコープ）」の決め方</strong>（第 4 章・第 13 章）も扱います。
+</div>
+
+<nav>
+<strong>目次</strong>
+<ol>
+  <li><a href="#s1">Hub &amp; Spoke とは</a></li>
+  <li><a href="#s2">なぜ org を分けるのか（ユースケース）</a></li>
+  <li><a href="#s3">1 org で足りないか（判断の手順）</a></li>
+  <li><a href="#s4">3 つの基本パターン</a></li>
+  <li><a href="#s5">構成要素：Org2Org アプリ</a></li>
+  <li><a href="#s6">構成要素：Okta-to-Okta IdP とルーティング</a></li>
+  <li><a href="#s7">認証の流れ（SSO フロー）</a></li>
+  <li><a href="#s8">プロビジョニングの流れ（ユーザー・グループ）</a></li>
+  <li><a href="#s9">OAuth スコープと権限設計</a></li>
+  <li><a href="#s10">MFA・デバイス・セッションの扱い</a></li>
+  <li><a href="#s11">属性マッピングとアカウントのひも付け</a></li>
+  <li><a href="#s12">ログ・監視・監査</a></li>
+  <li><a href="#s13">管理権限と運用体制</a></li>
+  <li><a href="#s14">構築手順（ステップ・バイ・ステップ）</a></li>
+  <li><a href="#s15">よくあるつまずき・障害</a></li>
+  <li><a href="#s16">ライセンス・コストの考え方</a></li>
+  <li><a href="#s17">代わりの選択肢との比較</a></li>
+  <li><a href="#s18">設計チェックリスト</a></li>
+  <li><a href="#s19">用語集</a></li>
+  <li><a href="#s20">まとめ</a></li>
+</ol>
+</nav>
+
+<div class="note">
+<strong>注意</strong>：本資料は学習・設計検討用の概要です。Okta は毎月リリースがあり、画面の名前・設定項目・提供状況（EA ／ GA）・ライセンス条件が変わります。構築・契約の前に Okta 公式ドキュメント（help.okta.com の「Org2Org」「Multi-tenant solutions」「Identity Providers」、developer.okta.com の「Multi-tenancy」）と営業窓口で確認してください。
+</div>
+
+<!-- ===================================================== -->
+<h2 id="s1">1. Hub &amp; Spoke とは</h2>
+<p>Okta では、契約単位の独立したテナントを <strong>org（オーグ）</strong> と呼びます（例：<code>acme.okta.com</code>）。org ごとにユーザー・グループ・アプリ・ポリシー・管理者・ログがまったく別々に存在します。</p>
+<p><strong>Hub &amp; Spoke</strong> は、この org を複数持つときの代表的なつなぎ方で、</p>
+<ul>
+  <li><strong>ハブ（Hub）org</strong>：中心。共通アプリの入口、全社ディレクトリ、認証の窓口などを担う。</li>
+  <li><strong>スポーク（Spoke）org</strong>：周辺。子会社・地域・取引先・事業部ごとに 1 つずつ。自分のユーザーとアプリを独立して管理する。</li>
+</ul>
+<p>スポーク同士は <strong>直接つながず、必ずハブを経由</strong> させるのがポイントです。org が N 個あるとき、全部を互いにつなぐ（メッシュ）と接続は N×(N−1)/2 本に増えますが、ハブを挟めば N−1 本で済み、設定・監査・障害の切り分けが単純になります。</p>
+
+<figure>
+<svg viewBox="0 0 720 340" role="img" aria-label="ハブ org を中心に 4 つのスポーク org がつながる図">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/></marker>
+  </defs>
+  <g stroke="#6366f1" stroke-width="2.5" fill="none" marker-end="url(#ar)" marker-start="url(#ar)">
+    <line x1="300" y1="150" x2="175" y2="80"/>
+    <line x1="420" y1="150" x2="545" y2="80"/>
+    <line x1="300" y1="195" x2="175" y2="262"/>
+    <line x1="420" y1="195" x2="545" y2="262"/>
+  </g>
+  <rect x="270" y="125" width="180" height="90" rx="16" fill="#4338ca"/>
+  <text x="360" y="162" fill="#fff" font-size="20" font-weight="700" text-anchor="middle">ハブ org</text>
+  <text x="360" y="190" fill="#e0e7ff" font-size="13" text-anchor="middle">共通アプリ・全社ディレクトリ</text>
+  <g font-size="14" text-anchor="middle">
+    <rect x="30" y="30" width="170" height="64" rx="12" fill="#fff" stroke="#a5b4fc" stroke-width="2"/>
+    <text x="115" y="58" font-weight="700" fill="#312e81">スポーク A</text>
+    <text x="115" y="80" fill="#475569" font-size="12">子会社（国内）</text>
+    <rect x="520" y="30" width="170" height="64" rx="12" fill="#fff" stroke="#a5b4fc" stroke-width="2"/>
+    <text x="605" y="58" font-weight="700" fill="#312e81">スポーク B</text>
+    <text x="605" y="80" fill="#475569" font-size="12">EU 拠点（データ所在地）</text>
+    <rect x="30" y="246" width="170" height="64" rx="12" fill="#fff" stroke="#a5b4fc" stroke-width="2"/>
+    <text x="115" y="274" font-weight="700" fill="#312e81">スポーク C</text>
+    <text x="115" y="296" fill="#475569" font-size="12">買収した会社</text>
+    <rect x="520" y="246" width="170" height="64" rx="12" fill="#fff" stroke="#a5b4fc" stroke-width="2"/>
+    <text x="605" y="274" font-weight="700" fill="#312e81">スポーク D</text>
+    <text x="605" y="296" fill="#475569" font-size="12">取引先・販売店（B2B）</text>
+  </g>
+  <text x="360" y="328" fill="#64748b" font-size="12" text-anchor="middle">矢印 ＝ Org2Org アプリ ／ Okta-to-Okta IdP による接続（スポーク同士は直接つながない）</text>
+</svg>
+<figcaption>図 1：Hub &amp; Spoke の全体像</figcaption>
+</figure>
+
+<h3>1-1. 似た言葉との違い</h3>
+<div class="tw"><table>
+<tr><th>言葉</th><th>意味</th><th>Hub &amp; Spoke との関係</th></tr>
+<tr><td>マルチ org（Multi-org）</td><td>Okta org を複数持つこと全般</td><td>Hub &amp; Spoke はマルチ org のつなぎ方の 1 つ</td></tr>
+<tr><td>マルチテナント（Multi-tenancy）</td><td>1 つのサービスの中で顧客ごとにデータを分けること</td><td>B2B SaaS では「1 org の中で分ける」か「顧客ごとに org を分けてハブにつなぐ」かを選ぶ</td></tr>
+<tr><td>フェデレーション</td><td>別の IdP の認証結果を信頼して受け入れること</td><td>Hub &amp; Spoke の認証部分は Okta 同士のフェデレーション</td></tr>
+<tr><td>Org2Org</td><td>Okta org を別の Okta org の「アプリ」として登録する OIN アプリ</td><td>Hub &amp; Spoke を作る主役の部品</td></tr>
+</table></div>
+
+<!-- ===================================================== -->
+<h2 id="s2">2. なぜ org を分けるのか（ユースケース）</h2>
+<div class="tw"><table>
+<tr><th>ユースケース</th><th>分ける理由</th><th>ハブ／スポークの役割の例</th></tr>
+<tr><td><strong>M&amp;A・買収</strong></td><td>買収先がすでに Okta を使っている。すぐに 1 org へ統合するのは難しい（ポリシー・アプリ・ユーザー名の衝突）。</td><td>買収先＝スポーク。まずハブの共通アプリ（メール・人事・経費）にだけ SSO させ、段階的に統合する。</td></tr>
+<tr><td><strong>グループ会社・持株会社</strong></td><td>各社の情報システム部門が独立して管理したい。法人ごとに監査を分けたい。</td><td>各社＝スポーク、持株会社＝ハブ（グループ共通ポータル・グループ共通 SaaS）。</td></tr>
+<tr><td><strong>データ所在地（データレジデンシー）</strong></td><td>EU のユーザー情報は EU のセル（データセンター）に置きたい、など規制対応。</td><td>EU org・日本 org をスポークにし、本社 org（ハブ）には必要最小限の属性だけ渡す。</td></tr>
+<tr><td><strong>B2B（取引先・代理店・販売店）</strong></td><td>社外の人を社員と同じ org に入れたくない。取引先ごとに管理を任せたい。</td><td>取引先ごとにスポーク（または取引先側の IdP を直接ハブに接続）。ハブは取引先向けポータル。</td></tr>
+<tr><td><strong>B2B SaaS 事業者の顧客テナント</strong></td><td>大口顧客ごとにブランド・ポリシー・管理者を完全に分けたい。</td><td>顧客ごと＝スポーク、自社サービス＝ハブ側のアプリ。※中小の顧客は 1 org 内で分ける方が一般的（第 17 章）。</td></tr>
+<tr><td><strong>管理権限の完全分離</strong></td><td>特定部門（研究所・防衛関連など）の ID を、本社の特権管理者にも触らせたくない。</td><td>機密部門＝独立したスポーク。ハブとの接続は SSO のみに限定。</td></tr>
+<tr><td><strong>開発・検証環境</strong></td><td>本番と検証（Preview org）を分ける。</td><td>厳密には Hub &amp; Spoke ではないが、同じ Org2Org で本番ユーザーを検証 org に連携する例がある。</td></tr>
+</table></div>
+
+<!-- ===================================================== -->
+<h2 id="s3">3. 1 org で足りないか（判断の手順）</h2>
+<p>org を分けると、管理対象が org の数だけ増えます。まず <strong>1 org のまま要件を満たせないか</strong> を確認するのが定石です。</p>
+<div class="tw"><table>
+<tr><th>要件</th><th>1 org で使える機能</th><th>org を分けるべきサイン</th></tr>
+<tr><td>子会社ごとに管理者を分けたい</td><td>カスタム管理者ロール ＋ リソースセット（グループ・アプリ単位の委任管理）</td><td>「本社の特権管理者にすら見せてはいけない」レベルの分離が必要</td></tr>
+<tr><td>会社ごとにログイン画面を変えたい</td><td>マルチブランド（ブランドとカスタムドメインを複数）</td><td>ブランドだけでなく、ポリシー・機能のオン／オフ・リリース時期まで別にしたい</td></tr>
+<tr><td>会社ごとに MFA ルールを変えたい</td><td>グループ単位のサインオンポリシー ／ 認証ポリシー</td><td>org 全体の設定（パスワードポリシーの一部・セッション・管理者向け設定など）まで別にしたい</td></tr>
+<tr><td>社外の人を入れたい</td><td>グループ分離、外部 IdP の直接接続（SAML / OIDC）</td><td>社外 ID の数が非常に多い、または社外側が自分で管理したい</td></tr>
+<tr><td>データを特定地域に置きたい</td><td>（1 org は 1 つのセルに置かれる）</td><td><strong>規制上、地域を分けるなら org を分けるしかない</strong></td></tr>
+<tr><td>買収先がすでに Okta を持つ</td><td>買収先ユーザーを 1 org に移行</td><td>移行に時間がかかるので、暫定でつなぐ（最終的に統合するかは別途判断）</td></tr>
+</table></div>
+<div class="tip"><strong>目安</strong>：「データ所在地」「完全な管理分離」「独立した組織がすでに Okta を持っている」のどれかに当てはまれば、Hub &amp; Spoke を本格的に検討する価値があります。どれにも当てはまらないなら、1 org ＋ 委任管理 ＋ マルチブランドの方が、運用は確実に軽くなります。</div>
+
+<!-- ===================================================== -->
+<h2 id="s4">4. 3 つの基本パターン</h2>
+<p>Hub &amp; Spoke は、<strong>「どこで認証するか」</strong>と<strong>「どちらにユーザーをコピーするか」</strong>の組み合わせで、主に 3 つの型に分かれます。</p>
+
+<h3>パターン A：スポークで認証 → ハブのアプリへ（最も一般的）</h3>
+<ul>
+  <li>ユーザーは自分の所属するスポーク org でログインする（パスワード・MFA はスポーク）。</li>
+  <li>スポーク org に <strong>Org2Org アプリ（ハブ宛て）</strong> を置き、ユーザーをハブへプロビジョニング（Push）し、SAML でハブへ SSO する。</li>
+  <li>ハブには共通アプリ（グループ共通の SaaS など）がぶら下がり、ハブから各アプリへ SSO する。</li>
+  <li><strong>向く場面</strong>：グループ会社・買収先が独立して認証を持ち続けたい場合。各社の MFA 方式・端末管理をそのまま使える。</li>
+</ul>
+
+<h3>パターン B：ハブで認証 → スポークのアプリへ</h3>
+<ul>
+  <li>ユーザーの「正」と認証はハブ（全社ディレクトリ）。</li>
+  <li>ハブに <strong>スポークごとの Org2Org アプリ</strong> を置き、必要なユーザーだけを各スポークへ Push する。スポーク側ではハブを IdP として登録し、ログインをハブに転送する。</li>
+  <li><strong>向く場面</strong>：認証とパスワード・MFA を全社で一元化しつつ、アプリ管理や管理者だけを地域・事業部に任せたい場合。データ所在地の要件で「アプリ側の情報だけ地域に置く」場合。</li>
+</ul>
+
+<h3>パターン C：ハブは「振り分け役」（IdP ディスカバリー型）</h3>
+<ul>
+  <li>ユーザーは最初にハブのログイン画面に来る。ハブは <strong>メールのドメインなどで所属スポークを判定</strong>（IdP ルーティングルール）し、そのスポークへ認証を転送する。</li>
+  <li>認証後はハブへ戻り、ハブの共通アプリを使う。ハブ側のユーザーは <strong>JIT（初回ログイン時に作成）</strong> で作ることが多い。</li>
+  <li><strong>向く場面</strong>：共通ポータル（ハブ）の URL を 1 つにしたい、取引先がたくさんある B2B ポータル。</li>
+</ul>
+
+<div class="tw"><table>
+<tr><th>比べる点</th><th>A：スポーク認証</th><th>B：ハブ認証</th><th>C：ハブ振り分け</th></tr>
+<tr><td>パスワード・MFA の場所</td><td>各スポーク</td><td>ハブ</td><td>各スポーク</td></tr>
+<tr><td>ユーザーの「正」</td><td>スポーク</td><td>ハブ</td><td>スポーク</td></tr>
+<tr><td>ユーザーのコピー方向</td><td>スポーク → ハブ（Push）</td><td>ハブ → スポーク（Push）</td><td>スポーク → ハブ（JIT が多い）</td></tr>
+<tr><td>ログインの入口</td><td>スポークのダッシュボード</td><td>ハブ（スポークに来てもハブへ転送）</td><td>ハブ</td></tr>
+<tr><td>セキュリティ水準の統一</td><td>△ スポークごとに差が出やすい</td><td>◎ ハブで統一</td><td>△ スポーク次第（ハブで最低限を追加可）</td></tr>
+<tr><td>各社の自主性</td><td>◎</td><td>△</td><td>○</td></tr>
+<tr><td>退職時の止まり方</td><td>スポークで無効化 → Push でハブも無効化</td><td>ハブで無効化 → 全スポークに伝わる</td><td>スポークで無効化（ハブ側の JIT ユーザーは別途掃除が必要）</td></tr>
+</table></div>
+
+<figure>
+<svg viewBox="0 0 720 250" role="img" aria-label="パターン A の流れ：利用者がスポークでログインし Org2Org でハブへ SSO、ハブから共通アプリへ SSO する図">
+  <defs>
+    <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4338ca"/></marker>
+    <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#059669"/></marker>
+  </defs>
+  <g font-size="14" text-anchor="middle">
+    <rect x="20" y="85" width="110" height="70" rx="12" fill="#fff" stroke="#94a3b8" stroke-width="2"/>
+    <text x="75" y="116" font-weight="700">利用者</text>
+    <text x="75" y="138" font-size="12" fill="#475569">ブラウザ</text>
+    <rect x="190" y="70" width="160" height="100" rx="14" fill="#fff" stroke="#a5b4fc" stroke-width="2.5"/>
+    <text x="270" y="102" font-weight="700" fill="#312e81">スポーク org</text>
+    <text x="270" y="126" font-size="12" fill="#475569">パスワード ＋ MFA</text>
+    <text x="270" y="146" font-size="12" fill="#475569">Org2Org アプリ</text>
+    <rect x="410" y="70" width="140" height="100" rx="14" fill="#4338ca"/>
+    <text x="480" y="108" font-weight="700" fill="#fff">ハブ org</text>
+    <text x="480" y="134" font-size="12" fill="#e0e7ff">SAML を受けて</text>
+    <text x="480" y="152" font-size="12" fill="#e0e7ff">セッション作成</text>
+    <rect x="600" y="40" width="100" height="44" rx="10" fill="#fff" stroke="#cbd5e1"/>
+    <text x="650" y="67" font-size="13">共通 SaaS 1</text>
+    <rect x="600" y="98" width="100" height="44" rx="10" fill="#fff" stroke="#cbd5e1"/>
+    <text x="650" y="125" font-size="13">共通 SaaS 2</text>
+    <rect x="600" y="156" width="100" height="44" rx="10" fill="#fff" stroke="#cbd5e1"/>
+    <text x="650" y="183" font-size="13">グループポータル</text>
+  </g>
+  <g stroke="#4338ca" stroke-width="2.5" fill="none" marker-end="url(#ar2)">
+    <line x1="130" y1="120" x2="186" y2="120"/>
+    <line x1="350" y1="105" x2="406" y2="105"/>
+    <line x1="550" y1="100" x2="596" y2="64"/>
+    <line x1="550" y1="120" x2="596" y2="120"/>
+    <line x1="550" y1="140" x2="596" y2="176"/>
+  </g>
+  <g stroke="#059669" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#ar3)">
+    <line x1="350" y1="145" x2="406" y2="145"/>
+  </g>
+  <g font-size="12" fill="#334155" text-anchor="middle">
+    <text x="158" y="110">① ログイン</text>
+    <text x="378" y="95">② SAML</text>
+    <text x="378" y="168" fill="#059669">Push（SCIM 相当）</text>
+    <text x="360" y="225">② の SSO（実線）と、事前のユーザー同期（点線）は別の機能。両方そろって初めて「ハブにログインできる」</text>
+  </g>
+</svg>
+<figcaption>図 2：パターン A（スポークで認証 → ハブの共通アプリへ）</figcaption>
+</figure>
+
+<!-- ===================================================== -->
+<h2 id="s5">5. 構成要素：Org2Org アプリ</h2>
+<p><strong>Org2Org</strong>（OIN の正式名は「Okta Org2Org」）は、<strong>相手の Okta org を 1 つの SaaS アプリとして扱う</strong> 連携アプリです。普通の SaaS を登録するのと同じ感覚で、送り出す側（ソース org）に追加します。</p>
+<div class="tw"><table>
+<tr><th>機能</th><th>内容</th><th>設定する場所</th></tr>
+<tr><td>SSO（SAML 2.0）</td><td>ソース org のユーザーが、相手 org（ターゲット）へパスワードなしでログインする。ソース org が IdP、ターゲット org が SP になる。</td><td>ソース org の Org2Org アプリの「Sign On」。ターゲット org 側では、ソース org を <strong>IdP（SAML 2.0）として登録</strong> し、証明書・発行者（Issuer）を合わせる。</td></tr>
+<tr><td>プロビジョニング（Push）</td><td>ユーザーの作成・属性更新・無効化をターゲット org へ送る。</td><td>ソース org の Org2Org アプリの「Provisioning」。接続方式は OAuth 2.0（推奨）か API トークン。</td></tr>
+<tr><td>グループプッシュ</td><td>ソース org のグループと所属をターゲット org に作る・同期する。</td><td>Org2Org アプリの「Push Groups」タブ。</td></tr>
+<tr><td>インポート（Pull）</td><td>ターゲット org のユーザーをソース org に取り込む（逆方向）。</td><td>「To Okta」設定。ハブがスポークのユーザー一覧を取り込む場合など。</td></tr>
+<tr><td>属性マッピング</td><td>どの属性を送るか、式で変換するか。</td><td>Profile Editor の Org2Org アプリ用マッピング。</td></tr>
+</table></div>
+<div class="tip"><strong>覚え方</strong>：「Org2Org アプリを置いた側が <em>送る側（IdP 兼 プロビジョニング元）</em>」。パターン A ならスポークに、パターン B ならハブに置きます。双方向に置くこともできますが、<strong>同じ属性を両方向から書き合うと上書き合戦になる</strong> ので、属性ごとに「正」を 1 つに決めます（第 11 章）。</div>
+
+<h3>5-1. Org2Org の SSO で合わせる値（SAML）</h3>
+<div class="tw"><table>
+<tr><th>ソース org（Org2Org アプリ側）</th><th>ターゲット org（IdP として登録する側）</th></tr>
+<tr><td>Base URL：ターゲット org の URL（例：<code>https://hub.okta.com</code>）</td><td>IdP 種類：SAML 2.0（※ OIDC で Okta 同士をつなぐ方法もある）</td></tr>
+<tr><td>Hub ACS URL・Audience URI：ターゲット側 IdP の ACS URL・Audience</td><td>IdP Issuer URI：ソース側 Org2Org アプリの発行者</td></tr>
+<tr><td>署名証明書：ソース側で発行（ダウンロードしてターゲットへ）</td><td>IdP Signature Certificate：ソースからダウンロードした証明書</td></tr>
+<tr><td>NameID：ユーザー名（通常 <code>${user.login}</code> 相当）</td><td>IdP Username：<code>idpuser.subjectNameId</code> と照合する属性（login／email）</td></tr>
+</table></div>
+<p class="meta">※ 画面の項目名は版によって変わります。新しい org では「Okta アイデンティティプロバイダー（Okta-to-Okta）」として専用の IdP 種別が用意され、上記の手作業が少なくなっています。</p>
+
+<!-- ===================================================== -->
+<h2 id="s6">6. 構成要素：Okta-to-Okta IdP とルーティング</h2>
+<p>受け取る側（SP になる org）では、相手 org を <strong>Identity Provider（IdP）</strong> として登録します。ここで「どのユーザーをどの IdP に送るか」「来たユーザーをどう扱うか」を決めます。</p>
+<h3>6-1. IdP 設定の主な項目</h3>
+<div class="tw"><table>
+<tr><th>項目</th><th>意味</th><th>Hub &amp; Spoke での考え方</th></tr>
+<tr><td>IdP Username（照合キー）</td><td>相手から来たユーザーを、自 org のどの属性と照合するか</td><td>login（UPN）か email。<strong>org をまたいで一意な値</strong>にする。</td></tr>
+<tr><td>If no match is found</td><td>一致するユーザーがいないとき：JIT で作成 ／ ログインを拒否</td><td>Push 型（A・B）なら <strong>拒否</strong>（Push 済みの人だけ入れる）。振り分け型（C）なら <strong>JIT 作成</strong>。</td></tr>
+<tr><td>Account Link Policy</td><td>既存ユーザーと自動でひも付けるか</td><td>自動リンクは便利だが、照合キーが乗っ取られると他人に成りすませる。<strong>リンク対象グループを限定</strong> する。</td></tr>
+<tr><td>Profile Master / Update attributes</td><td>ログインのたびに相手の属性で上書きするか</td><td>Push と JIT 更新を併用すると競合する。どちらか一方に決める。</td></tr>
+<tr><td>Group Assignments</td><td>JIT 時に自動で入れるグループ</td><td>例：「spoke-a-users」グループに自動追加し、アプリ割り当てに使う。</td></tr>
+<tr><td>Trust claims（要求の信頼）</td><td>相手 org で済ませた MFA などの結果（AMR）を信頼するか</td><td>二重 MFA を避けたいときに使う（第 10 章）。</td></tr>
+</table></div>
+
+<h3>6-2. IdP ルーティングルール（ディスカバリー）</h3>
+<p>パターン C やパターン B のスポーク側では、<strong>ログイン画面に来た人をどの IdP に送るか</strong> をルールで決めます。ルールは上から順に評価されます。</p>
+<div class="flow">ルール 1：ユーザー名が *@spoke-a.example.co.jp       → IdP「スポーク A」
+ルール 2：ユーザー名が *@spoke-b.example.eu           → IdP「スポーク B（EU）」
+ルール 3：アクセス元が社内 IP かつ アプリ＝グループポータル → IdP「ハブ」
+ルール 4：上記のどれでもない（Default）               → Okta（このorg自身で認証）</div>
+<ul>
+  <li>条件に使えるもの：ユーザー名のドメイン・属性、ネットワーク（IP ゾーン）、端末のプラットフォーム、アクセス先アプリ など。</li>
+  <li><strong>Default ルールを「自分で認証」にしておく</strong> と、管理者や緊急用アカウント（ブレークグラス）が相手 org の障害時にもログインできる。</li>
+  <li>OIE（Identity Engine）では、ルーティングは「Identifier First」（まずユーザー名だけ聞く）画面と組み合わせて動く。</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="s7">7. 認証の流れ（SSO フロー）</h2>
+<h3>7-1. パターン A：スポーク起点（IdP-initiated）</h3>
+<div class="flow">利用者            スポーク org                     ハブ org                   共通 SaaS
+  │ ① ログイン      │                                │                          │
+  │───────────────▶│ パスワード＋MFA（スポークの方針） │                          │
+  │ ② ダッシュボードで「グループ共通ポータル」タイルを押す │                          │
+  │───────────────▶│ ③ SAML アサーション作成（署名）    │                          │
+  │◀──────────────│    NameID = taro@spoke-a.example  │                          │
+  │ ④ アサーションを POST ─────────────────────────────▶│                          │
+  │                │                                │ ⑤ 署名・Issuer・宛先を検証 │
+  │                │                                │ ⑥ NameID で既存ユーザー照合│
+  │                │                                │ ⑦ ハブのポリシー評価       │
+  │◀───────────────────────────────────────────────│   （必要なら追加 MFA）     │
+  │ ⑧ ハブのセッション確立 → 共通 SaaS タイルを押す ────────────────────────────▶│
+  │                │                                │ ⑨ SaaS 向け SAML/OIDC 発行│</div>
+
+<h3>7-2. パターン A：アプリ起点（SP-initiated）</h3>
+<div class="flow">利用者 → 共通 SaaS にアクセス
+  → SaaS は「ハブ」へ認証を依頼（SAML AuthnRequest / OIDC authorize）
+  → ハブのログイン画面（Identifier First）でユーザー名を入力
+  → ハブの IdP ルーティングルールが「@spoke-a ⇒ スポーク A」と判定
+  → スポーク A へ転送 → スポーク A でパスワード＋MFA
+  → スポーク A が SAML でハブへ返す → ハブがセッション作成
+  → ハブが SaaS へアサーション発行 → 利用開始</div>
+<p>SP 起点では <strong>ハブに IdP ルーティングルールが必須</strong> です。これを忘れると、スポークの利用者がハブのパスワード画面で止まってしまいます（ハブにパスワードがないため）。</p>
+
+<h3>7-3. パターン B：ハブで認証</h3>
+<div class="flow">利用者 → スポーク B のアプリ（または スポーク B の URL）
+  → スポーク B のルーティングルール：全員 ⇒ IdP「ハブ」
+  → ハブでパスワード＋MFA（全社統一の方針）
+  → ハブの Org2Org（スポーク B 宛て）が SAML でスポーク B へ
+  → スポーク B でセッション作成 → スポーク B のアプリへ SSO</div>
+
+<!-- ===================================================== -->
+<h2 id="s8">8. プロビジョニングの流れ（ユーザー・グループ）</h2>
+<p>SSO だけでは、受け取る側にユーザーがいなければログインできません（JIT を除く）。Org2Org のプロビジョニングで、<strong>事前にユーザーとグループを相手 org に作っておく</strong> のが Push 型です。</p>
+<div class="tw"><table>
+<tr><th>操作</th><th>ソース org で起きること</th><th>ターゲット org で起きること</th></tr>
+<tr><td>Create Users</td><td>Org2Org アプリにユーザーを割り当て（直接 or グループ経由）</td><td>ユーザーが作成される。パスワードは持たない（認証はソース側）。</td></tr>
+<tr><td>Update User Attributes</td><td>ユーザーの属性が変わる（部署・役職など）</td><td>マッピングされた属性が更新される。</td></tr>
+<tr><td>Deactivate Users</td><td>ユーザーの無効化、または Org2Org アプリの割り当て解除</td><td>ユーザーが無効化（Deactivated）される。セッションも切れる。</td></tr>
+<tr><td>Sync Password</td><td>（通常は使わない）</td><td>SSO で入るので、ターゲット側にパスワードを持たせないのが基本。</td></tr>
+<tr><td>Push Groups</td><td>指定したグループ（またはルールに合うグループ）をプッシュ</td><td>同名のグループが作成・所属同期される。<strong>ターゲット側でそのグループにアプリを割り当てる</strong> と、アクセス権が自動で決まる。</td></tr>
+</table></div>
+
+<h3>8-1. JML（入社・異動・退職）の流れ（パターン A の例）</h3>
+<div class="flow">【入社】人事システム → スポーク A（作成）
+        → スポーク A のグループルールで「grp-hub-users」に自動追加
+        → grp-hub-users は Org2Org アプリに割り当て済み → ハブにユーザー作成
+        → Push Groups で「grp-hub-sales」所属もハブへ → ハブで営業向け SaaS が割り当て
+
+【異動】スポーク A で department 変更 → グループルールで所属が入れ替わる
+        → ハブ側のグループ所属も Push で入れ替わる → ハブの SaaS 割り当てが変わる
+
+【退職】人事システム → スポーク A で無効化
+        → Org2Org の Deactivate でハブのユーザーも無効化
+        → ハブから SCIM 連携している SaaS のアカウントも無効化（連鎖）</div>
+<div class="warn"><strong>落とし穴</strong>：JIT 型（パターン C）では、スポークでユーザーを無効化しても <strong>ハブ側のユーザーは自動では無効化されません</strong>（次のログインができなくなるだけ）。ハブから SaaS へ SCIM 連携しているなら、SaaS 側のアカウントは残ったままになります。<strong>Workflows で定期的に「スポークに存在しないハブユーザー」を無効化</strong> する、または Push 型にするなどの対策が必要です。</div>
+
+<!-- ===================================================== -->
+<h2 id="s9">9. OAuth スコープと権限設計</h2>
+<p>Org2Org のプロビジョニングは、ソース org が <strong>ターゲット org の管理 API（Management API）を呼ぶ</strong> ことで動きます。このとき「どこまでの API を呼んでよいか」を決めるのが <strong>スコープ（scope）</strong> です。</p>
+
+<h3>9-1. 接続方式の比較</h3>
+<div class="tw"><table>
+<tr><th>方式</th><th>しくみ</th><th>リスク</th><th>推奨度</th></tr>
+<tr><td><strong>OAuth 2.0（推奨）</strong></td><td>ターゲット org に「API サービス」アプリ（サービスアプリ）を作り、必要な Okta API スコープだけを許可。ソース org は公開鍵（JWK）で署名したクライアントアサーションでトークンを取得。</td><td>スコープと管理者ロールで <strong>できることを絞れる</strong>。トークンは短命。</td><td>◎</td></tr>
+<tr><td>API トークン（SSWS）</td><td>ターゲット org の管理者がトークンを発行し、ソース org に貼り付ける。</td><td>トークンは <strong>発行した管理者と同じ権限</strong>。特権管理者で発行すると、漏れたときに org 全体を操作される。無期限に近い（一定期間使わないと失効）。</td><td>△（既存構成の移行対象）</td></tr>
+</table></div>
+
+<h3>9-2. Org2Org で使う主な Okta API スコープ</h3>
+<div class="tw"><table>
+<tr><th>スコープ</th><th>用途</th><th>必要になる場面</th></tr>
+<tr><td><code>okta.users.manage</code></td><td>ユーザーの作成・更新・無効化</td><td>Create / Update / Deactivate を使うとき（ほぼ必須）</td></tr>
+<tr><td><code>okta.users.read</code></td><td>ユーザーの参照</td><td>照合・インポート（To Okta）のとき</td></tr>
+<tr><td><code>okta.groups.manage</code></td><td>グループの作成・所属変更</td><td>Push Groups を使うとき</td></tr>
+<tr><td><code>okta.groups.read</code></td><td>グループの参照</td><td>既存グループとのひも付け、インポート</td></tr>
+<tr><td><code>okta.schemas.read</code></td><td>プロファイル（属性定義）の参照</td><td>属性マッピングでターゲットのカスタム属性を読むとき</td></tr>
+</table></div>
+<p class="meta">※ 必要なスコープの正確な組み合わせは、Org2Org アプリの「Provisioning ＞ Integration」画面と公式ドキュメントの表示に従ってください。</p>
+
+<h3>9-3. 最小権限にするコツ</h3>
+<ul>
+  <li><strong>スコープは「権限の上限」、管理者ロールは「対象の範囲」</strong>。OAuth のサービスアプリには管理者ロールも割り当てる必要があり、ここで <strong>カスタム管理者ロール ＋ リソースセット</strong> を使えば「このスポーク用のグループとユーザーだけ操作できる」に絞れる。</li>
+  <li>スポークごとに <strong>別のサービスアプリ</strong> を作る。1 つを共有すると、どのスポークの操作かログで区別できず、1 つ漏れると全スポーク分の権限が漏れる。</li>
+  <li>ハブ側で、スポーク A が作れるユーザーを <strong>特定グループ（例：<code>spoke-a-*</code>）に限定</strong>。他スポークのユーザーを上書きできないようにする。</li>
+  <li>鍵（JWK）の <strong>ローテーション手順</strong> を決めておく。</li>
+</ul>
+
+<h3>9-4. 業務 API のスコープ（カスタム認可サーバー）</h3>
+<p>ハブが自社 API の認可サーバーになる構成では、スポーク経由で入ってきたユーザーにも <strong>ハブのカスタム認可サーバーでアクセストークン</strong> を発行します。スコープの決め方は通常と同じですが、Hub &amp; Spoke 特有の注意があります。</p>
+<ul>
+  <li>アクセスポリシーのルールで <strong>「どのスポーク出身か」</strong>（グループや <code>user.idpSource</code> 相当の属性）を条件にスコープを出し分ける。例：取引先スポークの人には <code>orders.read</code> だけ、社員には <code>orders.write</code> も。</li>
+  <li>トークンに <strong>所属スポークを示すクレーム</strong>（例：<code>tenant</code>、<code>org_id</code>）を入れると、API 側でテナント分離（他社データを見せない）を実装しやすい。</li>
+  <li>スポークごとに認可サーバーを作るのではなく、<strong>ハブの 1 つの認可サーバーでスコープとクレームを統一</strong> するのが、API 側の実装を単純にするコツ。</li>
+</ul>
+<div class="flow">// ハブのカスタム認可サーバーのクレーム例（式言語）
+tenant   = user.companyCode                  // スポークから Push した属性
+groups   = Groups.startsWith("OKTA", "app-orders-", 50)
+// アクセスポリシーのルール例
+IF グループ = "spoke-partner-users" THEN 許可スコープ = orders.read
+IF グループ = "employees"           THEN 許可スコープ = orders.read orders.write</div>
+
+<!-- ===================================================== -->
+<h2 id="s10">10. MFA・デバイス・セッションの扱い</h2>
+<h3>10-1. 二重 MFA 問題</h3>
+<p>パターン A・C では、利用者はスポークで MFA を済ませてからハブに来ます。ハブのポリシーが「MFA 必須」だと、<strong>ハブでもう一度 MFA を求められる</strong>（二重 MFA）ことがあります。対処は 3 通りです。</p>
+<div class="tw"><table>
+<tr><th>対処</th><th>内容</th><th>注意</th></tr>
+<tr><td><strong>要求の信頼（Claims sharing）</strong></td><td>ハブの IdP 設定で、スポークから届く認証結果（AMR：どの方法で認証したか）を信頼する。ハブの認証ポリシーは「スポークで MFA 済み」を満たしたものとして扱う。</td><td>OIE の機能。スポークの MFA 水準を信頼できることが前提。<strong>フィッシング耐性などの条件まで満たすか</strong> はポリシーで確認。</td></tr>
+<tr><td>IdP 経由のログインには MFA を求めないルール</td><td>ハブの認証ポリシーで、IdP 経由の利用者向けルールを分け、パスワードのみ（＝実質スポークに任せる）にする。</td><td>スポークの設定ミスがそのままハブの穴になる。スポークの MFA 必須を契約・監査で担保。</td></tr>
+<tr><td>ハブでも MFA を求める</td><td>二重を許容する。高リスクアプリだけハブで再確認する、など。</td><td>利用者体験は悪化。<strong>高リスクアプリ限定</strong> にするのが現実的。</td></tr>
+</table></div>
+
+<h3>10-2. デバイス条件（Device Assurance）</h3>
+<ul>
+  <li>端末の状態（OS バージョン・ディスク暗号化・管理端末か）は、<strong>Okta Verify が登録されている org</strong> で評価するのが基本。</li>
+  <li>パターン A で、ハブ側に「管理端末のみ許可」ポリシーを置いても、<strong>利用者の端末はハブに登録されていない</strong> ため判定できない。端末条件は <strong>スポークで評価し、その結果を信頼する</strong> 設計にする。</li>
+  <li>全社で端末条件を統一したいなら、<strong>パターン B（ハブ認証）の方が向いている</strong>。</li>
+</ul>
+
+<h3>10-3. セッションとログアウト</h3>
+<ul>
+  <li>スポークとハブには <strong>別々のセッション</strong> ができる。スポークでログアウトしても、ハブのセッションは残る（シングルログアウトを設定しない限り）。</li>
+  <li>共用端末を使う業務では、<strong>ハブのセッション有効期間を短く</strong> するか、SAML のシングルログアウト（SLO）を設定する。</li>
+  <li>ITP（Identity Threat Protection）のユニバーサルログアウトや SSF／CAEP を使う場合、<strong>どの org でリスクを検知し、どの org のセッションを切るか</strong> を設計しておく。</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="s11">11. 属性マッピングとアカウントのひも付け</h2>
+<h3>11-1. ユーザー名（login）の設計</h3>
+<ul>
+  <li>Okta の <strong>login は org 内で一意</strong>。ハブには複数スポークのユーザーが集まるので、<strong>スポーク間でも一意な値</strong> が必要。</li>
+  <li>おすすめは <strong>各社のメールドメイン付き UPN</strong>（<code>taro@spoke-a.example.co.jp</code>）。社員番号だけ（<code>12345</code>）だと、会社をまたいで衝突する。</li>
+  <li>どうしても衝突する場合は、ハブに送るときに <strong>接頭辞を付ける</strong>（例：<code>"a-" + user.login</code>）式マッピングで回避する。</li>
+</ul>
+
+<h3>11-2. 属性の「正」を決める</h3>
+<div class="tw"><table>
+<tr><th>属性</th><th>正（ソース）</th><th>ハブでの扱い</th></tr>
+<tr><td>氏名・メール・部署・役職</td><td>スポーク（各社の人事）</td><td>Push で上書き。ハブでは編集させない。</td></tr>
+<tr><td>会社コード（companyCode）</td><td>スポーク（固定値を式で付与）</td><td>アクセス制御・クレームに使う。<strong>スポークで偽れない</strong> よう、マッピングで固定値にする。</td></tr>
+<tr><td>グループ共通の社員 ID</td><td>ハブ（採番）</td><td>ハブで付与し、必要ならスポークへ戻す（To Okta 方向のマッピング）。</td></tr>
+<tr><td>アプリ利用権（グループ）</td><td>どちらか一方</td><td>スポークで決めるなら Push Groups、ハブで決めるならハブ側でグループ管理。<strong>両方で同じグループを触らない</strong>。</td></tr>
+</table></div>
+<div class="flow">// スポーク A の Org2Org マッピング例（スポーク → ハブ）
+login         = user.email                      // ドメイン付きで一意
+email         = user.email
+firstName     = user.firstName
+lastName      = user.lastName
+department    = user.department
+companyCode   = "SPOKE-A"                       // 固定値：スポーク側で変えられない
+employeeNumber= "A-" + user.employeeNumber      // 会社をまたいだ衝突を回避</div>
+
+<h3>11-3. 既存ユーザーとのひも付け（移行時）</h3>
+<ul>
+  <li>すでにハブに同じ人のアカウントがある場合（買収前から手作業で作っていた、など）、Org2Org の割り当て時に <strong>照合（match）</strong> して既存アカウントにひも付ける。</li>
+  <li>照合は email などで行われるが、<strong>一致しない人は重複作成</strong> される。事前に名寄せ表（スポークの ID ⇔ ハブの ID）を作って突き合わせる。</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="s12">12. ログ・監視・監査</h2>
+<ul>
+  <li><strong>System Log は org ごと</strong>。1 回のログインでも、スポーク（認証）とハブ（SSO 受け入れ・アプリ利用）の両方にイベントが分かれて残る。</li>
+  <li>調査を速くするため、<strong>全 org のログを 1 つの SIEM に集約</strong>（Log Streaming：AWS EventBridge・Splunk Cloud など、または API で取得）。</li>
+  <li>org をまたいで同じ人を追えるよう、<strong>共通のキー（email や グループ共通社員 ID）でログを結合</strong> できるようにしておく。</li>
+</ul>
+<div class="tw"><table>
+<tr><th>見たいこと</th><th>どの org のログか</th><th>System Log の検索例（イメージ）</th></tr>
+<tr><td>スポーク利用者の失敗ログイン</td><td>スポーク</td><td><code>eventType eq "user.session.start" and outcome.result eq "FAILURE"</code></td></tr>
+<tr><td>ハブへの IdP 経由ログイン</td><td>ハブ</td><td><code>eventType eq "user.authentication.auth_via_IDP"</code></td></tr>
+<tr><td>Org2Org プロビジョニングの失敗</td><td>ソース側（Org2Org を置いた org）</td><td><code>eventType sw "application.provision" and outcome.result eq "FAILURE"</code></td></tr>
+<tr><td>サービスアプリ（OAuth）の API 操作</td><td>ターゲット側</td><td><code>actor.type eq "PublicClientApp"</code> などでクライアント ID を絞る</td></tr>
+</table></div>
+<p class="meta">※ イベント名は代表例です。実際の eventType は Okta の Event Types 一覧で確認してください。</p>
+
+<!-- ===================================================== -->
+<h2 id="s13">13. 管理権限と運用体制</h2>
+<h3>13-1. 誰が何を持つか（RACI の例）</h3>
+<div class="tw"><table>
+<tr><th>作業</th><th>ハブ管理チーム</th><th>スポーク管理者</th></tr>
+<tr><td>Org2Org・IdP の設定変更、証明書・鍵の更新</td><td>実施（責任）</td><td>協力（スポーク側の設定）</td></tr>
+<tr><td>ハブの共通アプリ追加・ポリシー</td><td>実施</td><td>要望</td></tr>
+<tr><td>スポークのユーザー管理・MFA・端末</td><td>基準を示す</td><td>実施</td></tr>
+<tr><td>Push するグループの追加</td><td>承認</td><td>申請・実施</td></tr>
+<tr><td>棚卸し（ハブのアプリ利用権）</td><td>実施（OIG ならハブで）</td><td>レビュアー</td></tr>
+<tr><td>障害対応・インシデント</td><td>窓口（全体の切り分け）</td><td>自社 org の対応</td></tr>
+</table></div>
+
+<h3>13-2. 「ハブに何を持たせるか」の範囲（スコープ）</h3>
+<ul>
+  <li><strong>ハブを薄くする</strong>（共通アプリの入口だけ）：各社の自主性が高く、ハブの障害影響が小さい。パターン A・C 向き。</li>
+  <li><strong>ハブを厚くする</strong>（認証・ディレクトリ・ガバナンスまで）：統制は強いが、ハブ停止＝全社停止。パターン B 向き。</li>
+  <li>迷ったら <strong>「最初は薄く、統合が進んだら厚く」</strong>。M&amp;A では最終的にスポークをハブに吸収（1 org に統合）することも多い。</li>
+</ul>
+
+<h3>13-3. 設定のずれを防ぐ</h3>
+<ul>
+  <li>org が増えると、ポリシーや設定が少しずつ食い違う（構成ドリフト）。<strong>Terraform（Okta Provider）などの IaC</strong> で、共通部分を同じコードから各 org に適用する。</li>
+  <li>Okta には複数 org の製品・機能の有効化をまとめて管理する <strong>Okta Aerial</strong> もある（契約・提供条件は要確認）。</li>
+  <li>月 1 回など定期的に、<strong>各 org の設定をエクスポートして差分を確認</strong> する。</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="s14">14. 構築手順（ステップ・バイ・ステップ）</h2>
+<p>パターン A（スポークで認証 → ハブの共通アプリ）を例にします。</p>
+<ol>
+  <li><strong>設計を決める</strong>：パターン、ユーザー名の規則、属性の正、Push するグループ、MFA の信頼範囲、ログ集約先。</li>
+  <li><strong>ハブ側：受け入れの準備</strong>
+    <ul>
+      <li>スポーク用のグループ（例：<code>spoke-a-users</code>）を作る。</li>
+      <li>OAuth サービスアプリ（API Services）を作り、スコープ（<code>okta.users.manage</code> ほか）を許可。カスタム管理者ロール＋リソースセットで操作範囲をスポーク A 用に限定。</li>
+    </ul>
+  </li>
+  <li><strong>スポーク側：Org2Org アプリを追加</strong>
+    <ul>
+      <li>Applications ＞ Browse App Catalog で「Okta Org2Org」を追加。Base URL にハブの URL。</li>
+      <li>Provisioning を有効化し、OAuth で接続（ハブのサービスアプリのクライアント ID、スポーク側の鍵）。Create / Update / Deactivate を有効化。</li>
+      <li>属性マッピング（第 11 章）を設定。<code>companyCode</code> は固定値に。</li>
+    </ul>
+  </li>
+  <li><strong>ハブ側：IdP を登録</strong>
+    <ul>
+      <li>Security ＞ Identity Providers でスポーク A を追加（SAML 2.0 ／ Okta-to-Okta）。Issuer・証明書・ACS をスポークの Org2Org アプリと合わせる。</li>
+      <li>照合キー＝login、「一致しなければ拒否」、必要なら要求の信頼（AMR）を有効化。</li>
+      <li>IdP ルーティングルール：<code>@spoke-a.example.co.jp</code> ⇒ スポーク A。Default は Okta（ハブ自身）。</li>
+    </ul>
+  </li>
+  <li><strong>スポーク側：SSO 設定を仕上げる</strong>：Org2Org の Sign On にハブ側 IdP の ACS URL・Audience を入力。</li>
+  <li><strong>テストユーザーで確認</strong>：割り当て → ハブに作成されるか → IdP 起点 SSO → SP 起点 SSO → 属性更新 → 無効化でハブも無効化されるか。</li>
+  <li><strong>グループプッシュ</strong>：対象グループだけを Push。ハブで共通アプリをそのグループに割り当て。</li>
+  <li><strong>認証ポリシーの調整</strong>：ハブで IdP 経由ユーザー向けのルール（二重 MFA を避ける／高リスクアプリは再確認）。</li>
+  <li><strong>ログ集約・アラート</strong>：両 org のログを SIEM へ。プロビジョニング失敗・IdP 経由ログイン失敗の急増をアラート。</li>
+  <li><strong>段階展開</strong>：パイロット部署 → 全社。切り戻し手順（ルーティングルールを無効化すれば元に戻る、など）を用意。</li>
+  <li><strong>運用引き継ぎ</strong>：証明書・鍵の期限管理表、RACI、障害時の連絡網、ブレークグラスアカウントの手順。</li>
+</ol>
+
+<!-- ===================================================== -->
+<h2 id="s15">15. よくあるつまずき・障害</h2>
+<div class="tw"><table>
+<tr><th>症状</th><th>よくある原因</th><th>対処</th></tr>
+<tr><td>ハブにログインしようとすると「ユーザーが見つかりません」</td><td>Push されていない（割り当て漏れ）／ 照合キーが一致しない（login と email の取り違え）</td><td>Org2Org の割り当てとハブ側ユーザーの login を確認。IdP の照合キー設定を見直す。</td></tr>
+<tr><td>SP 起点でハブのパスワード画面で止まる</td><td>ハブの IdP ルーティングルールがない／順番が下</td><td>ルールの条件（ドメイン）と順序を確認。Identifier First を有効化。</td></tr>
+<tr><td>SAML の署名エラー</td><td>証明書の更新漏れ・期限切れ、Issuer の不一致</td><td>期限管理表を作り、更新はハブ・スポーク同時に作業する。</td></tr>
+<tr><td>属性が勝手に元に戻る</td><td>Push と JIT 更新（IdP の Update attributes）や、双方向マッピングの競合</td><td>属性ごとに正を 1 つに決め、もう一方の更新を止める。</td></tr>
+<tr><td>グループ所属がおかしくなる</td><td>ハブ側でも同じグループを手で編集している ／ 同名グループの衝突</td><td>Push したグループはハブで触らない運用に。名前に接頭辞（<code>spoke-a-</code>）。</td></tr>
+<tr><td>退職者がハブの SaaS に残る</td><td>JIT 型で無効化が伝わらない ／ Deactivate を無効にしている</td><td>Push 型にするか、Workflows で定期掃除。</td></tr>
+<tr><td>プロビジョニングが遅い・失敗する</td><td>大量割り当て時の API レート制限 ／ トークン失効</td><td>大量投入は時間帯を分ける。OAuth 方式に切り替え、失敗をアラート。</td></tr>
+<tr><td>MFA を 2 回求められる</td><td>ハブのポリシーが IdP 経由ユーザーにも MFA を要求</td><td>要求の信頼（AMR）か、IdP 経由ユーザー向けルールを分ける（第 10 章）。</td></tr>
+<tr><td>端末条件で弾かれる</td><td>ハブで Device Assurance を評価しているが、端末はスポークにしか登録されていない</td><td>端末条件はスポークで評価する設計に。</td></tr>
+<tr><td>ハブ障害で全社がログイン不可</td><td>ハブに認証・アプリを集中させすぎ</td><td>重要アプリはスポーク直結も残す／ブレークグラス手順を整備。</td></tr>
+</table></div>
+
+<!-- ===================================================== -->
+<h2 id="s16">16. ライセンス・コストの考え方</h2>
+<ul>
+  <li><strong>org ごとに契約・ライセンスが必要</strong> になるのが一般的。Hub &amp; Spoke では、同じ人がスポークとハブの両方にユーザーとして存在するため、<strong>二重にカウントされる可能性</strong> がある。契約時に「ハブ側は SSO 受け入れ用のユーザー」として扱えるかなど、条件を確認する。</li>
+  <li>OIG（ガバナンス）・ITP などの追加製品を <strong>どの org で契約するか</strong> も設計に影響する（棚卸しをハブで一元化するならハブに、など）。</li>
+  <li>見えにくいコスト：<strong>設定の二重管理、証明書・鍵の更新作業、障害時の切り分け、監査対応の資料が org の数だけ増える</strong>。</li>
+  <li>総保有コストで比べると、<strong>org 数が 3〜4 を超えたら IaC（Terraform）なしの運用は厳しい</strong> と考えておく。</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="s17">17. 代わりの選択肢との比較</h2>
+<div class="tw"><table>
+<tr><th>選択肢</th><th>向くケース</th><th>Hub &amp; Spoke と比べて</th></tr>
+<tr><td><strong>1 org ＋ 委任管理 ＋ マルチブランド</strong></td><td>グループ会社だが、データ所在地・完全分離の要件はない</td><td>運用はずっと軽い。ポリシーやリリース時期を会社ごとに完全に分けることはできない。</td></tr>
+<tr><td><strong>1 org に外部 IdP を直接接続</strong></td><td>取引先が自社の IdP（Entra ID、Google など）を持っている</td><td>取引先側が Okta でなくてよい。取引先ごとの管理者画面は持てない。</td></tr>
+<tr><td><strong>完全統合（スポークを吸収）</strong></td><td>M&amp;A 後、最終的に 1 社として運用する</td><td>最終形としては最も軽いが、移行プロジェクトが必要。Hub &amp; Spoke はそこまでの「つなぎ」として使われることが多い。</td></tr>
+<tr><td><strong>Auth0 の Organizations</strong></td><td>自社サービスの利用企業（顧客）を大量に分けたい B2B SaaS</td><td>顧客ごとの IdP 接続・ブランド・招待を 1 テナント内で扱える。従業員 ID（Workforce）の用途ではない。</td></tr>
+<tr><td><strong>Entra ID のテナント間同期・マルチテナント組織</strong></td><td>各社が Microsoft 365 を使っていて、Entra ID が主</td><td>Microsoft 中心なら自然。Okta 同士をつなぐ目的とは異なる。</td></tr>
+</table></div>
+
+<!-- ===================================================== -->
+<h2 id="s18">18. 設計チェックリスト</h2>
+<h3>18-1. 方針</h3>
+<ul class="check">
+  <li>org を分ける理由（データ所在地／完全分離／既存 Okta）が文書化されている</li>
+  <li>パターン（A／B／C）と、最終的に統合するかどうかの方針が決まっている</li>
+  <li>ハブの範囲（薄い／厚い）と、ハブ停止時の影響範囲が説明できる</li>
+</ul>
+<h3>18-2. ID とデータ</h3>
+<ul class="check">
+  <li>login が全 org で一意になる規則がある</li>
+  <li>属性ごとの「正」と、送る属性の最小化（データ所在地）が決まっている</li>
+  <li>会社コードなど、偽れない固定値の属性をマッピングで付与している</li>
+  <li>移行時の名寄せ（既存アカウントとのひも付け）手順がある</li>
+</ul>
+<h3>18-3. 認証とセキュリティ</h3>
+<ul class="check">
+  <li>どの org で MFA・端末条件を評価するかが決まっている</li>
+  <li>二重 MFA の対処（要求の信頼／ルール分け）が決まっている</li>
+  <li>IdP ルーティングルールの Default が「自 org で認証」になっている</li>
+  <li>ブレークグラスアカウントが各 org にあり、IdP 障害時もログインできる</li>
+  <li>自動アカウントリンクの対象が限定されている</li>
+</ul>
+<h3>18-4. プロビジョニングと権限</h3>
+<ul class="check">
+  <li>Org2Org のプロビジョニングが OAuth 方式で、スコープが最小限</li>
+  <li>サービスアプリはスポークごとに分かれ、リソースセットで操作範囲を限定している</li>
+  <li>退職（無効化）がハブ・ハブ配下の SaaS まで伝わることをテストした</li>
+  <li>Push したグループをハブで手作業編集しないルールがある</li>
+</ul>
+<h3>18-5. 運用</h3>
+<ul class="check">
+  <li>全 org のログが SIEM に集約され、共通キーで突き合わせられる</li>
+  <li>証明書・鍵の期限管理表と更新手順がある</li>
+  <li>IaC で共通設定を管理し、構成ドリフトを定期確認している</li>
+  <li>RACI と障害時の連絡網が合意されている</li>
+  <li>ライセンスの二重カウント条件を契約で確認した</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="s19">19. 用語集</h2>
+<div class="tw"><table>
+<tr><th>用語</th><th>意味</th></tr>
+<tr><td>org</td><td>Okta の契約・管理の単位となる独立したテナント（例：<code>acme.okta.com</code>）。</td></tr>
+<tr><td>ハブ（Hub）／スポーク（Spoke）</td><td>中心の org ／ 周辺の org。スポーク同士はハブ経由でつながる。</td></tr>
+<tr><td>Org2Org</td><td>相手の Okta org をアプリとして登録し、SSO とプロビジョニングを行う OIN アプリ。</td></tr>
+<tr><td>IdP ／ SP</td><td>認証して証明する側 ／ その証明を受け取る側。Hub &amp; Spoke では org がどちらの役にもなる。</td></tr>
+<tr><td>Inbound Federation</td><td>外部（ここでは別の Okta org）の認証結果を受け入れること。</td></tr>
+<tr><td>IdP ルーティングルール</td><td>ログインに来たユーザーを、条件に応じてどの IdP に送るかを決めるルール（IdP ディスカバリー）。</td></tr>
+<tr><td>Identifier First</td><td>最初にユーザー名だけを聞き、その後の認証先を決めるログイン画面の方式。</td></tr>
+<tr><td>JIT プロビジョニング</td><td>初回ログイン時に、受け取る側の org にユーザーを自動作成すること。</td></tr>
+<tr><td>Push ／ Import</td><td>ソース org から相手へユーザーを送る ／ 相手からユーザーを取り込む。</td></tr>
+<tr><td>スコープ（scope）</td><td>OAuth のアクセストークンで許される操作の範囲（例：<code>okta.users.manage</code>）。</td></tr>
+<tr><td>サービスアプリ（API Services）</td><td>人の代わりにシステムが API を呼ぶための OAuth クライアント（Client Credentials）。</td></tr>
+<tr><td>リソースセット</td><td>管理者ロールが操作できる対象（特定のグループ・アプリなど）をまとめたもの。</td></tr>
+<tr><td>AMR／要求の信頼</td><td>どの方法で認証したか（パスワード、MFA など）を示す情報。相手 org の AMR を信頼すると二重 MFA を避けられる。</td></tr>
+<tr><td>データレジデンシー</td><td>データを保存する国・地域を指定すること。Okta では org が置かれるセル（地域）で決まる。</td></tr>
+<tr><td>構成ドリフト</td><td>複数環境の設定が、手作業の変更で少しずつ食い違っていくこと。</td></tr>
+<tr><td>ブレークグラスアカウント</td><td>外部 IdP やMFA の障害時に使う、緊急用の管理者アカウント。</td></tr>
+</table></div>
+
+<!-- ===================================================== -->
+<h2 id="s20">20. まとめ</h2>
+<ul>
+  <li>Hub &amp; Spoke は、<strong>複数の Okta org を「中心 1 つ＋周り複数」でつなぐ</strong> 構成。部品は <strong>Org2Org アプリ（SSO＋プロビジョニング）</strong> と <strong>Okta-to-Okta IdP（受け入れ＋ルーティング）</strong>。</li>
+  <li>まず <strong>1 org で足りないか</strong> を確認。org を分ける強い理由は「データ所在地」「完全な管理分離」「独立した組織がすでに Okta を持つ」。</li>
+  <li>設計の要は <strong>認証場所・ユーザーの正・コピーの方向</strong>。そこから A（スポーク認証）／B（ハブ認証）／C（ハブ振り分け）を選ぶ。</li>
+  <li>セキュリティ面では <strong>OAuth スコープとリソースセットでプロビジョニング権限を最小化</strong>、<strong>二重 MFA と端末条件の評価場所</strong>、<strong>退職の伝わり方</strong> を必ずテストする。</li>
+  <li>運用面では <strong>ログ集約・証明書と鍵の期限管理・IaC による設定統一</strong> が、org の数が増えるほど効いてくる。</li>
+</ul>
+<p class="meta">参考：Okta ヘルプセンター（Org2Org integration、Configure an Okta-to-Okta identity provider、Identity Provider routing rules、Multi-tenant solutions）、Okta Developer（Multi-tenancy overview、OAuth 2.0 for Okta API scopes）、Okta Terraform Provider。設定項目・画面名は 2026 年 12 月時点の公開情報と一般的な知見に基づく概要です。</p>
+</main>
+</body>
+</html>
