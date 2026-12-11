@@ -471,3 +471,317 @@ const ROUTES = [
     goal: 'にほんの はんぶんを 5じかんで はしったね！ 🗻'
   }
 ];
+
+/* =========================================================
+   ついか の ルート
+   ========================================================= */
+Object.assign(FOOD, {
+  scone: ['🥯', 'スコーン'], tea2: ['🫖', 'こうちゃ'], fishchips: ['🍟', 'フィッシュ・アンド・チップス'], croissant: ['🥐', 'クロワッサン'],
+  baguette: ['🥖', 'バゲット'], macaron: ['🍬', 'マカロン'], waffle: ['🧇', 'ワッフル'],
+  waffle2: ['🧇', 'ハートの ワッフル'], brunost: ['🧀', 'ブラウンチーズ'], salmon2: ['🐟', 'サーモン'], cinnamon: ['🥨', 'シナモンロール'], hotdog2: ['🌭', 'ポルセ（ホットドッグ）'],
+  chai: ['☕', 'チャイ'], samosa: ['🥟', 'サモサ'], curry: ['🍛', 'カレー'], lassi: ['🥛', 'ラッシー'], roti: ['🫓', 'ロティ'], jalebi: ['🍥', 'ジャレビ'], banana: ['🍌', 'バナナ'],
+  choclo: ['🌽', 'チョクロ（おおきな とうもろこし）'], quinoa: ['🥣', 'キヌアの スープ'], cocatea: ['🍵', 'ハーブティー'], trout: ['🐟', 'マスの フライ'], empanada: ['🥟', 'エンパナーダ'], potato2: ['🥔', 'いろいろな ジャガイモ'],
+  mandazi: ['🍩', 'マンダジ（あげパン）'], chapati: ['🫓', 'チャパティ'], coconut: ['🥥', 'ココナッツ'], pineapple: ['🍍', 'パイナップル'], samaki: ['🐟', 'さかなの カレー'], cashew: ['🥜', 'カシューナッツ'],
+  khuushuur: ['🥟', 'ホーショール（あげ ぎょうざ）'], airag: ['🥛', 'ヨーグルトの のみもの'], aaruul: ['🧀', 'アーロール（ほした チーズ）'], baozi: ['🥟', 'パオズ（にくまん）'],
+  duck: ['🦆', 'ペキンダック'], tanghulu: ['🍡', 'タンフールー（あめがけ くだもの）']
+});
+
+ROUTES.push(
+  {
+    id: 'eurostar', flag: '🇬🇧', name: 'ユーロスター（イギリス → フランス）', train: 'ユーロスター', from: 'ロンドン', to: 'パリ',
+    desc: 'うみの したの トンネルを くぐって、 2じかんちょっとで イギリスから フランスへ！',
+    start: 8 * 60 + 31, home: 'ロンドン', speed: 230, snow: true, electric: true, clack: false, pass: 'hs',
+    st: [
+      { id: 'stpancras', n: 'ロンドン', c: 'LONDON ST PANCRAS', km: 0, lat: 51.531, lon: -0.126, col: '#c0392b', stop: 0, f: 'イギリスの しゅと ロンドン。 あかい レンガの セント・パンクラスえきから しゅっぱつ！ パリまで やく 490キロ。', food: ['scone', 'tea2', 'sandwich'] },
+      { id: 'ebbsfleet', n: 'エブスフリート', c: 'EBBSFLEET INTERNATIONAL', km: 35, lat: 51.443, lon: 0.321, col: '#8ecae6', stop: 2, f: 'テムズがわの ちかくの あたらしい えき。 ロンドンを でる まえに ながい トンネルを とおってきたね。', food: ['sandwich', 'tea2', 'apple'] },
+      { id: 'ashford', n: 'アシュフォード', c: 'ASHFORD INTERNATIONAL', km: 90, lat: 51.143, lon: 0.876, col: '#90be6d', stop: 2, f: 'りんごや ホップの はたけが ある ケントの まち。 ケントは 「イギリスの にわ」と よばれるよ。', food: ['apple', 'scone', 'fishchips'] },
+      { id: 'calais', n: 'カレー', c: 'CALAIS-FRÉTHUN', km: 160, lat: 50.902, lon: 1.811, col: '#ffd166', stop: 2, f: 'うみの したを くぐって フランスに ついた！ とけいを 1じかん すすめよう。 「カレー」は たべものじゃなくて まちの なまえ だよ。', food: ['croissant', 'baguette', 'macaron'] },
+      { id: 'lille', n: 'リール', c: 'LILLE EUROPE', km: 265, lat: 50.639, lon: 3.075, col: '#e76f51', stop: 3, f: 'ベルギーの すぐ そばの まち。 ここから ブリュッセルへ いく れっしゃも あるよ。 ワッフルが おいしい。', food: ['waffle', 'croissant', 'cheese'] },
+      { id: 'parisnord', n: 'パリ', c: 'PARIS NORD', km: 492, lat: 48.881, lon: 2.355, col: '#4cc9f0', stop: 0, f: 'ゴール！ フランスの しゅと パリ。 エッフェルとうや ルーブルびじゅつかんが ある まち。', food: ['baguette', 'macaron', 'croissant'] }
+    ],
+    tz: [[0, 0], [130, 1]],
+    rivers: [{ km: 42, n: 'メドウェイがわ', len: 240 }, { km: 380, n: 'ソンムがわ' }],
+    tunnels: [[8, 900], [28, 500], [55, 350], [108, 2600]],
+    notes: [
+      [5, '🚇 ロンドンの したの ながい トンネルを はしるよ。'],
+      [100, '🌊 もうすぐ うみの したの トンネル（ユーロトンネル）！ ながさ 50キロ、 その うち 38キロは うみの した。'],
+      [125, '🐟 いま ドーバーかいきょうの そこの、 さらに 40メートル したを はしっているよ！'],
+      [170, '🇫🇷 フランスに はいった！ ここから じそく 300キロで ぐんぐん はしるよ。'],
+      [246, '🎉 はんぶん きたよ！'],
+      [300, '🌾 フランスの ひろい はたけ。 こむぎや テンサイ（さとうの もとに なる やさい）を そだてているよ。'],
+      [470, '🗼 もうすぐ パリ！ まちの いえが ふえてきたね。']
+    ],
+    markers: [],
+    peaks: [],
+    rk: [
+      [0, { forest: .1, birch: .5, village: .95, hill: .05, field: .1 }],
+      [40, { forest: .35, birch: .5, village: .4, hill: .4, field: .55 }],
+      [90, { forest: .3, birch: .5, village: .35, hill: .45, field: .6 }],
+      [165, { forest: .12, birch: .6, village: .25, hill: .08, field: .95 }],
+      [255, { village: .7, field: .5 }], [280, { village: .25, field: .95 }],
+      [450, { forest: .25, village: .5, field: .6, hill: .2 }], [480, { village: .95, field: .1, forest: .1 }]
+    ],
+    regions: [[0, 'ロンドンの まち'], [30, 'ケントの おか'], [105, 'うみの したの トンネル'], [160, 'フランス きたの へいや'], [255, 'リールの まち'], [280, 'ピカルディの はたけ'], [470, 'パリの まち']],
+    lakes: [[[-0.6, 50.75], [0.2, 50.75], [1.0, 50.95], [1.5, 51.05], [2.0, 51.1], [2.3, 51.2], [3.2, 51.45], [3.2, 51.8], [1.6, 51.5], [1.4, 51.2], [1.0, 51.05], [0.2, 50.85], [-0.6, 50.85]]],
+    mapLabels: [[0.9, 51.2, 'ドーバーかいきょう'], [-0.2, 51.65, 'イギリス'], [3.4, 49.6, 'フランス']],
+    mapNote: 'ぜんぶで やく 492キロを 2じかん20ぷん。 イギリスと フランスは じさが 1じかん あるよ。',
+    animals: ['cow', 'sheep', 'horse'], house: 'cottage', church: 'steeple', trunk: '#6f5a44',
+    train3d: { loco: '#eceef0', car: '#eceef0', stripe: '#1f2f57', roof: '#cfd4da', n: 16, nose: true },
+    curtain: ['#1f2f57', '#2a3d6b'],
+    vendor: 'カフェしゃで かってみよう！',
+    tea: '☕ カフェしゃで こうちゃを かったよ（イギリスでは ミルクを いれる ひとが おおいよ）',
+    welcome: '🎫 ユーロスター に ようこそ！ ロンドンから パリへ しゅっぱつ！',
+    goal: 'うみを くぐって くにを こえたね！ ボンジュール（こんにちは）、 パリ！ 🗼'
+  },
+  {
+    id: 'norway', flag: '🇳🇴', name: 'ノルウェー ベルゲンせん', train: 'ベルゲンせん', from: 'オスロ', to: 'ベルゲン',
+    desc: 'もりと みずうみ、 ゆきと こおりの こうげん、 そして フィヨルドへ。 きたの くにの やまごえ！',
+    start: 8 * 60 + 25, home: '', speed: 72, snow: true, electric: true, clack: true, pass: 'passenger',
+    st: [
+      { id: 'oslo', n: 'オスロ', c: 'OSLO S', km: 0, lat: 59.911, lon: 10.753, col: '#c0392b', stop: 0, alt: 4, f: 'ノルウェーの しゅと。 フィヨルドの おくに ある まち。 ここから ベルゲンまで 496キロ、 やまを こえていくよ。', food: ['cinnamon', 'waffle2', 'milk'] },
+      { id: 'drammen', n: 'ドランメン', c: 'DRAMMEN', km: 53, lat: 59.744, lon: 10.204, col: '#8ecae6', stop: 2, alt: 2, f: 'かわの りょうがわに ひろがる まち。 らせんの トンネルの みちが あるよ。', food: ['cinnamon', 'apple', 'milk'] },
+      { id: 'honefoss', n: 'ヘーネフォス', c: 'HØNEFOSS', km: 125, lat: 60.168, lon: 10.257, col: '#90be6d', stop: 3, alt: 96, f: 'たきの ある まち。 ここから ほんとうの ベルゲンせんが はじまるよ。', food: ['hotdog2', 'apple', 'waffle2'] },
+      { id: 'gol', n: 'ゴール', c: 'GOL', km: 228, lat: 60.70, lon: 8.94, col: '#ffd166', stop: 3, alt: 207, f: '「ゴール」だけど まだ ゴールじゃないよ！ ふるい きの きょうかい（スターヴきょうかい）で ゆうめい。', food: ['brunost', 'waffle2', 'berry'] },
+      { id: 'geilo', n: 'ヤイロ', c: 'GEILO', km: 275, lat: 60.534, lon: 8.205, col: '#a8dadc', stop: 3, alt: 794, f: 'スキーの まち。 ここから きが すくなくなって、 こうげんに のぼっていくよ。', food: ['brunost', 'hotdog2', 'milk'] },
+      { id: 'finse', n: 'フィンセ', c: 'FINSE', km: 330, lat: 60.602, lon: 7.505, col: '#e9ecef', stop: 3, alt: 1222, f: 'ベルゲンせんで いちばん たかい えき。 なつでも ゆきが のこる。 えいが 「スター・ウォーズ」の こおりの ほしの ばめんは ここで とられたんだ。 くるまの みちは ないよ！', food: ['hotdog2', 'brunost', 'berry'] },
+      { id: 'myrdal', n: 'ミュルダール', c: 'MYRDAL', km: 350, lat: 60.735, lon: 7.122, col: '#cdb4db', stop: 3, alt: 867, f: 'ここで きゅうな さかを くだる 「フロムせん」に のりかえられるよ。 たにの そこは フィヨルド！', food: ['waffle2', 'berry', 'salmon2'] },
+      { id: 'voss', n: 'ヴォス', c: 'VOSS', km: 390, lat: 60.629, lon: 6.414, col: '#f4a261', stop: 3, alt: 57, f: 'みずうみの ほとりの まち。 やまから いっきに くだってきたね。', food: ['salmon2', 'waffle2', 'apple'] },
+      { id: 'bergen', n: 'ベルゲン', c: 'BERGEN', km: 496, lat: 60.390, lon: 5.333, col: '#4cc9f0', stop: 0, alt: 4, f: 'ゴール！ 7つの やまに かこまれた みなとまち。 カラフルな きの いえが ならぶ 「ブリッゲン」は せかいいさん。 あめが とても おおい まち。', food: ['salmon2', 'cinnamon', 'waffle2'] }
+    ],
+    tz: [[0, 0]],
+    rivers: [{ km: 52, n: 'ドランメンがわ' }, { km: 160, n: 'ハリングダールがわ' }],
+    tunnels: [[80, 300], [336, 1400], [360, 900], [400, 300], [440, 250], [480, 1000]],
+    notes: [
+      [140, '🌲 クロデレン（ながい みずうみ）に そって はしるよ。'],
+      [248, '🎉 はんぶん きたよ！'],
+      [290, '🏔 ハルダンゲルヴィッダ こうげん！ きが ない、 いわと ゆきの せかい。 トナカイが いるかも。'],
+      [322, '🧊 ハルダンゲルヨークレン（ひょうが）が みえる！ なつでも とけない こおりの やま。'],
+      [336, '🚇 フィンセトンネル（10キロ）！ ゆきから れっしゃを まもるために つくった トンネル。'],
+      [365, '⛰ いっきに くだるよ。 たにの むこうに たきが みえるかな？'],
+      [430, '🌊 フィヨルド（うみが やまの おくまで はいりこんだ ところ）が みえた！']
+    ],
+    markers: [{ km: 335, l: 'TAUGEVATN', r: '1237 m', note: '🗿 ベルゲンせんで いちばん たかい ところ（1237メートル）！ ここは きたの はての ような けしき。' }],
+    peaks: [{ km0: 300, km1: 345, n: 'ハルダンゲルヨークレン', h: 0.6, w: 3, fuji: true, cap: 0.75 }],
+    rk: [
+      [0, { forest: .3, birch: .5, village: .8, hill: .2, field: .3 }],
+      [40, { forest: .75, birch: .45, village: .2, hill: .5, mtn: .2, field: .3 }],
+      [140, { forest: .7, birch: .4, village: .15, hill: .5, mtn: .3, lake: 0 }],
+      [145, { lake: 1 }], [175, { lake: 1 }], [180, { lake: 0, forest: .75, birch: .5, hill: .8, mtn: .5, village: .12, field: .2 }],
+      [265, { forest: .6, birch: .8, hill: .7, mtn: .6 }],
+      [290, { forest: .02, birch: .9, village: .02, hill: .4, mtn: .8, steppe: .6, field: 0, pond: .6 }],
+      [345, { forest: .05, steppe: .5, mtn: 1, hill: .9, pond: .4 }],
+      [360, { forest: .6, birch: .6, steppe: 0, mtn: 1, hill: 1, village: .08, pond: 0 }],
+      [385, { forest: .55, birch: .5, mtn: .8, hill: .8, village: .3, field: .3, lake: 0 }],
+      [388, { lake: 1 }], [395, { lake: 0 }],
+      [425, { forest: .6, mtn: .9, hill: .9, village: .15, lake: 0 }], [430, { lake: 1 }], [450, { lake: 1 }], [455, { lake: 0 }],
+      [485, { village: .85, forest: .4, hill: .7, mtn: .5 }]
+    ],
+    regions: [[0, 'オスロの まち'], [40, 'もりと みずうみ'], [180, 'ハリングダールの たに'], [290, 'ハルダンゲルヴィッダ こうげん'], [355, 'やまを くだる'], [385, 'ヴォスの みずうみ'], [425, 'フィヨルド'], [485, 'ベルゲンの まち']],
+    lakes: [[[10.0, 60.05], [10.15, 60.1], [10.05, 60.4], [9.9, 60.45], [9.95, 60.2]], [[5.6, 60.75], [6.4, 60.6], [6.6, 60.5], [6.0, 60.45], [5.5, 60.5]]],
+    mapLabels: [[7.3, 60.3, 'ハルダンゲルヴィッダ'], [5.6, 60.85, 'フィヨルド']],
+    mapNote: 'ぜんぶで 496キロを 7じかん。 いちばん たかい ところは 1237メートル。 トンネルは 182も あるよ。',
+    animals: ['sheep', 'sheep', 'deer', 'cow'], house: 'nordic', church: 'stave', trunk: '#f2f0ea',
+    train3d: { loco: '#d1202f', car: '#d4d8dc', stripe: '#d1202f', roof: '#a9b0b7', n: 7 },
+    curtain: ['#7d1f22', '#8f2a2d'],
+    vendor: 'しゃないの カフェで かってみよう！',
+    tea: '☕ カフェしゃで あたたかい のみものを もらったよ',
+    welcome: '🎫 ベルゲンせん に ようこそ！ オスロから やまを こえて ベルゲンへ！',
+    goal: 'ゆきの こうげんを こえて フィヨルドの まちに ついたね！ ⛰🌊'
+  },
+  {
+    id: 'india', flag: '🇮🇳', name: 'インド ラージダーニとっきゅう', train: 'ラージダーニ・エクスプレス', from: 'ムンバイ', to: 'デリー',
+    desc: 'うみの まち ムンバイから しゅと デリーへ。 ゆうがたに でて、 よるを こえて あさ つく とっきゅう！',
+    start: 17 * 60, home: '', speed: 92, snow: false, electric: true, clack: true, pass: 'passenger',
+    st: [
+      { id: 'mumbai', n: 'ムンバイ', c: 'मुंबई सेंट्रल', km: 0, lat: 18.970, lon: 72.819, col: '#c0392b', stop: 0, f: 'インドで いちばん ひとが おおい まちの ひとつ。 えいがの まち 「ボリウッド」も ここ。 デリーまで 1384キロ！', food: ['chai', 'samosa', 'banana'] },
+      { id: 'borivali', n: 'ボリヴァリ', c: 'बोरीवली', km: 30, lat: 19.229, lon: 72.857, col: '#8ecae6', stop: 2, f: 'ムンバイの きたの えき。 ちかくの こうえんには ヒョウが すんでいるんだって。', food: ['chai', 'samosa', 'mango'] },
+      { id: 'surat', n: 'スーラト', c: 'सूरत', km: 263, lat: 21.205, lon: 72.840, col: '#90be6d', stop: 5, f: 'ダイヤモンドを みがく しごとで ゆうめいな まち。 せかいの ダイヤの ほとんどが ここで みがかれるよ。', food: ['jalebi', 'chai', 'samosa'] },
+      { id: 'vadodara', n: 'ヴァドーダラー', c: 'वडोदरा', km: 392, lat: 22.310, lon: 73.181, col: '#ffd166', stop: 5, f: 'おおきな きゅうでんの ある まち。 よるごはんの カレーが くばられる ころかな？', food: ['curry', 'roti', 'lassi'] },
+      { id: 'ratlam', n: 'ラトラム', c: 'रतलाम', km: 653, lat: 23.341, lon: 75.039, col: '#cdb4db', stop: 5, f: 'まよなかの えき。 「ラトラミ・セヴ」という からい おかしが ゆうめい。', food: ['chai', 'samosa', 'banana'] },
+      { id: 'kota', n: 'コーター', c: 'कोटा', km: 919, lat: 25.18, lon: 75.85, col: '#f4a261', stop: 5, f: 'ラージャスターンしゅうの まち。 チャンバルがわの ほとりに あるよ。 あさの チャイが おいしい！', food: ['chai', 'jalebi', 'lassi'] },
+      { id: 'delhi', n: 'ニューデリー', c: 'नई दिल्ली', km: 1384, lat: 28.642, lon: 77.219, col: '#4cc9f0', stop: 0, f: 'ゴール！ インドの しゅと。 ちかくの アーグラには しろい おおきな おはか 「タージ・マハル」が あるよ。', food: ['curry', 'roti', 'chai'] }
+    ],
+    tz: [[0, 0]],
+    rivers: [{ km: 255, n: 'タープティがわ' }, { km: 325, n: 'ナルマダーがわ', len: 380 }, { km: 420, n: 'マヒがわ' }, { km: 925, n: 'チャンバルがわ', len: 260 }],
+    tunnels: [[1000, 350]],
+    notes: [
+      [20, '🍵 チャイ（ミルクティー）の くばりが きたよ。 インドの れっしゃでは ごはんも でてくるんだ。'],
+      [120, '🌴 ヤシの きと たんぼ。 インドの にしの うみぞいを はしるよ。'],
+      [670, '🌍 ほっきかいきせん を こえたよ！ ここより きたでは、 たいようが まうえに くる ひは ないんだ。'],
+      [692, '🎉 はんぶん きたよ！'],
+      [1000, '🏜 ラージャスターンの かわいた だいち。 ラクダが いるかな？'],
+      [1100, '🦚 クジャクは インドの くにの とり。 せんろの そばにも いるよ。'],
+      [1340, '🏙 もうすぐ デリー！']
+    ],
+    markers: [{ km: 670, l: 'TROPIC', r: 'OF CANCER', note: '🗿 ほっきかいきせん の しるし！' }],
+    peaks: [],
+    rk: [
+      [0, { forest: .15, birch: .5, village: .95, field: .1 }],
+      [40, { forest: .35, birch: .7, village: .5, hill: .2, field: .6, rice: .7, pond: .3 }],
+      [400, { forest: .25, birch: .7, village: .4, field: .8, rice: .4, pond: .2, hill: .1 }],
+      [600, { forest: .3, birch: .6, village: .3, field: .6, rice: .1, hill: .5, mtn: .1, steppe: .3 }],
+      [900, { forest: .2, birch: .6, village: .3, field: .5, hill: .3, steppe: .5, desert: .4 }],
+      [1100, { forest: .2, birch: .7, village: .45, field: .7, hill: .1, steppe: .3, desert: .2 }],
+      [1330, { village: .95, field: .2 }]
+    ],
+    regions: [[0, 'ムンバイの まち'], [40, 'うみぞいの たんぼ'], [250, 'グジャラートの へいや'], [600, 'マールワー こうげん'], [900, 'ラージャスターン'], [1100, 'ガンジスへいやの はしっこ'], [1330, 'デリーの まち']],
+    lakes: [],
+    mapLabels: [[70.8, 19.6, 'アラビアかい']],
+    mapNote: 'ぜんぶで 1384キロを やく 16じかん。 ゆうがた 5じに でて、 あさ 8じはんに つくよ。',
+    animals: ['cow', 'cow', 'camel', 'goat'], house: 'india', church: 'temple', desertCol: '#c9a46a', leaf: '#5d8f3a', trunk: '#7a6248',
+    train3d: { loco: '#c8262d', car: '#b5272d', stripe: '#f0e0b0', roof: '#7d7f83', n: 16 },
+    curtain: ['#6b2a1f', '#8a3a24'],
+    vendor: 'ホームの うりこから かってみよう！',
+    tea: '☕ 「チャイ、 チャイ！」 あまくて あつい チャイを もらったよ',
+    welcome: '🎫 ラージダーニとっきゅう に ようこそ！ ムンバイから デリーへ、 よるを こえて はしるよ',
+    goal: 'ナマステ（こんにちは）、 デリー！ いちばんの はやさで よるを こえたね 🦚'
+  },
+  {
+    id: 'peru', flag: '🇵🇪', name: 'ペルー アンデスの てつどう', train: 'チチカカごう', from: 'クスコ', to: 'プーノ',
+    desc: 'たかさ 3400メートルの まちから、 4313メートルの とうげを こえて、 チチカカこへ。 リャマにも あえるよ！',
+    start: 7 * 60 + 10, home: '', speed: 40, snow: true, electric: false, clack: true, pass: 'freight',
+    st: [
+      { id: 'cusco', n: 'クスコ', c: 'CUSCO', km: 0, lat: -13.524, lon: -71.968, col: '#c0392b', stop: 0, alt: 3399, f: 'むかしの インカていこくの みやこ。 いしを ぴったり くみあわせた かべが のこっているよ。 マチュピチュへの いりぐちの まち。', food: ['choclo', 'cocatea', 'empanada'] },
+      { id: 'urcos', n: 'ウルコス', c: 'URCOS', km: 48, lat: -13.69, lon: -71.62, col: '#8ecae6', stop: 3, alt: 3150, f: 'みずうみの ちかくの ちいさな まち。 ウルバンバがわ（ヴィルカノタがわ）に そって のぼっていくよ。', food: ['choclo', 'potato2', 'cocatea'] },
+      { id: 'sicuani', n: 'シクアニ', c: 'SICUANI', km: 138, lat: -14.27, lon: -71.226, col: '#90be6d', stop: 3, alt: 3550, f: 'アンデスの いちば まち。 カラフルな ぬのを まとった ひとたちが いるよ。', food: ['empanada', 'quinoa', 'choclo'] },
+      { id: 'laraya', n: 'ラ・ラヤ', c: 'LA RAYA', km: 172, lat: -14.48, lon: -70.98, col: '#e9ecef', stop: 15, alt: 4313, f: 'この たびで いちばん たかい ところ（4313メートル）！ まわりは ゆきやま。 いきが くるしかったら ゆっくり いきを してね。 リャマや アルパカが いるよ。', food: ['cocatea', 'quinoa', 'potato2'] },
+      { id: 'ayaviri', n: 'アヤビリ', c: 'AYAVIRI', km: 250, lat: -14.88, lon: -70.59, col: '#ffd166', stop: 3, alt: 3907, f: 'アルティプラノ（たかい たいらな だいち）の まち。 ひつじの チーズが ゆうめい。', food: ['cheese', 'quinoa', 'cocatea'] },
+      { id: 'juliaca', n: 'フリアカ', c: 'JULIACA', km: 343, lat: -15.49, lon: -70.13, col: '#f4a261', stop: 5, alt: 3824, f: 'れっしゃが まちの いちばの まんなかを ゆっくり とおるよ。 ぶつかりそうで どきどき！', food: ['empanada', 'potato2', 'trout'] },
+      { id: 'puno', n: 'プーノ', c: 'PUNO', km: 388, lat: -15.84, lon: -70.02, col: '#4cc9f0', stop: 0, alt: 3827, f: 'ゴール！ チチカカこの ほとりの まち。 ふねが とおれる みずうみでは せかいで いちばん たかい ところに あるよ。 アシで つくった うかぶ しまに ひとが すんでいるんだ。', food: ['trout', 'quinoa', 'cocatea'] }
+    ],
+    tz: [[0, 0]],
+    rivers: [{ km: 30, n: 'ヴィルカノタがわ' }, { km: 95, n: 'ヴィルカノタがわ' }, { km: 300, n: 'プカラがわ' }],
+    tunnels: [],
+    notes: [
+      [20, '⛰ アンデスさんみゃくの たにを のぼっていくよ。 まどの そとは だんだんばたけ。'],
+      [120, '🦙 リャマや アルパカの むれ！ ふわふわの けで けいとを つくるよ。'],
+      [160, '🏔 ゆきやまが ちかづいてきた！'],
+      [194, '🎉 はんぶん きたよ！'],
+      [200, '🌾 アルティプラノ！ 4000メートル ちかくの たかさに ひろがる たいらな そうげん。'],
+      [340, '🏪 フリアカの まち。 いちばの なかを れっしゃが とおりぬけるよ！'],
+      [375, '💧 チチカカこが みえてきた！ うみの ように おおきい みずうみ。']
+    ],
+    markers: [{ km: 171, l: 'ABRA LA RAYA', r: '4313 m', note: '🗿 ラ・ラヤとうげ（4313メートル）！ ふじさんより 500メートル いじょう たかい！' }],
+    peaks: [{ km0: 150, km1: 200, n: 'ラ・ラヤの ゆきやま', h: 0.75, w: 1.6, cap: 0.55 }],
+    rk: [
+      [0, { forest: .15, birch: .7, village: .9, hill: .4, mtn: .5, field: .3 }],
+      [15, { forest: .2, birch: .8, village: .25, hill: .9, mtn: .7, field: .6, steppe: .3 }],
+      [120, { forest: .05, birch: .8, village: .12, hill: .8, mtn: .8, field: .3, steppe: .6 }],
+      [160, { forest: 0, village: .03, hill: .7, mtn: 1, field: 0, steppe: .8, pond: .3 }],
+      [200, { forest: 0, village: .08, hill: .3, mtn: .6, field: .15, steppe: .85, pond: .2 }],
+      [335, { village: .8, field: .1, hill: .2 }], [350, { village: .1, steppe: .8 }],
+      [372, { lake: 0, village: .3 }], [378, { lake: 1, village: .2 }], [384, { village: .7 }], [400, { lake: 1 }]
+    ],
+    regions: [[0, 'クスコの まち'], [15, 'アンデスの たに'], [150, 'ゆきやまの ちかく'], [200, 'アルティプラノ（たかい そうげん）'], [335, 'フリアカの まち'], [350, 'アルティプラノ'], [375, 'チチカカこの ほとり']],
+    lakes: [[[-70.0, -15.4], [-69.6, -15.25], [-69.2, -15.3], [-68.75, -15.75], [-68.7, -16.2], [-69.0, -16.4], [-69.4, -16.2], [-69.8, -15.95], [-70.0, -15.8]]],
+    mapLabels: [[-69.4, -15.85, 'チチカカこ'], [-71.4, -13.9, 'アンデス']],
+    mapNote: 'ぜんぶで 388キロを やく 10じかん。 ずっと 3000メートルより たかい ところを はしる、 くもの うえの てつどう。',
+    animals: ['llama', 'llama', 'sheep', 'cow'], house: 'adobe', church: 'steeple', desertCol: '#b9a675', trunk: '#7a6248',
+    train3d: { loco: '#1f3f73', car: '#1f3f73', stripe: '#d9b45a', roof: '#8a9099', n: 5 },
+    curtain: ['#1f3f73', '#2a4f8a'],
+    vendor: 'ホームの いちばで かってみよう！',
+    tea: '🍵 たかい ところで げんきに なる ハーブティーを もらったよ',
+    welcome: '🎫 チチカカごう に ようこそ！ クスコから アンデスを こえて プーノへ！',
+    goal: 'くもの うえの たびを のりきったね！ チチカカこで ボートに のろう ⛵'
+  },
+  {
+    id: 'kenya', flag: '🇰🇪', name: 'ケニア サバンナとっきゅう', train: 'マダラカ・エクスプレス', from: 'ナイロビ', to: 'モンバサ',
+    desc: 'サバンナを はしって、 ゾウや キリンを みながら インドようの みなとへ！',
+    start: 8 * 60, home: '', speed: 100, snow: false, electric: false, clack: true, pass: 'freight',
+    st: [
+      { id: 'nairobi', n: 'ナイロビ', c: 'NAIROBI TERMINUS', km: 0, lat: -1.367, lon: 36.917, col: '#c0392b', stop: 0, alt: 1680, f: 'ケニアの しゅと。 まちの すぐ そばに、 ライオンや キリンが いる こくりつこうえんが あるんだよ。', food: ['mandazi', 'chapati', 'banana'] },
+      { id: 'athi', n: 'アティ・リバー', c: 'ATHI RIVER', km: 25, lat: -1.45, lon: 36.98, col: '#8ecae6', stop: 2, alt: 1520, f: 'アティがわの ちかくの まち。 ここから サバンナが ひろがるよ。', food: ['mandazi', 'banana', 'chapati'] },
+      { id: 'emali', n: 'エマリ', c: 'EMALI', km: 120, lat: -2.08, lon: 37.47, col: '#90be6d', stop: 3, alt: 1150, f: 'マサイの ひとたちが くらす ちいき。 あかい ぬのを まとった ひとが いるかな？', food: ['banana', 'chapati', 'cashew'] },
+      { id: 'mtito', n: 'ムティト・アンデイ', c: 'MTITO ANDEI', km: 235, lat: -2.69, lon: 38.17, col: '#ffd166', stop: 3, alt: 750, f: 'ツァボこくりつこうえんの いりぐち。 ここから ゾウの くにだよ。', food: ['mandazi', 'cashew', 'pineapple'] },
+      { id: 'voi', n: 'ヴォイ', c: 'VOI', km: 320, lat: -3.39, lon: 38.56, col: '#f4a261', stop: 3, alt: 560, f: 'ツァボの ゾウは あかい つちを あびるので、 からだが あかっぽく みえるんだって。', food: ['pineapple', 'coconut', 'mandazi'] },
+      { id: 'mariakani', n: 'マリアカニ', c: 'MARIAKANI', km: 420, lat: -3.86, lon: 39.47, col: '#cdb4db', stop: 2, alt: 200, f: 'ココナッツの きが ふえてきた！ うみが ちかいね。', food: ['coconut', 'cashew', 'samaki'] },
+      { id: 'mombasa', n: 'モンバサ', c: 'MOMBASA TERMINUS', km: 472, lat: -4.03, lon: 39.59, col: '#4cc9f0', stop: 0, alt: 20, f: 'ゴール！ インドようの みなとまち。 しろい すなはまと、 ゾウの きばの かたちの おおきな アーチが あるよ。', food: ['samaki', 'coconut', 'mandazi'] }
+    ],
+    tz: [[0, 0]],
+    rivers: [{ km: 8, n: 'ナイロビこくりつこうえん', len: 900, msg: '🦒 ナイロビこくりつこうえんの うえの ながい はし！ どうぶつが したを とおれるように たかく つくってあるよ。' }, { km: 26, n: 'アティがわ' }, { km: 330, n: 'ヴォイがわ' }],
+    tunnels: [],
+    notes: [
+      [60, '🌾 サバンナ！ くさはらに ぽつんぽつんと きが はえているよ。 この きは アカシア。'],
+      [236, '🐘 ツァボこくりつこうえんに はいったよ！ ゾウ、 キリン、 シマウマを さがそう！'],
+      [236, '🎉 はんぶん きたよ！'],
+      [250, '🏔 みぎの とおくに キリマンジャロ（5895メートル）が みえることも あるよ。 アフリカで いちばん たかい やま！'],
+      [400, '🌴 ココナッツの き。 もうすぐ うみ！'],
+      [460, '🌊 インドようが みえてきた！']
+    ],
+    markers: [],
+    peaks: [{ km0: 210, km1: 330, n: 'キリマンジャロ', h: 0.8, w: 2.6, fuji: true, cap: 0.22 }],
+    rk: [
+      [0, { forest: .1, birch: .3, village: .8, hill: .2, steppe: .5 }],
+      [10, { forest: .25, birch: .9, village: .02, hill: .2, steppe: .8 }],
+      [30, { forest: .2, birch: .95, village: .15, hill: .3, steppe: .8, field: .2 }],
+      [235, { forest: .3, birch: .95, village: .01, hill: .3, mtn: .15, steppe: .7, desert: .5, field: 0 }],
+      [380, { forest: .35, birch: .9, village: .2, hill: .2, steppe: .4, desert: .2, field: .3 }],
+      [410, { forest: .4, birch: .6, village: .35, hill: .2, steppe: .2, desert: 0, field: .4 }],
+      [465, { village: .9 }]
+    ],
+    regions: [[0, 'ナイロビの まち'], [10, 'ナイロビこくりつこうえん'], [30, 'サバンナ'], [235, 'ツァボこくりつこうえん'], [380, 'うみに ちかい おか'], [465, 'モンバサの まち']],
+    lakes: [[[39.7, -3.6], [40.4, -3.6], [40.4, -4.6], [39.3, -4.6], [39.5, -4.1]]],
+    mapLabels: [[40.0, -4.3, 'インドよう'], [37.35, -3.07, 'キリマンジャロ']],
+    mapNote: 'ぜんぶで 472キロを やく 5じかん。 2017ねんに できた あたらしい てつどう だよ。',
+    animals: ['giraffe', 'zebra', 'elephant', 'antelope', 'zebra', 'giraffe'], house: 'african', church: 'none', desertCol: '#b5653a', leaf: '#6f8f3a', trunk: '#5e4a36', acacia: true,
+    train3d: { loco: '#1f6f3c', car: '#eef0ea', stripe: '#1f6f3c', roof: '#8a9099', n: 10 },
+    curtain: ['#1f6f3c', '#2a7f48'],
+    vendor: 'しゃないの ワゴンで かってみよう！',
+    tea: '☕ ケニアの こうちゃ（チャイ）を もらったよ。 ケニアは こうちゃの くにでも あるんだ',
+    welcome: '🎫 マダラカ・エクスプレス に ようこそ！ ナイロビから サバンナを ぬけて うみへ！',
+    goal: 'ジャンボ（こんにちは）、 モンバサ！ サバンナの どうぶつ、 いくつ みつけた？ 🦒🐘🦓'
+  },
+  {
+    id: 'mongolia', flag: '🇲🇳', name: 'モンゴル じゅうだん てつどう', train: 'こくさい れっしゃ', from: 'ウランバートル', to: 'ペキン',
+    desc: 'ゲルの ならぶ そうげん、 ゴビさばく、 くにざかいで しゃりんの とりかえ、 そして ばんりの ちょうじょうへ！',
+    start: 7 * 60 + 15, home: '', speed: 60, snow: true, electric: false, clack: true, pass: 'freight',
+    st: [
+      { id: 'ub', n: 'ウランバートル', c: 'УЛААНБААТАР', km: 0, lat: 47.91, lon: 106.88, col: '#c0392b', stop: 0, alt: 1350, f: 'モンゴルの しゅと。 せかいで いちばん さむい しゅと とも いわれるよ。 ペキンまで やく 1550キロ！', food: ['khuushuur', 'airag', 'aaruul'] },
+      { id: 'choir', n: 'チョイル', c: 'ЧОЙР', km: 245, lat: 46.36, lon: 108.36, col: '#8ecae6', stop: 10, alt: 1280, f: 'そうげんの なかの まち。 まわりは ひろい ひろい くさはら。', food: ['khuushuur', 'aaruul', 'milk'] },
+      { id: 'sainshand', n: 'サインシャンド', c: 'САЙНШАНД', km: 460, lat: 44.89, lon: 110.14, col: '#ffd166', stop: 15, alt: 940, f: 'ゴビさばくの まち。 むかしは きょうりゅうが たくさん すんでいた ところ。 かせきが みつかるよ！', food: ['aaruul', 'airag', 'khuushuur'] },
+      { id: 'zamynuud', n: 'ザミンウード', c: 'ЗАМЫН-ҮҮД', km: 705, lat: 43.72, lon: 111.90, col: '#90be6d', stop: 40, alt: 960, f: 'モンゴルの さいごの えき。 くにを でる てつづきを するよ。', food: ['khuushuur', 'aaruul', 'milk'] },
+      { id: 'erlian', n: 'アルレン（にれん）', c: '二连', km: 715, lat: 43.65, lon: 111.98, col: '#e76f51', stop: 180, alt: 960, f: 'ちゅうごくの さいしょの えき。 モンゴルと ちゅうごくは せんろの はばが ちがうので、 れっしゃを もちあげて しゃりんを ぜんぶ とりかえるよ（ボギーこうかん）！ えきの そばには おおきな きょうりゅうの ぞう。', food: ['baozi', 'tanghulu', 'naan'] },
+      { id: 'jining', n: 'ジーニン', c: '集宁南', km: 1050, lat: 41.03, lon: 113.10, col: '#cdb4db', stop: 10, alt: 1400, f: 'うちモンゴルの まち。 さばくから はたけの けしきに かわってきたね。', food: ['baozi', 'beefnoodle', 'yogurt'] },
+      { id: 'datong', n: 'ダートン', c: '大同', km: 1180, lat: 40.09, lon: 113.29, col: '#f4a261', stop: 10, alt: 1050, f: 'いわを ほって つくった ほとけさまが 5まんたいも ある 「うんこうせっくつ」が ある まち。', food: ['beefnoodle', 'baozi', 'tanghulu'] },
+      { id: 'zhangjiakou', n: 'チャンジャーコウ', c: '张家口', km: 1360, lat: 40.77, lon: 114.88, col: '#a8dadc', stop: 10, alt: 720, f: '2022ねんの ふゆの オリンピックの かいじょうに なった まち。', food: ['tanghulu', 'baozi', 'yogurt'] },
+      { id: 'beijing', n: 'ペキン', c: '北京', km: 1555, lat: 39.90, lon: 116.43, col: '#4cc9f0', stop: 0, alt: 50, f: 'ゴール！ ちゅうごくの しゅと。 こきゅう（むかしの おうさまの おしろ）や てんあんもん が あるよ。', food: ['duck', 'baozi', 'tanghulu'] }
+    ],
+    tz: [[0, 0]],
+    rivers: [{ km: 12, n: 'トーラがわ' }, { km: 1330, n: 'ヤンがわ' }, { km: 1460, n: 'グイシュイがわ' }],
+    tunnels: [[1440, 600], [1470, 400], [1490, 300]],
+    notes: [
+      [30, '🐎 そうげんに ゲル（モンゴルの まるい テントの いえ）が みえる！ ウマや ヒツジの むれも いるよ。'],
+      [330, '🏜 ゴビさばくに はいったよ！ すなだけじゃなく、 いしころと かれくさの だいち。 ラクダが いるかな？'],
+      [420, '🦖 この あたりは きょうりゅうの かせきが たくさん でる ところ！'],
+      [778, '🎉 はんぶん きたよ！'],
+      [1000, '🌾 うちモンゴルの はたけ。 けしきが すこし みどりに なってきた。'],
+      [1430, '🏯 ばんりの ちょうじょう！ やまの うえを くねくね つづく ながい ながい かべが みえるかな？'],
+      [1530, '🏙 もうすぐ ペキン！']
+    ],
+    markers: [{ km: 710, l: 'МОНГОЛ', r: '中国', note: '🗿 モンゴルから ちゅうごくへ、 くにざかいを こえたよ！' }],
+    peaks: [],
+    rk: [
+      [0, { forest: .1, birch: .6, village: .8, hill: .5, mtn: .3, steppe: .5 }],
+      [15, { forest: .05, birch: .8, village: .06, hill: .6, mtn: .3, steppe: 1, field: 0 }],
+      [300, { forest: 0, village: .03, hill: .3, mtn: .1, steppe: .9, desert: .4 }],
+      [400, { forest: 0, village: .02, hill: .15, mtn: 0, steppe: .5, desert: .9 }],
+      [700, { village: .6, desert: .8 }], [730, { village: .03, desert: .8, steppe: .5 }],
+      [950, { forest: .15, birch: .8, village: .3, hill: .4, mtn: .2, steppe: .4, desert: .2, field: .6 }],
+      [1170, { forest: .2, village: .5, field: .7, hill: .5, mtn: .3, desert: .1 }],
+      [1400, { forest: .4, birch: .6, village: .3, field: .3, hill: .9, mtn: .7, desert: 0, steppe: .1 }],
+      [1520, { village: .95, hill: .2, mtn: .2, field: .1 }]
+    ],
+    regions: [[0, 'ウランバートルの まち'], [15, 'モンゴルの そうげん'], [330, 'ゴビさばく'], [700, 'くにざかい'], [730, 'ゴビさばく（ちゅうごく）'], [950, 'うちモンゴルの はたけ'], [1170, 'ダートンの まち'], [1400, 'ばんりの ちょうじょうの やま'], [1520, 'ペキンの まち']],
+    lakes: [],
+    mapLabels: [[110.0, 44.0, 'ゴビさばく'], [107.5, 48.5, 'モンゴル'], [114.5, 41.5, 'ちゅうごく']],
+    mapNote: 'ぜんぶで やく 1550キロを まる 1にち いじょう かけて はしるよ。 くにざかいでは しゃりんを とりかえる。',
+    animals: ['horse', 'sheep', 'camel', 'goat', 'horse'],
+    house: [[0, 'ger'], [712, 'cn']], church: [[0, 'stupa'], [712, 'pagoda']], desertCol: '#c8b07a', trunk: '#f2f0ea',
+    train3d: { loco: '#2a5aa8', car: '#2e6b4f', stripe: '#f2c14e', roof: '#8a9099', n: 12 },
+    curtain: ['#2e6b4f', '#367a5b'],
+    vendor: 'ホームの うりこから かってみよう！',
+    tea: '🍵 しゃしょうさんの サモワールで おゆを もらって、 おちゃを いれたよ',
+    welcome: '🎫 こくさい れっしゃ に ようこそ！ ウランバートルから ゴビさばくを こえて ペキンへ！',
+    goal: 'そうげんと さばくを こえて ペキンに ついたね！ ニーハオ！ 🏯'
+  }
+);

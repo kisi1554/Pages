@@ -178,7 +178,7 @@
     if (cells.size > 90000) { const lim = Math.floor((cam.x - 3000) / 16); for (const k of cells.keys()) { if (Math.floor(k / 20011) < lim) cells.delete(k); } }
     return o;
   }
-  const SZ = { house: 17, church: 34, hay: 9, elev: 36, flags: 22, pond: 36, roo: 11, emu: 11, sheep: 10, goat: 10 };
+  const SZ = { house: 17, church: 34, hay: 9, elev: 36, flags: 22, pond: 36, roo: 11, emu: 11, sheep: 10, goat: 10, llama: 10, camel: 12, giraffe: 15, zebra: 12, elephant: 14 };
   function blocked3(x, z) {
     if (stationS !== null && x > stationS - 60 && x < stationS + 330 && z > -14 && z < 46) return true;
     for (const pc of pieces) {
