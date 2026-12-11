@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>えいご きもち</title>
+<meta name="description" content="「How are you?」「I'm sleepy.」ねこの ミミちゃんの きもちを えいごで あてよう。かおも つくれるよ。">
+<meta name="theme-color" content="#d6336c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>😊</text></svg>">
+<link rel="stylesheet" href="eigo-core.css?v=10809d6">
+<style>
+  :root { --main: #d6336c; --main-dark: #a61e4d; --bg: #fff0f6; --bg2: #fcc2d7; }
+  #play { height: 100dvh; min-height: 0; }
+  .ask { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #fff; border-bottom: 3px solid var(--bg2); min-height: 56px; }
+  .ask .say { flex: 1; font-size: 18px; font-weight: bold; color: var(--main-dark); line-height: 1.35; cursor: pointer; }
+  .mini { border: 0; border-radius: 14px; background: var(--bg); color: var(--main-dark); font-weight: bold; font-size: 16px; padding: 8px 12px; min-height: 46px; white-space: nowrap; }
+  .main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(190px, 44%) 1fr; }
+  @media (orientation: landscape) and (min-width: 760px) { .main { grid-template-rows: 1fr; grid-template-columns: 1fr 1.15fr; } }
+  .stage { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 4%; padding: 8px; background: radial-gradient(circle at 50% 60%, #fff 0, #fff0f6 70%); }
+  .stage .me { height: 92%; aspect-ratio: 1; max-width: 60%; }
+  .stage .me svg { width: 100%; height: 100%; }
+  .stage .me.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { from { transform: scale(.7); } }
+  .scene { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 42%; text-align: center; }
+  .scene .em { font-size: clamp(44px, 12vmin, 96px); line-height: 1.1; }
+  .scene .jp { font-size: 16px; font-weight: bold; color: #495057; background: #fff; border-radius: 12px; padding: 4px 10px; box-shadow: 0 2px 0 var(--bg2); }
+  .bub { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: #fff; border: 3px solid var(--bg2); border-radius: 18px; padding: 4px 14px; font-family: var(--font-en); font-weight: bold; font-size: 22px; color: var(--main-dark); white-space: nowrap; }
+  .bub:empty { display: none; }
+  .cards { display: grid; gap: 10px; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); grid-template-columns: 1fr 1fr; align-content: center; background: #fff; overflow: auto; }
+  .face { border: 3px solid var(--line); background: #fff; border-radius: 20px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 4px 0 var(--bg2); min-height: 0; }
+  .face svg { width: min(100%, 130px); aspect-ratio: 1; height: auto; }
+  .face .nm { font-family: var(--font-en); font-weight: bold; font-size: 18px; color: #495057; min-height: 1.3em; }
+  .face.ok { border-color: #51cf66; background: #ebfbee; }
+  .face.ng { border-color: #ff8787; opacity: .45; }
+  .face.hint { box-shadow: 0 0 0 5px #ffe066, 0 0 18px 6px #ffe066; }
+  .maker { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); background: #fff; overflow: auto; justify-content: center; }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .row .lb { width: 3.2em; flex: none; font-weight: bold; color: var(--main-dark); font-size: 15px; text-align: center; }
+  .row .opts { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .part { border: 3px solid var(--line); border-radius: 14px; background: #fff7e6; min-height: 54px; padding: 2px; display: grid; place-items: center; }
+  .part svg { width: 100%; height: 44px; }
+  .part.on { border-color: var(--main); box-shadow: 0 0 0 3px var(--bg2); }
+  .row.bad .opts { animation: ec-shake .4s; }
+  .row.bad .lb { color: #e03131; }
+  .maker .ec-btn { align-self: center; }
+  .wlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .wlist .face svg { width: 70px; }
+  .wlist .face .nm { font-size: 15px; }
+  .wlist small { font-size: 12px; color: var(--ink-soft); text-align: center; }
+  @keyframes ec-shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section class="ec-screen" id="setup">
+  <div id="setupTop"></div>
+  <div class="ec-body">
+    <div class="ec-hero">
+      <div id="heroFace" style="height:140px;width:140px;margin:0 auto"></div>
+      <h1>えいご きもち</h1>
+      <p>「How are you?」「I'm sleepy.」<br>ねこの ミミちゃんの きもちを えいごで あてよう！</p>
+    </div>
+    <div id="vnote"></div>
+    <div class="ec-sec"><h2>🎮 あそびかた</h2><div id="optMode"></div></div>
+    <div class="ec-sec" id="secLv"><h2>📚 ことばの かず</h2><div id="optLv"></div></div>
+    <div class="ec-start"><button class="ec-btn big" id="go" type="button">😊 はじめる</button></div>
+    <div class="ec-sec"><h2>📖 きもちの ことば（タッチで よむよ）</h2><div class="wlist" id="wlist"></div></div>
+    <p class="ec-help" id="best"></p>
+  </div>
+</section>
+
+<section class="ec-screen" id="play" hidden>
+  <div id="playTop"></div>
+  <div class="ask"><div class="say" id="say"></div><button class="mini" id="again" type="button">👂 もういちど</button></div>
+  <div class="main">
+    <div class="stage" id="stage"><div class="bub" id="bub"></div><div class="me" id="me"></div><div class="scene" id="scene" hidden></div></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<script src="eigo-core.js?v=10809d6"></script>
+<script>
+(function () {
+  "use strict";
+  const ST = EC.setup({ app: "eigo-kimochi" });
+  const K = "#343a40";
+
+  /* ---------- きもち ---------- */
+  // b: まゆげ, e: め, m: くち, t: かおいろ, x: おまけ
+  const F = {
+    happy:     { ja: "うれしい", b: "n", e: "happy", m: "smile", x: ["blush", "spark"] },
+    sad:       { ja: "かなしい", b: "worry", e: "tear", m: "frown", x: ["tears"] },
+    angry:     { ja: "おこってる", b: "angry", e: "n", m: "grr", t: "#ffa8a8", x: ["mad"] },
+    sleepy:    { ja: "ねむい", b: "n", e: "closed", m: "o", x: ["zzz"] },
+    hungry:    { ja: "おなかが すいた", b: "worry", e: "n", m: "drool", x: ["think:🍙", "growl"] },
+    thirsty:   { ja: "のどが かわいた", b: "worry", e: "half", m: "tongue", x: ["think:🥤"] },
+    scared:    { ja: "こわい", b: "worry", e: "wide", m: "wavy", t: "#d0ebff", x: ["lines", "sweat"] },
+    surprised: { ja: "びっくり", b: "raised", e: "wide", m: "o", x: ["bang"] },
+    hot:       { ja: "あつい", b: "worry", e: "closed", m: "tongue", t: "#ffc9c9", x: ["drops", "sun"] },
+    cold:      { ja: "さむい", b: "worry", e: "n", m: "wavy", t: "#d0ebff", x: ["shiver", "snow"] },
+    tired:     { ja: "つかれた", b: "worry", e: "half", m: "flat", x: ["sweat", "sigh"] },
+    sick:      { ja: "ぐあいが わるい", b: "worry", e: "half", m: "wavy", t: "#d3f9d8", x: ["thermo"] },
+  };
+  const ALL = Object.keys(F);
+  const BASIC = ["happy", "sad", "angry", "sleepy", "hungry", "scared"];
+  // にている きもち（「どうして かな？」で いっしょに ださない）
+  const NEAR = [["tired", "sleepy"], ["hot", "thirsty"], ["tired", "thirsty"], ["hot", "tired"], ["sick", "tired"], ["sad", "angry"], ["happy", "surprised"], ["scared", "surprised"], ["sick", "sad"]];
+  const near = (a, b) => a === b || NEAR.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+
+  const SIT = [
+    ["happy", "🎂🎁", "たんじょうびに プレゼントを もらった", "Mimi got a birthday present."],
+    ["happy", "🎡🎠", "ゆうえんちに きたよ", "Mimi is at the amusement park."],
+    ["sad", "🍦💧", "アイスを おとしちゃった", "Mimi dropped her ice cream."],
+    ["sad", "🎈🌬️", "ふうせんが とんでいっちゃった", "Her balloon flew away."],
+    ["angry", "🧱💥", "つみきを こわされた", "Someone broke her blocks."],
+    ["angry", "🍰🐶", "ケーキを いぬに たべられた", "The dog ate her cake."],
+    ["sleepy", "🌙⭐", "よる おそく なった", "It's late at night."],
+    ["sleepy", "📖🛏️", "ねるまえの えほんの じかん", "It's bedtime."],
+    ["hungry", "🍽️⏰", "おひるごはんの じかん。おなかが ぐう", "It's lunchtime."],
+    ["hungry", "🍙❓", "あさごはんを たべなかった", "Mimi didn't eat breakfast."],
+    ["thirsty", "🚰❓", "おみずが のみたいな", "She wants some water."],
+    ["thirsty", "🏜️🐫", "さばくを ずっと あるいた", "She walked in the desert."],
+    ["scared", "👻🌑", "おばけが でた！", "A ghost!"],
+    ["scared", "⚡🌩️", "かみなりが ゴロゴロ", "Thunder!"],
+    ["surprised", "🐸💨", "かえるが ぴょんと とびだした", "A frog jumped out!"],
+    ["surprised", "🎉🎊", "ドアを あけたら みんなが いた", "Surprise party!"],
+    ["hot", "☀️🏖️", "なつの ひ。おひさまが ギラギラ", "It's a sunny summer day."],
+    ["hot", "♨️🛁", "あつい おふろに はいった", "The bath is very warm."],
+    ["cold", "❄️⛄", "ゆきが ふっている", "It's snowing."],
+    ["cold", "🧊🌬️", "つめたい かぜが ピューピュー", "The wind is icy."],
+    ["tired", "⛰️🥾", "たかい やまに のぼった", "Mimi climbed a big mountain."],
+    ["tired", "⚽🏃", "1にちじゅう サッカーを した", "She played soccer all day."],
+    ["sick", "🤧🌡️", "ねつが ある", "She has a fever."],
+    ["sick", "🏥💊", "おいしゃさんへ いく", "She is going to the doctor."],
+  ].map(([f, em, jp, en]) => ({ f, em, jp, en }));
+
+  /* ---------- かお SVG ---------- */
+  const P = {
+    b: {
+      n: () => `<path d="M64,80 Q75,74 86,80 M114,80 Q125,74 136,80"/>`,
+      worry: () => `<path d="M62,84 L87,76 M138,84 L113,76"/>`,
+      angry: () => `<path d="M62,74 L88,86 M138,74 L112,86"/>`,
+      raised: () => `<path d="M63,72 Q75,62 87,72 M113,72 Q125,62 137,72"/>`,
+    },
+    e: {
+      n: () => `<ellipse cx="75" cy="102" rx="7.5" ry="10" fill="${K}" stroke="none"/><ellipse cx="125" cy="102" rx="7.5" ry="10" fill="${K}" stroke="none"/><circle cx="77.5" cy="98" r="2.6" fill="#fff" stroke="none"/><circle cx="127.5" cy="98" r="2.6" fill="#fff" stroke="none"/>`,
+      happy: () => `<path d="M64,106 Q75,92 86,106 M114,106 Q125,92 136,106"/>`,
+      closed: () => `<path d="M64,100 Q75,110 86,100 M114,100 Q125,110 136,100"/>`,
+      wide: () => `<circle cx="75" cy="101" r="13" fill="#fff"/><circle cx="125" cy="101" r="13" fill="#fff"/><circle cx="75" cy="102" r="5.5" fill="${K}" stroke="none"/><circle cx="125" cy="102" r="5.5" fill="${K}" stroke="none"/>`,
+      tear: () => `<ellipse cx="75" cy="102" rx="7.5" ry="10" fill="${K}" stroke="none"/><ellipse cx="125" cy="102" rx="7.5" ry="10" fill="${K}" stroke="none"/><circle cx="77.5" cy="98" r="3" fill="#fff" stroke="none"/><circle cx="127.5" cy="98" r="3" fill="#fff" stroke="none"/><path d="M67,110 Q75,116 83,110 M117,110 Q125,116 133,110" stroke="#74c0fc" stroke-width="4"/>`,
+      half: () => `<ellipse cx="75" cy="104" rx="7.5" ry="7" fill="${K}" stroke="none"/><ellipse cx="125" cy="104" rx="7.5" ry="7" fill="${K}" stroke="none"/><path d="M64,101 L86,101 M114,101 L136,101"/>`,
+    },
+    m: {
+      smile: () => `<path d="M82,138 Q100,160 118,138 Z" fill="#c92a2a"/><path d="M90,148 Q100,156 110,148" stroke="none" fill="#ff8787"/>`,
+      frown: () => `<path d="M84,152 Q100,136 116,152"/>`,
+      o: () => `<ellipse cx="100" cy="146" rx="9" ry="12" fill="#c92a2a"/>`,
+      wavy: () => `<path d="M80,146 q5,-6 10,0 t10,0 t10,0 t10,0"/>`,
+      grr: () => `<rect x="80" y="138" width="40" height="16" rx="5" fill="#fff"/><path d="M80,146 L120,146 M90,138 L90,154 M100,138 L100,154 M110,138 L110,154" stroke-width="2"/>`,
+      drool: () => `<path d="M86,142 Q100,152 114,142"/><path d="M110,146 Q114,156 110,160 Q106,156 110,146 Z" fill="#a5d8ff" stroke-width="1.5"/>`,
+      tongue: () => `<path d="M84,140 Q100,154 116,140 Z" fill="#c92a2a"/><path d="M94,146 L94,156 Q100,164 106,156 L106,146 Z" fill="#ff8787" stroke-width="2"/>`,
+      flat: () => `<path d="M86,146 L114,146"/>`,
+    },
+  };
+  const X = {
+    blush: () => `<ellipse cx="62" cy="124" rx="10" ry="6" fill="#ff8787" opacity=".55"/><ellipse cx="138" cy="124" rx="10" ry="6" fill="#ff8787" opacity=".55"/>`,
+    spark: () => `<text x="160" y="60" font-size="26">✨</text>`,
+    tears: () => `<path d="M68,114 Q64,130 68,136 Q74,130 68,114 Z M132,114 Q128,130 132,136 Q138,130 132,114 Z" fill="#74c0fc" stroke="#339af0" stroke-width="1.5"/>`,
+    mad: () => `<text x="150" y="58" font-size="30">💢</text>`,
+    zzz: () => `<text x="148" y="62" font-size="22" font-weight="bold" fill="#4263eb" font-family="sans-serif">Z</text><text x="164" y="44" font-size="17" font-weight="bold" fill="#4263eb" font-family="sans-serif">z</text><text x="176" y="30" font-size="13" font-weight="bold" fill="#4263eb" font-family="sans-serif">z</text>`,
+    growl: () => `<text x="8" y="186" font-size="18" font-weight="bold" fill="#e8590c" font-family="sans-serif">ぐ〜</text>`,
+    lines: () => `<path d="M70,52 L70,66 M84,48 L84,64 M98,46 L98,62" stroke="#4dabf7" stroke-width="3"/>`,
+    sweat: () => `<path d="M148,74 Q142,88 148,92 Q154,88 148,74 Z" fill="#a5d8ff" stroke="#339af0" stroke-width="1.5"/>`,
+    bang: () => `<text x="156" y="62" font-size="40" font-weight="bold" fill="#f59f00" font-family="sans-serif">!</text>`,
+    drops: () => `<path d="M46,82 Q40,96 46,100 Q52,96 46,82 Z M154,82 Q148,96 154,100 Q160,96 154,82 Z M150,120 Q145,132 150,135 Q155,132 150,120 Z" fill="#a5d8ff" stroke="#339af0" stroke-width="1.5"/>`,
+    sun: () => `<text x="2" y="36" font-size="28">☀️</text>`,
+    shiver: () => `<path d="M24,100 q4,-6 8,0 t8,0 M168,100 q4,-6 8,0 t8,0 M22,120 q4,-6 8,0 t8,0 M170,120 q4,-6 8,0 t8,0" stroke="#4dabf7" stroke-width="3" fill="none"/>`,
+    snow: () => `<text x="4" y="40" font-size="24">❄️</text><text x="166" y="190" font-size="20">❄️</text>`,
+    sigh: () => `<path d="M126,162 q10,4 18,-2 q6,-4 12,2" stroke="#adb5bd" stroke-width="3" fill="none"/>`,
+    thermo: () => `<g transform="rotate(-30 118 150)"><rect x="114" y="142" width="40" height="8" rx="4" fill="#fff" stroke="${K}" stroke-width="2"/><circle cx="114" cy="146" r="5" fill="#fa5252"/></g>`,
+  };
+  function think(em) { return `<ellipse cx="164" cy="38" rx="28" ry="24" fill="#fff" stroke="#ced4da" stroke-width="3"/><circle cx="140" cy="66" r="5" fill="#fff" stroke="#ced4da" stroke-width="2"/><text x="164" y="48" font-size="28" text-anchor="middle">${em}</text>`; }
+  function faceSVG(f, opt) {
+    opt = opt || {};
+    const fur = f.t || "#ffd8a8";
+    const ex = (opt.noExtra ? [] : f.x || []).map((k) => (k.startsWith("think:") ? think(k.slice(6)) : X[k]())).join("");
+    return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+      <path d="M42,70 L48,18 L88,46 Z M158,70 L152,18 L112,46 Z" fill="${fur}" stroke="${K}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M54,56 L56,32 L76,46 Z M146,56 L144,32 L124,46 Z" fill="#ffa8a8"/>
+      <ellipse cx="100" cy="112" rx="72" ry="66" fill="${fur}" stroke="${K}" stroke-width="3"/>
+      <path d="M84,52 Q90,62 86,70 M100,48 L100,66 M116,52 Q110,62 114,70" stroke="#e8a165" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <g stroke="${K}" stroke-width="2" opacity=".55"><line x1="30" y1="124" x2="62" y2="130"/><line x1="30" y1="140" x2="62" y2="136"/><line x1="170" y1="124" x2="138" y2="130"/><line x1="170" y1="140" x2="138" y2="136"/></g>
+      <path d="M94,124 L106,124 L100,131 Z" fill="#f783ac" stroke="${K}" stroke-width="2" stroke-linejoin="round"/>
+      <g fill="none" stroke="${K}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${P.b[f.b]()}${P.e[f.e]()}${P.m[f.m]()}</g>
+      ${ex}
+    </svg>`;
+  }
+  function partSVG(kind, v) {
+    const vb = { b: "56 58 88 36", e: "56 84 88 36", m: "74 130 52 34" }[kind];
+    return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="${K}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${P[kind][v]()}</g></svg>`;
+  }
+
+  /* ---------- せってい ---------- */
+  const MODES = [
+    { v: "listen", label: "👂 きいて えらぶ", sub: "How are you? — I'm sleepy." },
+    { v: "why", label: "💭 どうして かな？", sub: "Mimi dropped her ice cream." },
+    { v: "make", label: "🪞 かおを つくる", sub: "Make a happy face!" },
+  ];
+  const LVS = [
+    { v: "basic", label: "🌱 6こ", sub: "happy, sad, angry …" },
+    { v: "all", label: "🌳 12こ", sub: "hot, cold, tired …" },
+  ];
+  let S = { mode: ST.get("mode", "listen"), lv: ST.get("lv", "basic") };
+  function renderSetup() {
+    const top = EC.$("#setupTop"); top.innerHTML = ""; top.appendChild(EC.topbar("😊 えいご きもち", "menu"));
+    EC.$("#vnote").innerHTML = EC.voiceNote();
+    const d = EC.$("#optMode"); d.innerHTML = ""; d.appendChild(EC.choices(MODES, S.mode, (v) => { S.mode = v; ST.set("mode", v); lvVis(); }));
+    const l = EC.$("#optLv"); l.innerHTML = ""; l.appendChild(EC.choices(LVS, S.lv, (v) => { S.lv = v; ST.set("lv", v); }));
+    lvVis();
+    EC.$("#heroFace").innerHTML = faceSVG(F.happy);
+    const wl = EC.$("#wlist"); wl.innerHTML = "";
+    ALL.forEach((k) => wl.appendChild(EC.btn("face", `${faceSVG(F[k])}<span class="nm">${k}</span><small>${F[k].ja}</small>`, () => EC.say(`I'm ${k}.`))));
+    const b = ST.get("best", {});
+    EC.$("#best").innerHTML = Object.keys(b).length ? "さいこう: " + Object.keys(b).map((k) => `${MODES.find((m) => m.v === k.split("-")[0]).label}${k.includes("-") ? (k.endsWith("all") ? "（12こ）" : "（6こ）") : ""} ${EC.stars(b[k])}`).join("　") : "";
+  }
+  function lvVis() { EC.$("#secLv").hidden = S.mode === "make"; }
+  EC.$("#go").addEventListener("click", () => { EC.sfx.tap(); start(); });
+
+  /* ---------- ゲーム ---------- */
+  let G = null;
+  const MAKE = ["happy", "sad", "angry", "sleepy", "surprised", "scared"];
+  const MAKEOK = {
+    happy: { b: ["n", "raised"], e: ["happy", "n"], m: ["smile"] },
+    sad: { b: ["worry"], e: ["tear", "n"], m: ["frown"] },
+    angry: { b: ["angry"], e: ["n", "wide"], m: ["grr", "frown"] },
+    sleepy: { b: ["n", "worry"], e: ["closed"], m: ["o"] },
+    surprised: { b: ["raised"], e: ["wide"], m: ["o"] },
+    scared: { b: ["worry"], e: ["wide"], m: ["wavy"] },
+  };
+  const OPTS = { b: ["n", "worry", "angry", "raised"], e: ["n", "happy", "closed", "wide", "tear"], m: ["smile", "frown", "o", "wavy", "grr"] };
+  const NEUTRAL = { b: "n", e: "n", m: "flat" };
+
+  function start(opts) {
+    opts = opts || {};
+    const mode = S.mode, pool = S.lv === "all" ? ALL : BASIC;
+    const n = opts.round || (mode === "make" ? 6 : 8);
+    G = { mode, miss: 0, missNow: 0, idx: 0, lock: false, done: false, pool };
+    if (mode === "listen") { const a = []; while (a.length < n) a.push(...EC.shuffle(pool)); G.tasks = a.slice(0, n).map((f) => ({ f })); }
+    if (mode === "why") { const sp = SIT.filter((s) => pool.includes(s.f)); G.tasks = EC.sample(sp, Math.min(n, sp.length)); }
+    if (mode === "make") G.tasks = EC.sample(MAKE, n).map((f) => ({ f }));
+    G.key = mode === "make" ? "make" : mode + "-" + S.lv;
+    EC.show("play");
+    const top = EC.$("#playTop"); top.innerHTML = ""; top.appendChild(EC.topbar(MODES.find((m) => m.v === mode).label, () => { G.done = true; EC.stopSay(); renderSetup(); EC.show("setup"); }));
+    next();
+  }
+  function setMe(f, pop) { const me = EC.$("#me"); me.innerHTML = faceSVG(f); if (pop) { me.classList.remove("pop"); void me.offsetWidth; me.classList.add("pop"); } }
+  const bub = (t) => { EC.$("#bub").textContent = t || ""; };
+
+  async function speak() {
+    if (!G || G.done) return;
+    const t = G.tasks[G.idx];
+    if (G.mode === "listen") { await EC.say("Mimi, how are you?"); if (G.done) return; return EC.say(`I'm ${t.f}.`, { pitch: 1.45 }); }
+    if (G.mode === "why") { await EC.say(t.en); if (G.done) return; return EC.say("How does Mimi feel?"); }
+    return EC.say(`I'm ${t.f}! Make ${EC.article(t.f)} ${t.f} face!`, { pitch: 1.3 });
+  }
+  EC.$("#say").addEventListener("click", speak);
+  EC.$("#again").addEventListener("click", speak);
+
+  function next() {
+    if (G.done) return;
+    if (G.idx >= G.tasks.length) return finish();
+    G.missNow = 0; G.lock = false;
+    const t = G.tasks[G.idx];
+    const no = `<small>${G.idx + 1}/${G.tasks.length}</small>　`;
+    const sc = EC.$("#scene"); sc.hidden = G.mode !== "why";
+    bub("");
+    if (G.mode === "listen") {
+      EC.$("#say").innerHTML = `🔊 ${no}ミミちゃんの きもちは どれ？`;
+      setMe({ b: "n", e: "n", m: "o", x: [] });
+      bub("How are you?");
+      buildFaces(t.f, EC.sample(G.pool.filter((k) => k !== t.f), 3), false);
+    } else if (G.mode === "why") {
+      EC.$("#say").innerHTML = `🔊 ${no}ミミちゃんは どんな きもち？`;
+      sc.innerHTML = `<div class="em">${t.em}</div><div class="jp">${t.jp}</div>`;
+      setMe(Object.assign({}, NEUTRAL, { x: [] }));
+      bub("");
+      const others = G.pool.filter((k) => !near(k, t.f));
+      buildFaces(t.f, EC.sample(others, 3), true);
+    } else {
+      EC.$("#say").innerHTML = `🔊 ${no}<span class="ec-en">${t.f}</span> の かおを つくろう！`;
+      bub(`I'm ${t.f}!`);
+      buildMaker(t.f);
+    }
+    setTimeout(speak, 300);
+  }
+
+  function buildFaces(ans, wrong, labels) {
+    const box = EC.$("#cards"); box.className = "cards"; box.innerHTML = "";
+    EC.shuffle([ans, ...wrong]).forEach((k) => {
+      const b = EC.btn("face", `${faceSVG(F[k])}<span class="nm">${labels ? k : ""}</span>`, null);
+      b.dataset.f = k;
+      b.addEventListener("click", () => pickFace(k, b, ans));
+      box.appendChild(b);
+    });
+  }
+  async function pickFace(k, b, ans) {
+    if (G.lock || G.done || b.classList.contains("ng")) return;
+    EC.$$(".face", EC.$("#cards")).forEach((c) => { c.querySelector(".nm").textContent = c.dataset.f === k || c.classList.contains("ng") ? c.dataset.f : c.querySelector(".nm").textContent; });
+    if (k === ans) {
+      G.lock = true;
+      b.classList.add("ok"); EC.sfx.ok();
+      EC.$$(".face", EC.$("#cards")).forEach((c) => { c.querySelector(".nm").textContent = c.dataset.f; });
+      setMe(F[ans], true);
+      bub(G.mode === "listen" ? `I'm ${ans}.` : `She is ${ans}.`);
+      await EC.say(G.mode === "listen" ? `Yes! Mimi is ${ans}.` : `Yes! She is ${ans}.`);
+      await EC.wait(500);
+      G.idx++; return next();
+    }
+    G.miss++; G.missNow++;
+    b.classList.add("ng"); EC.sfx.ng();
+    await EC.say(`That's ${k}.`);
+    if (G.missNow >= 2) { const c = EC.$(`.face[data-f="${ans}"]`, EC.$("#cards")); if (c) c.classList.add("hint"); }
+    speak();
+  }
+
+  /* ----- 🪞 かおを つくる ----- */
+  function buildMaker(target) {
+    G.cur = Object.assign({}, { b: "n", e: "n", m: "frown" });
+    // さいしょは こたえと ちがう かおに しておく
+    if (MAKEOK[target].m.includes("frown")) G.cur.m = "o";
+    if (MAKEOK[target].m.includes("o")) G.cur.m = "smile";
+    const box = EC.$("#cards"); box.className = "maker"; box.innerHTML = "";
+    [["b", "まゆげ"], ["e", "め"], ["m", "くち"]].forEach(([k, lb]) => {
+      const row = EC.el("div", "row"); row.dataset.k = k;
+      row.appendChild(EC.el("div", "lb", lb));
+      const o = EC.el("div", "opts");
+      OPTS[k].forEach((v) => {
+        const p = EC.btn("part" + (G.cur[k] === v ? " on" : ""), partSVG(k, v), () => {
+          G.cur[k] = v; row.classList.remove("bad");
+          EC.$$(".part", o).forEach((x) => x.classList.toggle("on", x === p));
+          drawCur();
+        });
+        p.dataset.v = v;
+        o.appendChild(p);
+      });
+      row.appendChild(o); box.appendChild(row);
+    });
+    box.appendChild(EC.btn("ec-btn", "✅ できた！", checkMake));
+    drawCur();
+  }
+  function drawCur() { setMe(Object.assign({}, G.cur, { x: [] })); }
+  function looksLike(c) { return MAKE.find((f) => ["b", "e", "m"].every((k) => MAKEOK[f][k].includes(c[k]))); }
+  async function checkMake() {
+    if (G.lock || G.done) return;
+    const t = G.tasks[G.idx].f;
+    const bad = ["b", "e", "m"].filter((k) => !MAKEOK[t][k].includes(G.cur[k]));
+    if (!bad.length) {
+      G.lock = true;
+      EC.sfx.ok();
+      setMe(Object.assign({}, F[t], G.cur), true);
+      bub(`I'm ${t}!`);
+      await EC.say(`Great! That's ${EC.article(t)} ${t} face!`);
+      await EC.wait(500);
+      G.idx++; return next();
+    }
+    G.miss++; G.missNow++;
+    EC.sfx.ng();
+    bad.forEach((k) => { const r = EC.$(`.row[data-k="${k}"]`); r.classList.remove("bad"); void r.offsetWidth; r.classList.add("bad"); });
+    const other = looksLike(G.cur);
+    if (other) { setMe(Object.assign({}, F[other], G.cur), true); await EC.say(`Hmm, that's ${EC.article(other)} ${other} face.`); }
+    else await EC.say("Hmm, not quite.");
+    if (G.missNow >= 2) bad.forEach((k) => { const p = EC.$(`.row[data-k="${k}"] .part[data-v="${MAKEOK[t][k][0]}"]`); if (p) p.style.boxShadow = "0 0 0 5px #ffe066, 0 0 16px 6px #ffe066"; });
+    if (!G.done) EC.say(`Make ${EC.article(t)} ${t} face!`, { pitch: 1.3 });
+  }
+
+  function finish() {
+    G.done = true;
+    const stars = EC.starsFor(G.miss, 2);
+    const best = ST.get("best", {}); if (stars > (best[G.key] || 0)) { best[G.key] = stars; ST.set("best", best); }
+    EC.$("#scene").hidden = true;
+    setMe(F.happy, true); bub("Thank you!");
+    EC.sfx.win(); EC.confetti(60);
+    EC.say("Thank you! I'm happy!", { pitch: 1.45 });
+    setTimeout(() => EC.modal({
+      emoji: "😊", title: "きもち マスター！", stars,
+      html: `<p>まちがい: ${G.miss}かい</p><p class="ec-note">おうちでも「How are you?」って きいてみよう</p>`,
+      buttons: [{ label: "🔁 もういちど", fn: () => start() }, { label: "🏠 もどる", cls: "sub", fn: () => { renderSetup(); EC.show("setup"); } }],
+    }), 900);
+  }
+
+  /* ---------- テスト よう ---------- */
+  window.__test = {
+    plans: ["listen", "why-all", "make"],
+    async play(plan) {
+      S.mode = plan.split("-")[0]; S.lv = plan.includes("all") ? "all" : "basic";
+      start({ round: 3 });
+      for (let i = 0; i < 300 && !G.done; i++) {
+        await EC.wait(200); if (G.done) break;
+        if (G.lock) continue;
+        const t = G.tasks[G.idx];
+        if (G.mode === "make") {
+          const want = MAKEOK[t.f];
+          if (i === 2) { EC.$("#cards .ec-btn").click(); continue; }  // いちど まちがえる
+          ["b", "e", "m"].forEach((k) => { if (!want[k].includes(G.cur[k])) EC.$(`.row[data-k="${k}"] .part[data-v="${want[k][0]}"]`).click(); });
+          EC.$("#cards .ec-btn").click();
+          continue;
+        }
+        const cs = EC.$$("#cards .face:not(.ng)");
+        if (i === 1) { const w = cs.find((c) => c.dataset.f !== t.f); if (w) { w.click(); continue; } }
+        const r = cs.find((c) => c.dataset.f === t.f); if (r) r.click();
+      }
+      for (let i = 0; i < 20 && !EC.$(".ec-modal"); i++) await EC.wait(200);
+      return EC.$(".ec-modal") ? true : "result not shown";
+    },
+    reset() { EC.$$(".ec-overlay").forEach((o) => o.remove()); if (G) G.done = true; renderSetup(); EC.show("setup"); },
+  };
+
+  renderSetup();
+})();
+</script>
+</body>
+</html>
