@@ -582,6 +582,8 @@ void main(){
     if (CH.id === 'kage') { puff(ME.p); hiss(0.25, 3000, 800, 0.18); }
     else if (CH.id === 'robo') { ME.jet = 0.6; hiss(0.5, 300, 1500, 0.25, 'lowpass'); }
     else if (CH.id === 'penta') { tone(700, 900, 0.08, 'triangle', 0.08); tone(700, 900, 0.08, 'triangle', 0.08, 0.1); }
+    else if (CH.id === 'hana') { tone(1568, 2093, 0.12, 'sine', 0.08); sparkle(ME.p, [1, 0.6, 0.8]); }
+    else if (CH.id === 'mio') { tone(600, 1200, 0.15, 'triangle', 0.07); sparkle(ME.p, [0.75, 0.55, 1]); }
     else sfx.jump();
   }
   function rotH(v, a) { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c + v[2] * s, v[1], v[2] * c - v[0] * s]; }
@@ -634,6 +636,7 @@ void main(){
       ME.v = rotH(ME.v, -turn * 0.9);
       ME.v = add(ME.v, mul(f, 9 * Math.max(sy, 0) * dt));
       ME.v = mul(ME.v, 1 - 0.04 * dt);
+      if (CH.st.glide && ME.v[1] < -CH.st.glide) ME.v[1] += (-CH.st.glide - ME.v[1]) * Math.min(1, dt * 6);
       ME.p = add(ME.p, mul(ME.v, dt));
     }
     // かべのぼり
@@ -790,10 +793,11 @@ void main(){
   }
   const seg = (p0, p1, w, col, side, emit = 0) => draw(CUBE, segM(p0, p1, w, w, side), col, emit);
 
-  // ---------- キャラクター（5にん）----------
+  // ---------- キャラクター（8にん）----------
   // st: run はしる / jump ジャンプ / air くうちゅうジャンプ / airJumps くうちゅうジャンプの かいすう / pump スイングの ちから /
   //     maxv さいこうそく / climb かべのぼり / cling かべで ずりおちる はやさ（0 = ぴたっと くっつく）/ swim およぐ /
-  //     swimJump うみからの ジャンプ / grav じゅうりょく / turn まがる / size おおきさ / belly はらばいで すべる
+  //     swimJump うみからの ジャンプ / grav じゅうりょく / turn まがる / size おおきさ / belly はらばいで すべる /
+  //     glide おちる はやさの さいだい（0 = なし。ふわふわ おちる）
   const BASE_ST = { run: 13, jump: 14.5, air: 12, airJumps: 1, pump: 15, maxv: 48, climb: 12, cling: 4, swim: 6, swimJump: 14.5, grav: 24, turn: 1, size: 1, belly: false };
   const CHARS = [
     { id: 'sorato', emoji: '🦸', name: 'ソラト', kind: 'あおい ヒーロー', desc: 'げんき いっぱい！ なんでも ちょうど いい',
@@ -806,6 +810,12 @@ void main(){
       st: { run: 14, jump: 17, climb: 22, cling: 0, pump: 14, size: 0.85, swim: 4.5 }, rope: { col: [1, 0.55, 0.75], w: 0.1, emit: 0.25 }, pitch: 1.6, wave: 'sine' },
     { id: 'penta', emoji: '🐧', name: 'ペンタ', kind: 'ペンギン', desc: 'うみなら いちばん！ おなかで すべって、うみから イルカジャンプ',
       st: { run: 15, air: 9, pump: 14, swim: 18, swimJump: 23, climb: 10, size: 0.9, belly: true }, rope: { col: [0.45, 0.75, 1], w: 0.09, emit: 0.5 }, pitch: 1.3, wave: 'sawtooth' },
+    { id: 'hana', emoji: '🧚‍♀️', name: 'ハナ', kind: 'はなの ようせい', desc: 'ふわふわ ゆっくり おちる！ そらで 3かい ジャンプ',
+      st: { grav: 19, run: 12, jump: 14, air: 10.5, airJumps: 3, glide: 5, pump: 14, maxv: 44, climb: 11, size: 0.9 }, rope: { col: [0.45, 0.85, 0.4], w: 0.08, emit: 0.4, vine: true }, pitch: 1.5, wave: 'sine' },
+    { id: 'rin', emoji: '🛼', name: 'リン', kind: 'ローラースケーター', desc: 'じめんを いちばん はやく すべる！ スイングも ビュンビュン',
+      st: { run: 23, jump: 15.5, turn: 1.45, pump: 18, maxv: 60, climb: 13, cling: 3, swim: 5 }, rope: { col: [1, 0.45, 0.7], w: 0.08, emit: 0.7 }, pitch: 1.35, wave: 'square' },
+    { id: 'mio', emoji: '🧙‍♀️', name: 'ミオ', kind: 'まじょっこ', desc: 'まほうの かみなりで どこでも ねらえる！ ほうきで ホバリング',
+      st: { grav: 22, run: 12.5, air: 13, airJumps: 2, pump: 15, maxv: 50, climb: 10, swim: 5 }, rope: { col: [0.75, 0.55, 1], w: 0.07, emit: 1 }, pitch: 1.2, wave: 'triangle' },
   ];
   CHARS.forEach((c) => { c.st = Object.assign({}, BASE_ST, c.st); });
   let CH = CHARS.find((c) => c.id === save.char) || CHARS[0];
@@ -816,6 +826,9 @@ void main(){
     else if (c.id === 'robo') [400, 600, 300, 800].forEach((f, i) => tone(f, f, 0.1, 'square', 0.06, i * 0.1));
     else if (c.id === 'mike') { tone(650, 1100, 0.18, 'sine', 0.15); tone(1100, 600, 0.3, 'sine', 0.13, 0.17); }
     else if (c.id === 'penta') { tone(520, 360, 0.12, 'sawtooth', 0.07); tone(520, 360, 0.12, 'sawtooth', 0.07, 0.17); }
+    else if (c.id === 'hana') [1319, 1568, 1760, 2093, 2637].forEach((f, i) => tone(f, f, 0.18, 'sine', 0.08, i * 0.06));
+    else if (c.id === 'rin') { tone(880, 1320, 0.1, 'square', 0.05); tone(1320, 1760, 0.14, 'square', 0.05, 0.1); hiss(0.3, 2000, 6000, 0.08); }
+    else if (c.id === 'mio') { [784, 988, 1175].forEach((f, i) => tone(f, f * 1.5, 0.22, 'triangle', 0.08, i * 0.09)); hiss(0.4, 8000, 3000, 0.06); }
     void p;
   }
   function setChar(id, quiet) {
@@ -892,6 +905,9 @@ void main(){
     robo: { body: hex('#adb5bd'), dark: hex('#495057'), visor: hex('#3bc9db'), red: hex('#fa5252'), yel: hex('#ffd43b'), fire: hex('#ff922b') },
     mike: { white: hex('#f8f9fa'), orange: hex('#ff922b'), black: hex('#343a40'), pink: hex('#faa2c1'), eye: hex('#51cf66'), collar: hex('#e03131'), bell: hex('#ffd43b') },
     penta: { black: hex('#22303f'), white: hex('#f8f9fa'), beak: hex('#ff922b'), goggle: hex('#4dabf7'), lens: hex('#d0ebff') },
+    hana: { dress: hex('#f783ac'), dress2: hex('#fcc2d7'), leaf: hex('#51cf66'), hair: hex('#ffd8a8'), skin: hex('#ffe3cc'), eye: hex('#5c3d2e'), cheek: hex('#ffa8a8'), wing: hex('#c5f6fa'), flower: hex('#fff3bf'), core: hex('#fab005') },
+    rin: { top: hex('#20c997'), top2: hex('#f8f9fa'), skirt: hex('#364fc7'), hair: hex('#e8590c'), skin: hex('#f1c8a5'), eye: hex('#2b2b2b'), cheek: hex('#ff8787'), cap: hex('#fa5252'), skate: hex('#f8f9fa'), wheel: hex('#fcc419'), pad: hex('#fa5252') },
+    mio: { dress: hex('#5f3dc4'), dress2: hex('#9775fa'), hat: hex('#3b2a6b'), band: hex('#fcc419'), hair: hex('#212529'), skin: hex('#ffe3cc'), eye: hex('#7048e8'), cheek: hex('#ffa8a8'), cape: hex('#c92a2a'), boot: hex('#343a40'), stick: hex('#8d5a2b'), straw: hex('#e9b949'), star: hex('#ffe066') },
   };
   const DRAW = {
     sorato(o) {
@@ -989,7 +1005,105 @@ void main(){
       });
       void S;
     },
+    hana(o) {
+      const c = HC.hana, { at, F, S, t } = o;
+      girlHead(o, c, 1.24);
+      // かみ（ふんわり ボブ）と はなの かんむり
+      o.box(1.28, -0.05, 0, 0.5, 0.46, 0.4, c.hair);
+      o.box(1.44, 0.1, 0, 0.46, 0.08, 0.3, c.hair);
+      for (let k = 0; k < 5; k++) { const a = (k - 2) * 0.11; o.box(1.5, 0.02 + Math.cos(a * 3) * 0.05, a * 1.6, 0.1, 0.08, 0.1, k % 2 ? c.flower : c.dress, 0.3); }
+      o.box(1.52, 0.02, 0, 0.06, 0.06, 0.06, c.core, 0.6);
+      // ワンピース（はなびら スカート）
+      o.box(0.88, 0, 0, 0.36, 0.3, 0.26, c.dress);
+      o.box(0.66, 0, 0, 0.46, 0.18, 0.36, c.dress);
+      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + t * 0.6; o.box(0.52, Math.cos(a) * 0.22, Math.sin(a) * 0.26, 0.2, 0.12, 0.2, k % 2 ? c.dress2 : c.dress); }
+      o.box(0.78, 0, 0, 0.4, 0.05, 0.3, c.leaf);
+      o.legs.forEach((l) => { o.seg(l.hp, l.knee, 0.13, c.skin, S); o.seg(l.knee, l.foot, 0.14, c.leaf, S); });
+      o.arms.forEach((a) => { o.seg(a.sh, a.elbow, 0.12, c.dress2, F); o.seg(a.elbow, a.hand, 0.11, c.skin, F); });
+      // はね（パタパタ）
+      const fl = Math.sin(t * (o.air ? 26 : 8)) * (o.air ? 0.5 : 0.2);
+      for (const s of [-1, 1]) {
+        const root = at(1.0, -0.16, s * 0.08);
+        for (const [u, w, h] of [[0.28, 0.62, 0.42], [-0.18, 0.42, 0.28]]) {
+          const tip = at(1.0 + u, -0.22 - Math.abs(fl) * 0.2, s * (0.08 + w));
+          draw(CUBE, segM(root, add(tip, mul(F, -fl * 0.25 * o.z)), h * o.z, 0.03 * o.z, F), c.wing, 0.55);
+        }
+      }
+      // ステッキ
+      const hd = o.arms[1].rope ? o.arms[0].hand : o.arms[1].hand;
+      const top = add(hd, mul(o.Uv, 0.42 * o.z));
+      o.seg(hd, top, 0.05, c.leaf, F);
+      draw(STAR, basis(mul(S, 0.16 * o.z), mul(F, 0.06 * o.z), mul(o.Uv, 0.16 * o.z), top), c.flower, 0.9);
+    },
+    rin(o) {
+      const c = HC.rin, { at, F, S } = o;
+      girlHead(o, c, 1.24);
+      // かみ と ポニーテール と キャップ
+      o.box(1.27, -0.05, 0, 0.47, 0.44, 0.36, c.hair);
+      o.box(1.46, 0.02, 0, 0.46, 0.1, 0.46, c.cap);
+      o.box(1.43, 0.3, 0, 0.36, 0.04, 0.24, c.cap);
+      const [r, p1, p2] = o.flutter('tail', at(1.32, -0.24, 0), 0.9, 0.35);
+      o.seg(r, p1, 0.16, c.hair, S); o.seg(p1, p2, 0.12, c.hair, S);
+      // ふく（ジャージ と スカート）
+      o.box(0.86, 0, 0, 0.38, 0.32, 0.26, c.top);
+      o.box(0.86, 0.135, 0, 0.08, 0.3, 0.02, c.top2);
+      o.box(0.62, 0, 0, 0.46, 0.2, 0.36, c.skirt);
+      o.box(0.55, 0, 0, 0.52, 0.06, 0.4, c.skirt);
+      o.legs.forEach((l) => {
+        o.seg(l.hp, l.knee, 0.13, c.skin, S); o.seg(l.knee, l.foot, 0.14, c.skin, S);
+        draw(CUBE, basis(mul(S, 0.17 * o.z), mul(o.Uv, 0.1 * o.z), mul(F, 0.12 * o.z), add(l.knee, mul(F, 0.07 * o.z))), c.pad, o.he);
+        // ローラースケート
+        const ft = add(l.foot, mul(o.Uv, 0.05 * o.z));
+        draw(CUBE, basis(mul(S, 0.17 * o.z), mul(o.Uv, 0.16 * o.z), mul(F, 0.34 * o.z), add(ft, mul(F, 0.05 * o.z))), c.skate, o.he);
+        for (const fw of [-0.1, 0.17]) draw(CUBE, basis(mul(S, 0.15 * o.z), mul(o.Uv, 0.09 * o.z), mul(F, 0.09 * o.z), add(ft, add(mul(F, fw * o.z), mul(o.Uv, -0.1 * o.z)))), c.wheel, 0.3);
+      });
+      o.arms.forEach((a) => { o.seg(a.sh, a.elbow, 0.13, c.top, F); o.seg(a.elbow, a.hand, 0.11, c.skin, F); });
+      // はしると ほし
+      if (ME.ground && o.sp > 14 && Math.random() < 0.5) PARTS.push({ p: add(o.legs[Math.random() < 0.5 ? 0 : 1].foot, [0, 0.05, 0]), v: [0, 1.5, 0], t: 0.35, c: [1, 0.85, 0.3], s: 0.18, e: 1 });
+    },
+    mio(o) {
+      const c = HC.mio, { at, F, S, t } = o;
+      girlHead(o, c, 1.24);
+      // ながい かみ
+      o.box(1.25, -0.06, 0, 0.5, 0.5, 0.38, c.hair);
+      o.box(0.98, -0.14, 0, 0.44, 0.34, 0.12, c.hair);
+      // とんがり ぼうし
+      o.box(1.46, 0, 0, 0.72, 0.05, 0.72, c.hat);
+      o.box(1.5, 0, 0, 0.46, 0.06, 0.46, c.band, 0.3);
+      for (let k = 0; k < 4; k++) o.box(1.56 + k * 0.12, -k * 0.035, 0, 0.42 - k * 0.1, 0.13, 0.42 - k * 0.1, c.hat);
+      draw(STAR, basis(mul(S, 0.07 * o.z), mul(F, 0.03 * o.z), mul(o.Uv, 0.07 * o.z), at(1.62, 0.18, 0.08)), c.star, 0.9);
+      // マント
+      const [r, p1, p2] = o.flutter('scarf', at(1.0, -0.18, 0), 1.0, 0.45);
+      for (const s of [-0.13, 0.13]) { const q = mul(S, s * o.z); o.seg(add(r, q), add(p1, q), 0.18, c.cape, S, 0.1); o.seg(add(p1, q), add(p2, q), 0.15, c.cape, S, 0.1); }
+      // ドレス
+      o.box(0.86, 0, 0, 0.38, 0.32, 0.26, c.dress);
+      o.box(0.62, 0, 0, 0.48, 0.2, 0.38, c.dress);
+      o.box(0.5, 0, 0, 0.58, 0.1, 0.46, c.dress2);
+      o.legs.forEach((l) => { o.seg(l.hp, l.knee, 0.12, c.hair, S); o.seg(l.knee, l.foot, 0.15, c.boot, S); });
+      o.arms.forEach((a) => { o.seg(a.sh, a.elbow, 0.13, c.dress, F); o.seg(a.elbow, a.hand, 0.11, c.skin, F); });
+      // ほうき（とんでいる ときは のる / それいがいは せなか）
+      if (o.air) {
+        const b0 = at(0.42, 0.75, 0), b1 = at(0.42, -0.55, 0);
+        o.seg(b0, b1, 0.07, c.stick, S);
+        o.seg(b1, at(0.42, -0.95, 0), 0.24, c.straw, S, 0.1);
+        if (Math.random() < 0.6) PARTS.push({ p: at(0.42, -1.0, 0), v: mul(o.vdir, -2), t: 0.5, c: [0.8, 0.6, 1], s: 0.15, e: 1 });
+      } else {
+        o.seg(at(0.4, -0.25, 0.28), at(1.5, -0.25, -0.2), 0.06, c.stick, F);
+        o.seg(at(0.4, -0.25, 0.28), at(0.12, -0.25, 0.4), 0.2, c.straw, F);
+      }
+      void t;
+    },
   };
+  // おんなのこの かお（あたま・め・ほっぺ）
+  function girlHead(o, c, u) {
+    o.box(u, 0.02, 0, 0.4, 0.4, 0.38, c.skin);
+    for (const s of [-1, 1]) {
+      o.box(u + 0.02, 0.215, s * 0.085, 0.07, 0.1, 0.02, c.eye);
+      o.box(u + 0.05, 0.225, s * 0.07, 0.03, 0.03, 0.01, [1, 1, 1], 0.5);
+      o.box(u - 0.07, 0.215, s * 0.13, 0.07, 0.04, 0.01, c.cheek);
+    }
+    o.box(u - 0.1, 0.215, 0, 0.06, 0.025, 0.01, [0.85, 0.35, 0.4]);
+  }
 
   function drawHero(t, dt) {
     const o = heroPose(t, dt);

@@ -24,7 +24,7 @@ window.MMB_VILLAINS = function (A) {
   const D = () => DIFF[save.diff] || DIFF[1];
 
   // ---------- プレイヤーの たいりょく ----------
-  const HPMAX = { sorato: 10, kage: 9, robo: 13, mike: 8, penta: 10 };
+  const HPMAX = { sorato: 10, kage: 9, robo: 13, mike: 8, penta: 10, hana: 9, rin: 9, mio: 8 };
   ME.hpMax = HPMAX[CH().id] || 10; ME.hp = ME.hpMax;
   ME.inv = 0; ME.goo = 0; ME.spg = 0; ME.atkCD = 0; ME.atk = 0; ME.kickCD = 0; ME.combo3 = 0; ME.lastAtk = 0;
   let inkT = 0, hurtT = 0;
@@ -555,7 +555,7 @@ window.MMB_VILLAINS = function (A) {
       dmgE(near, big ? 2 : 1, dir, big ? 14 : 6);
       ME.atk = 0.22; ME.atkCD = 0.2; S.punch();
       EX.push({ p: add(P, mul(dir, 1.2)), r: 0.8, t: 0, dur: 0.15, star: true });
-      if (big) floatText(add(ME.p, [0, 2.4, 0]), CH().id === 'mike' ? 'にゃっ！' : CH().id === 'robo' ? 'ガツン！' : 'えいっ！', '#ffd43b');
+      if (big) floatText(add(ME.p, [0, 2.4, 0]), ({ mike: 'にゃっ！', robo: 'ガツン！', hana: 'ぽわん！', rin: 'シュタッ！', mio: 'ぽかっ！' }[CH().id] || 'えいっ！'), '#ffd43b');
       return;
     }
     // とおい → とびどうぐ
@@ -569,7 +569,25 @@ window.MMB_VILLAINS = function (A) {
       robo: { kind: 'rocket', spd: 30, dmg: 2, cd: 0.55, turn: 4, ex: 2.2 },
       mike: { kind: 'yarn', spd: 36, dmg: 1, cd: 0.26, turn: 3, slow: 2.5 },
       penta: { kind: 'snow', spd: 40, dmg: 1, cd: 0.28, turn: 3, frz: 0.9 },
+      hana: { kind: 'petal', spd: 38, dmg: 1, cd: 0.22, turn: 5 },
+      rin: { kind: 'heart', spd: 60, dmg: 1, cd: 0.15, turn: 3 },
+      mio: { kind: 'magic', spd: 44, dmg: 2, cd: 0.45, turn: 4 },
     }[id];
+    if (id === 'mio' && tg && len(sub(ctr(tg), from)) < 75) { // かみなり: ねらった てきに すぐ おちる
+      const c = ctr(tg);
+      BEAMS.push({ a: add(c, [rnd(-3, 3), 30, rnd(-3, 3)]), b: c, w: 0.5, col: [0.85, 0.75, 1], t: 0.22, zig: true });
+      dmgE(tg, W.dmg, null); sparkle(c, [0.8, 0.7, 1]); S.zap();
+      ME.atk = 0.18; ME.atkCD = W.cd; lockT = tg;
+      return;
+    }
+    if (id === 'hana') { // はなびら 2まい
+      for (const a of [-0.2, 0.2]) {
+        const d2 = norm([dir[0] * Math.cos(a) + dir[2] * Math.sin(a), dir[1] + 0.1, dir[2] * Math.cos(a) - dir[0] * Math.sin(a)]);
+        shoot({ kind: W.kind, from: 'player', p: from, v: mul(d2, W.spd), dmg: W.dmg, r: 0.45, life: 2.4, home: tg, spd: W.spd, turn: W.turn });
+      }
+      ME.atk = 0.18; ME.atkCD = W.cd; S.shot(); lockT = tg;
+      return;
+    }
     if (id === 'kage') { // 3まい なげ
       for (const a of [-0.12, 0, 0.12]) {
         const d2 = norm([dir[0] * Math.cos(a) + dir[2] * Math.sin(a), dir[1], dir[2] * Math.cos(a) - dir[0] * Math.sin(a)]);
@@ -585,7 +603,7 @@ window.MMB_VILLAINS = function (A) {
     ME.spg = 0; ME.special = 1.2; ME.inv = Math.max(ME.inv, 1.5);
     S.special();
     const id = CH().id, P = pc();
-    const names = { sorato: '⭐ スター バースト！', kage: '🌀 かげぶんしん しゅりけん！', robo: '⚡ ハイパー ビーム！', mike: '🐾 ねこねこ ラッシュ！', penta: '❄️ ブリザード！' };
+    const names = { sorato: '⭐ スター バースト！', kage: '🌀 かげぶんしん しゅりけん！', robo: '⚡ ハイパー ビーム！', mike: '🐾 ねこねこ ラッシュ！', penta: '❄️ ブリザード！', hana: '🌸 はなふぶき！', rin: '💨 スーパー ダッシュ！', mio: '☄️ メテオ シャワー！' };
     banner(names[id], 1.6);
     if (id === 'sorato') {
       explode(P, 16, 6, false); sparkle(P, [1, 0.9, 0.3]); sparkle(P, [0.4, 0.7, 1]);
@@ -609,6 +627,24 @@ window.MMB_VILLAINS = function (A) {
       }
       for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28, r = rnd(2, 30); PARTS.push({ p: add(P, [Math.cos(a) * r, rnd(-2, 8), Math.sin(a) * r]), v: [rnd(-2, 2), -3, rnd(-2, 2)], t: 1.5, c: [0.9, 0.97, 1], s: 0.25, e: 1 }); }
       PJ.forEach((q) => { if (q.from === 'enemy') q.life = 0; });
+    } else if (id === 'hana') {
+      ME.hp = ME.hpMax; hpUI(); floatText(add(ME.p, [0, 2.4, 0]), 'HP ぜんかい！', '#ff8787');
+      for (const e of EN.slice()) if (len(sub(ctr(e), P)) < 24) { e.slow = 5; dmgE(e, 3, norm(sub(ctr(e), P)), 10); }
+      for (let i = 0; i < 80; i++) { const a = Math.random() * 6.28, r = rnd(1, 24); PARTS.push({ p: add(P, [Math.cos(a) * r, rnd(-1, 6), Math.sin(a) * r]), v: [-Math.sin(a) * 6, rnd(0, 3), Math.cos(a) * 6], t: 1.6, c: Math.random() < 0.5 ? [1, 0.6, 0.8] : [1, 0.95, 0.7], s: 0.25, e: 1 }); }
+    } else if (id === 'rin') {
+      ME.dash = 0.9; ME.dashHit = new Set(); ME.inv = Math.max(ME.inv, 1.8);
+    } else if (id === 'mio') {
+      const ts = EN.filter((e) => len(sub(ctr(e), P)) < 60).sort((a, b) => len(sub(ctr(a), P)) - len(sub(ctr(b), P))).slice(0, 8);
+      const spots = ts.map((e) => e);
+      if (!spots.length) for (let k = 0; k < 5; k++) spots.push(null);
+      spots.forEach((e, k) => {
+        const at0 = e ? ctr(e) : add(P, add(mul(fwd(), 10 + k * 5), [rnd(-4, 4), 0, rnd(-4, 4)]));
+        TELE.push({ p: [at0[0], e ? Math.max(floorAt(at0[0], at0[2]), at0[1] - 1.5) : floorAt(at0[0], at0[2]), at0[2]], r: 3.5, t: 0, dur: 0.5 + k * 0.12, col: [0.75, 0.5, 1], fire: () => {
+          const tp = e && !e.dead ? ctr(e) : at0;
+          BEAMS.push({ a: add(tp, [6, 40, 3]), b: tp, w: 1.4, col: [1, 0.55, 0.25], t: 0.2 });
+          explode(tp, 4, 4, false); A.shake(0.25);
+        } });
+      });
     }
   }
 
@@ -682,6 +718,12 @@ window.MMB_VILLAINS = function (A) {
         }
       }
     }
+    if (ME.dash > 0) { // リンの スーパーダッシュ
+      ME.dash -= dt;
+      const f = fwd(); ME.v[0] = f[0] * 55; ME.v[2] = f[2] * 50; ME.v[1] = clamp(ME.v[1], -3, 3);
+      for (const e of EN.slice()) if (!ME.dashHit.has(e) && len(sub(ctr(e), P)) < e.T.r * e.sc + 2) { ME.dashHit.add(e); dmgE(e, 4, f, 14); S.punch(); floatText(add(ctr(e), [0, 2, 0]), 'ズバッ！', '#ff8cc6'); }
+      for (let i = 0; i < 3; i++) PARTS.push({ p: add(P, [rnd(-0.4, 0.4), rnd(-0.8, 0.4), rnd(-0.4, 0.4)]), v: mul(f, -4), t: 0.4, c: [1, 0.5, 0.75], s: 0.22, e: 1 });
+    }
     // たま
     for (let i = PJ.length - 1; i >= 0; i--) {
       const q = PJ[i]; if (!q) continue; q.life -= dt;
@@ -707,7 +749,7 @@ window.MMB_VILLAINS = function (A) {
             else dmgE(e, q.dmg, norm(q.v), 4);
             if (q.slow) e.slow = q.slow;
             if (q.frz && !e.T.boss) e.frz = Math.max(e.frz, q.frz);
-            sparkle(q.p, q.kind === 'snow' ? [0.85, 0.95, 1] : q.kind === 'yarn' ? [1, 0.6, 0.8] : [1, 0.9, 0.4]);
+            sparkle(q.p, q.kind === 'snow' ? [0.85, 0.95, 1] : q.kind === 'yarn' || q.kind === 'petal' || q.kind === 'heart' ? [1, 0.6, 0.8] : q.kind === 'magic' ? [0.8, 0.6, 1] : [1, 0.9, 0.4]);
             break;
           }
         }
@@ -939,6 +981,7 @@ window.MMB_VILLAINS = function (A) {
     pellet: [[1, 0.25, 0.3], 0.35, 1], bomb: [[0.15, 0.15, 0.17], 0.45, 0.1], goo: [[0.4, 0.9, 0.3], 0.45, 0.5], ink: [[0.3, 0.12, 0.4], 0.6, 0.2],
     missile: [[0.9, 0.9, 0.9], 0.3, 0.2], boulder: [[0.55, 0.52, 0.48], 1.1, 0], debris: [[0.6, 0.45, 0.3], 0.45, 0],
     light: [[1, 0.9, 0.3], 0.45, 1], shuriken: [[0.75, 0.78, 0.82], 0.4, 0.3], rocket: [[1, 1, 1], 0.3, 0.3], yarn: [[1, 0.55, 0.75], 0.4, 0.3], snow: [[0.95, 0.98, 1], 0.4, 0.5],
+    petal: [[1, 0.6, 0.8], 0.45, 0.8], heart: [[1, 0.35, 0.6], 0.45, 0.9], magic: [[0.75, 0.55, 1], 0.4, 1],
   };
   function drawAll(t) {
     const nt = sky().night;
@@ -951,9 +994,9 @@ window.MMB_VILLAINS = function (A) {
     }
     for (const q of PJ) {
       const [col, s, em] = PCOL[q.kind] || [[1, 1, 1], 0.4, 0.5];
-      if (q.kind === 'shuriken' || q.kind === 'light') {
+      if (q.kind === 'shuriken' || q.kind === 'light' || q.kind === 'petal' || q.kind === 'heart') {
         const a = q.spin;
-        draw(STAR, basis([Math.cos(a) * s, 0, Math.sin(a) * s], [0, s * (q.kind === 'shuriken' ? 0.3 : 1), 0], [-Math.sin(a) * s, 0, Math.cos(a) * s], q.p), col, em);
+        draw(STAR, basis([Math.cos(a) * s, 0, Math.sin(a) * s], [0, s * (q.kind === 'shuriken' || q.kind === 'petal' ? 0.3 : 1), 0], [-Math.sin(a) * s, 0, Math.cos(a) * s], q.p), col, em);
       } else if (q.kind === 'missile' || q.kind === 'rocket') {
         const d = norm(q.v);
         draw(CUBE, segM(sub(q.p, mul(d, 0.5)), add(q.p, mul(d, 0.5)), s, s, null), q.kind === 'missile' ? [0.9, 0.3, 0.3] : col, em);
@@ -1077,7 +1120,7 @@ window.MMB_VILLAINS = function (A) {
     if (e.code === 'KeyZ' || e.code === 'KeyK') attack();
     if (e.code === 'KeyC' || e.code === 'KeyL') special();
   });
-  function onChar() { const m = HPMAX[CH().id] || 10; ME.hp = Math.min(m, ME.hp * m / ME.hpMax); ME.hpMax = m; hpUI(); }
+  function onChar() { ME.dash = 0; ME.rush = null; const m = HPMAX[CH().id] || 10; ME.hp = Math.min(m, ME.hp * m / ME.hpMax); ME.hpMax = m; hpUI(); }
   hpUI(); bossUI();
 
   return { anchors, update, draw: drawAll, drawHud, mini, clear, onChar, shakeT: () => shakeT, T, EN, LAIRS, spawn, startBoss, hurt, attack, special, PJ };
