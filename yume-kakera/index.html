@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1a1640">
+<title>ゆめの かけら だいぼうけん</title>
+<style>
+  :root { --bg:#1a1640; --card:#2a2560; --line:#4b4498; --ink:#f3efff; --sub:#bdb5ea; --gold:#ffd86b; --pink:#ff9ecb; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+  ruby rt { font-size: .5em; }
+  #sky { position: fixed; inset: 0; z-index: 0; }
+  .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; justify-content: space-between; padding: 8px 10px; pointer-events: none; }
+  .topbar > * { pointer-events: auto; }
+  .pill { background: rgba(42,37,96,.85); border: 2px solid var(--line); border-radius: 999px; padding: 8px 14px; min-height: 46px; font-size: 16px; text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
+  .screen { position: fixed; inset: 0; z-index: 5; display: none; flex-direction: column; align-items: center; overflow-y: auto; padding: 66px 16px 24px; text-align: center; }
+  .screen.on { display: flex; }
+  .screen > * { flex: none; }
+  h1 { font-size: clamp(28px, 7vw, 46px); margin: 8px 0 4px; color: var(--gold); text-shadow: 0 0 18px rgba(255,216,107,.5); }
+  h2 { font-size: clamp(22px, 5.5vw, 32px); margin: 4px 0 8px; }
+  p.lead { font-size: clamp(17px, 4.2vw, 22px); line-height: 1.7; max-width: 640px; margin: 6px 0 12px; }
+  .big { background: linear-gradient(#ffcf5a, #f6a93b); color: #3a2400; font-weight: bold; font-size: 22px; padding: 14px 34px; border-radius: 999px; min-height: 60px; box-shadow: 0 6px 0 #b86f12; margin: 8px; }
+  .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #b86f12; }
+  .big.sub { background: var(--card); color: var(--ink); box-shadow: 0 6px 0 #14113a; border: 2px solid var(--line); font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; width: 100%; max-width: 680px; }
+  .pick { background: var(--card); border: 3px solid var(--line); border-radius: 20px; padding: 12px 6px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 17px; }
+  .pick .e { font-size: 48px; line-height: 1.1; }
+  .pick.sel { border-color: var(--gold); background: #4a3c8a; box-shadow: 0 0 18px rgba(255,216,107,.6); }
+  .pick.bad.sel { border-color: #ff8a8a; background: #5a2f5a; }
+  .meter { width: min(520px, 90%); height: 22px; background: #120f30; border-radius: 999px; border: 2px solid var(--line); overflow: hidden; margin: 6px 0; }
+  .meter > div { height: 100%; width: 0; background: linear-gradient(90deg, #9b8cff, #ffd86b); transition: width .4s; }
+  .say { background: rgba(255,255,255,.95); color: #2b2450; border-radius: 22px; padding: 12px 18px; font-size: clamp(17px, 4.2vw, 21px); line-height: 1.6; max-width: 620px; margin: 8px 0; position: relative; }
+  .say b { color: #8b3fd1; }
+  /* ゆめの ちず */
+  #map { position: relative; width: min(720px, 100%); aspect-ratio: 4 / 5; max-height: calc(100vh - 150px); }
+  @media (orientation: landscape) { #map { aspect-ratio: 16 / 9; width: min(980px, 100%); } }
+  .land { position: absolute; transform: translate(-50%, -50%); background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 15px; color: var(--ink); }
+  .land .e { font-size: clamp(46px, 11vw, 70px); filter: drop-shadow(0 0 12px rgba(180,160,255,.8)); animation: bob 3s ease-in-out infinite; }
+  .land .n { white-space: nowrap; background: rgba(26,22,64,.8); border-radius: 999px; padding: 3px 10px; border: 2px solid var(--line); }
+  .land.done .n { border-color: var(--gold); color: var(--gold); }
+  .land.lock { opacity: .35; pointer-events: none; }
+  @keyframes bob { 50% { transform: translateY(-8px); } }
+  .shards { display: flex; gap: 8px; font-size: 30px; margin: 4px 0; }
+  .shards span { opacity: .25; filter: grayscale(1); }
+  .shards span.got { opacity: 1; filter: none; animation: glow 1.6s ease-in-out infinite; }
+  @keyframes glow { 50% { filter: drop-shadow(0 0 10px #fff6b0); } }
+  /* ミニゲーム */
+  #stage { position: relative; width: min(760px, 100%); flex: 1 1 auto !important; min-height: 320px; border-radius: 24px; overflow: hidden; border: 3px solid var(--line); background: #241f58; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .hud { font-size: 20px; margin: 4px 0; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: min(560px, 100%); }
+  .tile { aspect-ratio: 1; border-radius: 18px; background: #2f6a4a; border: 3px solid #5fae7c; font-size: clamp(34px, 9vw, 54px); display: flex; align-items: center; justify-content: center; }
+  .tile.open { background: #1f3b2e; }
+  .drawers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(640px, 100%); margin-top: 10px; }
+  .drawer { background: #6b4a2c; border: 4px solid #a87a4c; border-radius: 16px; min-height: 120px; padding: 8px 4px; font-size: 16px; color: #ffeccc; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .drawer .in { font-size: 28px; min-height: 34px; }
+  .card1 { font-size: 72px; background: #fff; color: #222; border-radius: 22px; width: 130px; height: 130px; display: flex; align-items: center; justify-content: center; margin: 6px auto; box-shadow: 0 6px 0 #9c8fd8; }
+  .bells { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
+  .bell { width: clamp(70px, 19vw, 110px); aspect-ratio: 1; border-radius: 50%; font-size: clamp(34px, 9vw, 50px); border: 4px solid rgba(255,255,255,.5); }
+  .bell.lit { filter: brightness(1.6); transform: scale(1.12); box-shadow: 0 0 30px #fff; }
+  .moya { font-size: clamp(110px, 30vw, 180px); transition: transform .3s, filter .3s; animation: bob 2.4s ease-in-out infinite; background: none; }
+  .fx { position: fixed; pointer-events: none; z-index: 40; font-size: 30px; animation: fly 1s ease-out forwards; }
+  @keyframes fly { to { transform: translateY(-80px) scale(1.4); opacity: 0; } }
+  .room { width: min(620px, 100%); border-radius: 24px; background: linear-gradient(#ffe7b8, #ffd2a1); color: #4a3020; padding: 16px; position: relative; overflow: hidden; }
+  .room .win { font-size: 64px; }
+  .album { width: min(620px, 100%); text-align: left; }
+  .album li { background: var(--card); border-radius: 14px; padding: 8px 12px; margin: 6px 0; list-style: none; font-size: 16px; }
+  .sleepy { font-size: 90px; animation: bob 3s ease-in-out infinite; }
+  .z { position: absolute; font-size: 34px; color: #cbbfff; animation: zz 3s linear infinite; }
+  @keyframes zz { from { transform: translate(0,0); opacity: 1; } to { transform: translate(60px,-120px); opacity: 0; } }
+  .fact { background: #2f2a70; border: 2px dashed var(--gold); border-radius: 16px; padding: 10px 14px; font-size: 16px; line-height: 1.6; max-width: 600px; margin: 8px 0; text-align: left; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="topbar">
+  <a class="pill" href="../">🏠 メニュー</a>
+  <button class="pill" id="sndBtn">🔊 おと オン</button>
+</div>
+
+<!-- タイトル -->
+<section class="screen on" id="sTitle">
+  <div class="sleepy" style="margin-top:10px">🌙</div>
+  <h1>ゆめの かけら<br>だいぼうけん</h1>
+  <p class="lead">ねむった あと、きみは ゆめの くにへ。<br>5つの「ゆめの かけら」を あつめると…<br>あさが やってくる。</p>
+  <button class="big" id="startBtn">🛏️ こんやの ぼうけんへ</button>
+  <button class="big sub" id="albumBtn">📔 ゆめにっき</button>
+  <p style="font-size:14px;color:var(--sub);max-width:560px">「ねむりの ひみつ おやすみ ラボ」の つづきの おはなし。<br>ねている あいだに からだが そだって、きょうの きおくが せいりされるよ。</p>
+</section>
+
+<!-- きょう みた もの -->
+<section class="screen" id="sDay">
+  <h2>☀️ きょう みた もの、なあに？</h2>
+  <p class="lead">きょう みた ものを <b style="color:var(--gold)">3つ</b> えらんでね。<br>ゆめの なかに でてくるかも…！</p>
+  <div class="grid" id="dayGrid"></div>
+  <button class="big" id="dayOk" disabled style="opacity:.4">これで おしまい</button>
+</section>
+
+<!-- ねる じゅんび -->
+<section class="screen" id="sBed">
+  <h2>🌙 ねる じゅんび</h2>
+  <p class="lead">ぐっすり ねると、ゆめの ランプが あかるく なるよ。</p>
+  <div>ゆめの ランプ</div>
+  <div class="meter"><div id="lamp"></div></div>
+  <div class="grid" id="bedGrid"></div>
+  <div class="say" id="bedSay">どれから する？</div>
+  <button class="big" id="bedOk" disabled style="opacity:.4">💤 おやすみなさい</button>
+</section>
+
+<!-- ねむり -->
+<section class="screen" id="sSleep">
+  <div style="position:relative;margin-top:30px">
+    <div class="sleepy" id="sleepFace">😴</div>
+    <span class="z" style="left:70px;top:0">Z</span><span class="z" style="left:80px;top:10px;animation-delay:1s">z</span><span class="z" style="left:60px;top:20px;animation-delay:2s">z</span>
+  </div>
+  <div class="say" id="sleepSay"></div>
+  <button class="big" id="sleepNext">つぎへ</button>
+</section>
+
+<!-- ゆめの ちず -->
+<section class="screen" id="sMap">
+  <div class="shards" id="shardBar"></div>
+  <div id="map"></div>
+  <div class="say" id="mapSay" style="margin-top:4px"></div>
+</section>
+
+<!-- ミニゲーム -->
+<section class="screen" id="sGame">
+  <h2 id="gTitle"></h2>
+  <div class="say" id="gSay"></div>
+  <div class="hud" id="gHud"></div>
+  <div id="gBody" style="width:100%;display:flex;flex-direction:column;align-items:center;flex:1 1 auto"></div>
+</section>
+
+<!-- あさ -->
+<section class="screen" id="sMorning">
+  <h2>☀️ おはよう！</h2>
+  <div class="room" id="room"></div>
+  <div class="fact" id="fact"></div>
+  <button class="big" id="againBtn">📔 ゆめにっきを みる</button>
+  <button class="big sub" id="titleBtn">🏠 さいしょへ</button>
+</section>
+
+<!-- にっき -->
+<section class="screen" id="sAlbum">
+  <h2>📔 ゆめにっき</h2>
+  <ul class="album" id="albumList"></ul>
+  <button class="big" id="albumBack">もどる</button>
+</section>
+
+<script>
+(function () {
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var KEY = "yume-kakera-v1";
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+var store = load(); store.nights = store.nights || []; if (store.snd === undefined) store.snd = true;
+
+/* ---------- おと（WebAudio） ---------- */
+var ac = null, snd = store.snd;
+function actx() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === "suspended") ac.resume(); return ac; }
+function tone(f, d, t, type, vol) {
+  if (!snd) return; var a = actx(); if (!a) return;
+  var o = a.createOscillator(), g = a.createGain(), s = a.currentTime + (t || 0);
+  o.type = type || "sine"; o.frequency.value = f;
+  g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(vol || .18, s + .02); g.gain.exponentialRampToValueAtTime(.001, s + d);
+  o.connect(g); g.connect(a.destination); o.start(s); o.stop(s + d + .05);
+}
+function box(f, t) { tone(f, 1.2, t, "sine", .16); tone(f * 2, .6, t, "triangle", .05); }
+function chime() { [1047, 1319, 1568, 2093].forEach(function (f, i) { box(f, i * .09); }); }
+function boo() { tone(220, .3, 0, "triangle", .12); tone(196, .4, .15, "triangle", .12); }
+var LULL = [392, 330, 392, 330, 349, 392, 440, 392, 330, 294, 330, 262];
+function lullaby(n) { for (var i = 0; i < (n || LULL.length); i++) box(LULL[i], i * .38); }
+$("sndBtn").onclick = function () { snd = !snd; store.snd = snd; save(store); this.textContent = snd ? "🔊 おと オン" : "🔇 おと オフ"; if (snd) chime(); };
+$("sndBtn").textContent = snd ? "🔊 おと オン" : "🔇 おと オフ";
+
+/* ---------- ほしぞら ---------- */
+var sky = $("sky"), sc = sky.getContext("2d"), stars = [], skyMode = "night";
+function rs() { sky.width = innerWidth; sky.height = innerHeight; stars = []; for (var i = 0; i < 110; i++) stars.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 1.8 + .3, p: Math.random() * 6 }); }
+addEventListener("resize", rs); rs();
+function drawSky(t) {
+  var w = sky.width, h = sky.height, g = sc.createLinearGradient(0, 0, 0, h);
+  if (skyMode === "morning") { g.addColorStop(0, "#ffd9a8"); g.addColorStop(1, "#ffb8c8"); }
+  else if (skyMode === "dream") { g.addColorStop(0, "#2a1d66"); g.addColorStop(.6, "#5b3a9e"); g.addColorStop(1, "#d77fb8"); }
+  else { g.addColorStop(0, "#0f0c2e"); g.addColorStop(1, "#2a2468"); }
+  sc.fillStyle = g; sc.fillRect(0, 0, w, h);
+  if (skyMode !== "morning") stars.forEach(function (s) { sc.globalAlpha = .4 + .6 * Math.abs(Math.sin(t / 900 + s.p)); sc.fillStyle = "#fff"; sc.beginPath(); sc.arc(s.x, s.y, s.r, 0, 7); sc.fill(); });
+  sc.globalAlpha = 1; requestAnimationFrame(drawSky);
+}
+requestAnimationFrame(drawSky);
+
+function show(id) { document.querySelectorAll(".screen").forEach(function (s) { s.classList.remove("on"); }); $(id).classList.add("on"); $(id).scrollTop = 0; }
+function fx(txt, x, y) { var d = document.createElement("div"); d.className = "fx"; d.textContent = txt; d.style.left = (x - 15) + "px"; d.style.top = (y - 15) + "px"; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 1000); }
+function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+/* ---------- きょう みた もの ---------- */
+// where: sora / mizu / jimen （としょかんの ひきだし）
+var MEM = [
+  { e: "🐋", n: "くじらの えほん", where: "mizu", rem: "まどの そとの くもが、ゆめで のった くじらと おなじ かたちを していた。しっぽを ふって、ゆっくり およいで いった。" },
+  { e: "🎈", n: "あかい ふうせん", where: "sora", rem: "まくらもとに、あかい ふうせんの ひもが 1ぽん。ゆめの なかで にぎって いた ひもと そっくり。" },
+  { e: "🐈", n: "ねこ", where: "jimen", rem: "ねこが、ゆめの なかと おなじ ポーズで まるく なって ねていた。めが あうと「にゃ」と ウインク した。" },
+  { e: "🌈", n: "にじ", where: "sora", rem: "カーテンの すきまから、にじいろの ひかりが ベッドに 1ぽん。ゆめの はしの つづき みたい。" },
+  { e: "🚀", n: "ロケットの おもちゃ", where: "sora", rem: "ロケットの おもちゃの まどに、ちいさな ほしの すなが キラッ。ゆめの そらを とんだ あとが のこってる。" },
+  { e: "🌻", n: "ひまわり", where: "jimen", rem: "ベランダの ひまわりが、みんな こっちを むいて わらって いた。ゆめで「おはよう」って いった とおりに。" },
+  { e: "🐢", n: "かめ", where: "mizu", rem: "すいそうの かめが、ゆめの なかと おなじ ように せなかに なにか のせて いた。…ちいさな きらきらの かけら？" },
+  { e: "🐻", n: "くまの ぬいぐるみ", where: "jimen", rem: "くまの ぬいぐるみの てが、ゆめの なかで つないだ ときと おなじ かたちで、きみの ほうへ のびて いた。" }
+];
+var picked = [];
+function buildDay() {
+  picked = []; var g = $("dayGrid"); g.innerHTML = "";
+  MEM.forEach(function (m, i) {
+    var b = el("button", "pick", '<span class="e">' + m.e + "</span>" + m.n);
+    b.onclick = function () {
+      var k = picked.indexOf(i);
+      if (k >= 0) { picked.splice(k, 1); b.classList.remove("sel"); tone(330, .2); }
+      else if (picked.length < 3) { picked.push(i); b.classList.add("sel"); box(523 + picked.length * 130); }
+      var ok = picked.length === 3; $("dayOk").disabled = !ok; $("dayOk").style.opacity = ok ? 1 : .4;
+    };
+    g.appendChild(b);
+  });
+}
+
+/* ---------- ねる じゅんび ---------- */
+var BED = [
+  { e: "🪥", n: "はみがき", good: 1, s: "しゅわしゅわ ピカピカ！ むしばきんも ゆめの くにへは いけないね。" },
+  { e: "👕", n: "パジャマに きがえる", good: 1, s: "ふかふかの パジャマ。からだが「ねる じかんだよ」って わかるんだ。" },
+  { e: "💡", n: "でんきを くらく", good: 1, s: "くらく すると「ねむく なる もと」が からだの なかで ふえるよ。" },
+  { e: "📖", n: "えほんを よんでもらう", good: 1, s: "おはなしの つづきは、ゆめの なかで みられるかも。" },
+  { e: "📱", n: "がめんで ゲーム", good: 0, s: "まぶしい がめんを みると、めが さえちゃう…。ゆめの ランプが ちょっと くらく なったよ。" },
+  { e: "🤸", n: "ベッドで ジャンプ", good: 0, s: "ぴょーん！ どきどき して ねむれない〜。" }
+];
+var lamp = 0, bedDone = {};
+function buildBed() {
+  lamp = 0; bedDone = {}; $("lamp").style.width = "0"; var g = $("bedGrid"); g.innerHTML = "";
+  $("bedSay").textContent = "どれから する？"; $("bedOk").disabled = true; $("bedOk").style.opacity = .4;
+  BED.forEach(function (b, i) {
+    var x = el("button", "pick" + (b.good ? "" : " bad"), '<span class="e">' + b.e + "</span>" + b.n);
+    x.onclick = function () {
+      if (bedDone[i]) return; bedDone[i] = 1; x.classList.add("sel");
+      lamp = Math.max(0, Math.min(4, lamp + (b.good ? 1 : -.5)));
+      $("lamp").style.width = (lamp / 4 * 100) + "%"; $("bedSay").textContent = b.s;
+      if (b.good) box(392 + lamp * 100); else boo();
+      if (lamp >= 3) { $("bedOk").disabled = false; $("bedOk").style.opacity = 1; }
+    };
+    g.appendChild(x);
+  });
+}
+
+/* ---------- ねむり ---------- */
+var SLEEP = [
+  ["😴", "すう… すう…。まずは <b>ふかい ねむり</b>。からだの なかで「そだつ ための ちから」が たくさん でているよ。"],
+  ["🧚", "あっ、ゆめの こびとの <b>ポム</b> が きた！「やあ！ きょうの きおくを せいりする じかんだよ。でも たいへん…」"],
+  ["🧚", "「ゆめの くにの <b>かけら</b> が 5つに わかれて、ちらばっちゃった。ぜんぶ あつめないと、あさが こないんだ！」"],
+  ["🌌", "「いっしょに さがしに いこう！ きみが きょう みた ものも、ゆめの くにで まってるよ」"]
+];
+var sleepI = 0;
+function sleepStep() {
+  if (sleepI >= SLEEP.length) { skyMode = "dream"; openMap(); return; }
+  $("sleepFace").textContent = SLEEP[sleepI][0]; $("sleepSay").innerHTML = SLEEP[sleepI][1];
+  box(330 + sleepI * 60); sleepI++;
+}
+$("sleepNext").onclick = sleepStep;
+
+/* ---------- ゆめの ちず ---------- */
+var LANDS = [
+  { id: "kumo", e: "☁️", n: "くもの うみ", x: 25, y: 22, lx: 18, ly: 30, col: "🩵" },
+  { id: "mori", e: "🎪", n: "おもちゃの もり", x: 74, y: 28, lx: 50, ly: 22, col: "💚" },
+  { id: "toshokan", e: "📚", n: "ほしの としょかん", x: 26, y: 58, lx: 30, ly: 70, col: "💛" },
+  { id: "oto", e: "🔔", n: "つきの おんがくしつ", x: 74, y: 62, lx: 66, ly: 75, col: "💜" },
+  { id: "hate", e: "🌫️", n: "ゆめの はて", x: 50, y: 86, lx: 88, ly: 50, col: "🩷" }
+];
+var got = {};
+function openMap() {
+  show("sMap"); var m = $("map"); m.innerHTML = "";
+  var land = innerWidth > innerHeight;
+  var bar = $("shardBar"); bar.innerHTML = "";
+  LANDS.forEach(function (L) { var s = el("span", got[L.id] ? "got" : "", L.col); bar.appendChild(s); });
+  var n = Object.keys(got).length;
+  LANDS.forEach(function (L, i) {
+    var lock = (L.id === "hate" && n < 4);
+    var b = el("button", "land" + (got[L.id] ? " done" : "") + (lock ? " lock" : ""), '<span class="e">' + (got[L.id] ? "✨" : L.e) + '</span><span class="n">' + L.n + (got[L.id] ? " ✓" : "") + "</span>");
+    b.style.left = (land ? L.lx : L.x) + "%"; b.style.top = (land ? L.ly : L.y) + "%";
+    b.onclick = function () { if (got[L.id]) { $("mapSay").innerHTML = "ここの かけらは もう あつめたよ ✨"; return; } chime(); GAMES[L.id](); };
+    m.appendChild(b);
+  });
+  var mem = picked.map(function (i) { return MEM[i].e; }).join(" ");
+  $("mapSay").innerHTML = n === 0 ? "🧚 ポム「どの くにから いく？ きみの きおく " + mem + " も どこかに いるよ」"
+    : n < 4 ? "🧚 ポム「あと " + (5 - n) + "こ！ がんばろう」"
+    : "🧚 ポム「4つ そろった！ さいごは… <b>ゆめの はて</b>。なんだか もやもや してる…」";
+}
+
+function startGame(title, say) { show("sGame"); $("gTitle").innerHTML = title; $("gSay").innerHTML = say; $("gHud").textContent = ""; $("gBody").innerHTML = ""; return $("gBody"); }
+function winLand(id, say) {
+  got[id] = 1; chime(); setTimeout(function () { lullaby(6); }, 500);
+  var L = LANDS.filter(function (l) { return l.id === id; })[0];
+  var b = $("gBody"); b.innerHTML = "";
+  b.appendChild(el("div", "", '<div style="font-size:90px;animation:bob 2s infinite">' + L.col + "</div>"));
+  $("gSay").innerHTML = say + "<br><b>「" + L.n + "」の ゆめの かけらを てに いれた！</b>";
+  $("gHud").textContent = "";
+  var nx = el("button", "big", Object.keys(got).length >= 5 ? "☀️ あさが くる…！" : "🗺️ ちずに もどる");
+  nx.onclick = function () { if (Object.keys(got).length >= 5) morning(); else openMap(); };
+  b.appendChild(nx);
+}
+
+var GAMES = {};
+/* 1. くもの うみ: きおく に のって とぶ */
+GAMES.kumo = function () {
+  var ride = MEM[picked[0]];
+  var b = startGame("☁️ くもの うみ", "きみの きおく「" + ride.n + "」が おおきく なって、のせて くれた！<br>ゆびで うえ・したに うごかして ⭐ を <b>10こ</b> あつめよう。もやもや ☁️ に さわると ねむく なるよ。");
+  var st = el("div"); st.id = "stage"; var cv = el("canvas"); st.appendChild(cv); b.appendChild(st);
+  var c = cv.getContext("2d"), W, H, py = .5, ty = .5, items = [], score = 0, slow = 0, last = 0, spawn = 0, alive = true;
+  function fit() { var r = st.getBoundingClientRect(); W = cv.width = r.width; H = cv.height = r.height; }
+  fit();
+  function setY(e) { var r = cv.getBoundingClientRect(); ty = Math.max(.1, Math.min(.9, (e.clientY - r.top) / r.height)); }
+  cv.addEventListener("pointerdown", function (e) { setY(e); cv.setPointerCapture(e.pointerId); actx(); });
+  cv.addEventListener("pointermove", function (e) { if (e.buttons || e.pointerType === "touch") setY(e); });
+  function loop(t) {
+    if (!alive || !$("sGame").classList.contains("on")) return;
+    if (!W || W < 10) fit();
+    var dt = Math.min(50, t - (last || t)); last = t;
+    var sp = slow > 0 ? .4 : 1; if (slow > 0) slow -= dt;
+    py += (ty - py) * .08;
+    spawn -= dt; if (spawn <= 0) { spawn = 700 + Math.random() * 500; items.push({ x: W + 40, y: (.12 + Math.random() * .76) * H, k: Math.random() < .28 ? "moya" : "star", p: Math.random() * 6 }); }
+    c.clearRect(0, 0, W, H);
+    // くも
+    c.fillStyle = "rgba(255,255,255,.15)";
+    for (var i = 0; i < 6; i++) { var cx = ((i * 180 - t * .05 * sp) % (W + 200) + W + 200) % (W + 200) - 100; c.beginPath(); c.arc(cx, H * (.2 + (i % 3) * .3), 50, 0, 7); c.arc(cx + 40, H * (.2 + (i % 3) * .3) + 10, 40, 0, 7); c.fill(); }
+    var hx = W * .2, hy = py * H, fs = Math.min(W, H) * .16;
+    c.fillStyle = "#fff"; c.globalAlpha = 1;
+    c.font = fs + "px serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.save(); c.translate(hx, hy); c.rotate(Math.sin(t / 400) * .08); c.scale(-1, 1); c.fillText(ride.e, 0, 0); c.restore();
+    c.font = fs * .45 + "px serif"; c.fillText("🧒", hx, hy - fs * .5);
+    if (slow > 0) { c.font = "22px sans-serif"; c.fillStyle = "#fff"; c.fillText("ふわあ…", hx, hy - fs); }
+    items.forEach(function (it) {
+      it.x -= dt * .22 * sp; var y = it.y + Math.sin(t / 300 + it.p) * 8;
+      c.font = (it.k === "star" ? fs * .45 : fs * .7) + "px serif"; c.fillText(it.k === "star" ? "⭐" : "☁️", it.x, y);
+      if (it.k === "moya") { c.fillStyle = "rgba(90,80,120,.35)"; c.beginPath(); c.arc(it.x, y, fs * .4, 0, 7); c.fill(); c.fillStyle = "#fff"; }
+      if (!it.hit && Math.abs(it.x - hx) < fs * .45 && Math.abs(y - hy) < fs * .45) {
+        it.hit = 1;
+        if (it.k === "star") { score++; box(659 + score * 40); } else { slow = 1500; tone(180, .5, 0, "sine", .1); }
+      }
+    });
+    items = items.filter(function (it) { return it.x > -60 && !(it.hit && it.k === "star"); });
+    $("gHud").textContent = "⭐ " + score + " / 10";
+    if (score >= 10) { alive = false; winLand("kumo", ride.e + "「たのしかった！ また ゆめで あおうね」"); return; }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+};
+
+/* 2. おもちゃの もり: かくれんぼ */
+GAMES.mori = function () {
+  var friend = MEM[picked[1]];
+  var b = startGame("🎪 おもちゃの もり", "おもちゃの もりで、きみの きおく「" + friend.n + "」が かくれんぼ してる！<br>くさむらを タッチして、<b>" + friend.e + "</b> と <b>🔩 ねじ</b> と <b>🗝️ かぎ</b> を みつけよう。");
+  var junk = ["🧦", "⏰", "🥄", "🧸", "🪀", "🎺", "🍩", "🦆", "🎲", "🪁", "🥁", "👒", "🍬"];
+  var things = shuffle([friend.e, "🔩", "🗝️"].concat(shuffle(junk).slice(0, 13)));
+  var found = 0, tries = 0, need = [friend.e, "🔩", "🗝️"];
+  var funny = { "🧦": "かたっぽの くつした！ どこに いったのかと おもった", "⏰": "めざましどけい「まだ よるだよ、しーっ」", "🥄": "スプーンが「おかゆ たべたい」だって", "🧸": "くまさん「ぼくじゃ ないよ〜」", "🦆": "がーがー！ アヒルが おどろいた", "🍩": "ドーナツの あなから のぞいてた", "🎺": "パッパカパー！", "🍬": "あまーい におい" };
+  var g = el("div", "tiles"); b.appendChild(g);
+  things.forEach(function (t) {
+    var x = el("button", "tile", ["🌳", "🌲", "🎁", "🍄"][Math.floor(Math.random() * 4)]);
+    x.onclick = function (e) {
+      if (x.classList.contains("open")) return; x.classList.add("open"); x.textContent = t; tries++;
+      if (need.indexOf(t) >= 0) { found++; chime(); fx("✨", e.clientX, e.clientY); $("gSay").innerHTML = t === friend.e ? friend.e + "「みつかっちゃった！ えへへ」" : t + " みーつけた！"; }
+      else { tone(440 + Math.random() * 200, .2, 0, "triangle"); $("gSay").textContent = funny[t] || "これは ちがうみたい"; }
+      $("gHud").textContent = "みつけた " + found + " / 3";
+      if (found >= 3) setTimeout(function () { winLand("mori", "🗝️ かぎで おもちゃの はこを あけると、なかから ひかりが…！<br>" + friend.e + "「ずっと まもって いたんだ」"); }, 900);
+    };
+    g.appendChild(x);
+  });
+  $("gHud").textContent = "みつけた 0 / 3";
+};
+
+/* 3. ほしの としょかん: きおくを ひきだしに しまう */
+GAMES.toshokan = function () {
+  var b = startGame("📚 ほしの としょかん", "🦉 ふくろうの としょかんちょう「ここは きおくを しまう ところ。<b>ねている あいだに、きょうの きおくを せいりする</b> んじゃ。<br>カードを、あう ひきだしに しまって おくれ」");
+  var list = picked.map(function (i) { return MEM[i]; });
+  shuffle(MEM.filter(function (m, i) { return picked.indexOf(i) < 0; })).slice(0, 3).forEach(function (m) { list.push(m); });
+  list = shuffle(list); var idx = 0, miss = 0;
+  var card = el("div", "card1"); b.appendChild(card);
+  var nm = el("div", "", ""); nm.style.fontSize = "20px"; b.appendChild(nm);
+  var D = [["sora", "☁️ そらに いる"], ["mizu", "🌊 みずに いる"], ["jimen", "🌱 じめんに いる"]];
+  var dw = el("div", "drawers"); b.appendChild(dw);
+  var boxes = {};
+  D.forEach(function (d) {
+    var x = el("button", "drawer", "<div>" + d[1] + '</div><div class="in"></div>');
+    boxes[d[0]] = x;
+    x.onclick = function (e) {
+      var m = list[idx]; if (!m) return;
+      if (m.where === d[0]) { x.querySelector(".in").textContent += m.e; box(523 + idx * 60); fx("✨", e.clientX, e.clientY); idx++; nextC(); }
+      else { miss++; boo(); $("gSay").innerHTML = "🦉「ふむ、" + m.e + " は どこに いたかな？ よーく おもいだして」"; x.animate([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }], 300); }
+    };
+    dw.appendChild(x);
+  });
+  function nextC() {
+    $("gHud").textContent = "しまった " + idx + " / " + list.length;
+    if (idx >= list.length) { card.textContent = "📕"; nm.textContent = ""; setTimeout(function () { winLand("toshokan", "🦉「みごと！ せいりされた きおくは、あしたの きみの ちからに なるぞ」"); }, 700); return; }
+    card.textContent = list[idx].e; nm.textContent = list[idx].n + (picked.indexOf(MEM.indexOf(list[idx])) >= 0 ? "（きょう みた！）" : "");
+  }
+  nextC();
+};
+
+/* 4. つきの おんがくしつ: まねっこ ベル */
+GAMES.oto = function () {
+  var b = startGame("🔔 つきの おんがくしつ", "🐰 つきの うさぎ「ベルの メロディを よく きいて、おなじ じゅんばんで ならしてね」");
+  var B = [["#ff7aa8", 523, "🌸"], ["#ffc94d", 659, "⭐"], ["#6fd3a0", 784, "🍀"], ["#7aa8ff", 1047, "💧"]];
+  var wrap = el("div", "bells"); b.appendChild(wrap);
+  var btns = B.map(function (x, i) { var k = el("button", "bell", x[2]); k.style.background = x[0]; wrap.appendChild(k); k.onclick = function () { press(i); }; return k; });
+  var seq = [], pos = 0, round = 0, busy = true;
+  var go = el("button", "big", "▶ きいてみる"); b.appendChild(go);
+  go.onclick = function () { go.style.display = "none"; nextRound(); };
+  function flash(i, t) { setTimeout(function () { btns[i].classList.add("lit"); box(B[i][1]); setTimeout(function () { btns[i].classList.remove("lit"); }, 350); }, t); }
+  function play() { busy = true; seq.forEach(function (s, k) { flash(s, 500 + k * 650); }); setTimeout(function () { busy = false; $("gSay").textContent = "🐰「さあ、どうぞ！」"; }, 500 + seq.length * 650); }
+  function nextRound() { round++; pos = 0; seq = []; for (var i = 0; i < round + 1; i++) seq.push(Math.floor(Math.random() * 4)); $("gHud").textContent = "🎵 " + round + " / 3"; $("gSay").textContent = "🐰「きいてね…」"; play(); }
+  function press(i) {
+    if (busy) return; btns[i].classList.add("lit"); box(B[i][1]); setTimeout(function () { btns[i].classList.remove("lit"); }, 250);
+    if (i === seq[pos]) { pos++; if (pos >= seq.length) { busy = true; if (round >= 3) setTimeout(function () { lullaby(); winLand("oto", "🐰「すてきな こもりうた！ つきも ねむそうに わらってる」"); }, 600); else { $("gSay").textContent = "🐰「じょうず！ つぎは もうすこし ながいよ」"; setTimeout(nextRound, 1300); } } }
+    else { busy = true; boo(); $("gSay").textContent = "🐰「おしい！ もういちど きいてね」"; pos = 0; setTimeout(play, 900); }
+  }
+};
+
+/* 5. ゆめの はて: もやもやを やさしく する */
+GAMES.hate = function () {
+  var bear = MEM[picked[2]];
+  var b = startGame("🌫️ ゆめの はて", "おおきな <b>もやもや</b> が「こないで！」と ないている…。<br>4つの かけらの ひかりを とどけよう。もやもやを <b>やさしく タッチ</b> してね。");
+  var hp = 12;
+  var m = el("button", "moya", "🌫️"); b.appendChild(m);
+  var faces = ["😢", "😢", "😟", "🙁", "😐", "🙂", "😊"];
+  var face = el("div", "", "😢"); face.style.fontSize = "48px"; b.insertBefore(face, m);
+  var lights = ["🩵", "💚", "💛", "💜"];
+  m.onclick = function (e) {
+    if (hp <= 0) return; hp--;
+    fx(lights[hp % 4], e.clientX, e.clientY); box(LULL[(12 - hp) % LULL.length]);
+    var k = 1 - hp / 12; m.style.transform = "scale(" + (1 - k * .5) + ")"; m.style.filter = "brightness(" + (1 + k) + ")";
+    face.textContent = faces[Math.min(6, Math.floor(k * 7))];
+    if (hp === 6) $("gSay").innerHTML = bear.e + " きみの きおく「" + bear.n + "」も きてくれた！「だいじょうぶ、こわくないよ」";
+    if (hp <= 0) {
+      m.textContent = "🐑"; m.style.transform = "scale(1)"; face.textContent = "😊"; chime();
+      setTimeout(function () { winLand("hate", "もやもやの しょうたいは… <b>ひつじの メェ</b>。「ずっと ひとりで、ゆめの はてで さみしかったの。ありがとう」<br>メェが さいごの かけらを くれた。"); }, 1200);
+    }
+  };
+};
+
+/* ---------- あさ ---------- */
+function morning() {
+  skyMode = "morning"; chime(); setTimeout(function () { lullaby(); }, 700);
+  show("sMorning");
+  var mems = picked.map(function (i) { return MEM[i]; });
+  var main = mems[Math.floor(Math.random() * 3)];
+  $("room").innerHTML =
+    '<div class="win">🪟☀️</div>' +
+    "<p style='font-size:19px;line-height:1.8'>5つの かけらが あわさって、おひさまに なった。<br>…めを あけると、いつもの へや。</p>" +
+    "<p style='font-size:19px;line-height:1.8'>あれ？ <b>" + main.e + " " + main.rem + "</b></p>" +
+    "<p style='font-size:19px;line-height:1.8'>てのひらを ひらくと、ちいさな ほしの かけらが ひとつ。<br>ひかりに すけて、すうっと きえた。<br>🧚 どこかで ポムの こえ「<b>また こんや、ゆめで あおうね</b>」</p>" +
+    "<div style='font-size:42px'>" + mems.map(function (m) { return m.e; }).join(" ") + " 🐑 🧚</div>";
+  $("fact").innerHTML = "🔬 <b>ほんとうの ねむりの ひみつ</b><br>・ふかく ねむって いる あいだに、からだを そだてる ちからが たくさん でるよ。<br>・ねている あいだに、その ひの きおくが せいりされて、あたまに しまわれるよ。<br>・ねる まえは まぶしい がめんを ひかえると、ぐっすり ねむれるよ。";
+  store.nights.unshift({ d: new Date().toLocaleDateString("ja-JP"), m: mems.map(function (m) { return m.e; }).join(""), r: main.e, lamp: lamp });
+  store.nights = store.nights.slice(0, 30); save(store);
+}
+function album() {
+  show("sAlbum"); var l = $("albumList"); l.innerHTML = "";
+  if (!store.nights.length) l.appendChild(el("li", "", "まだ ゆめの きろくが ないよ。こんやの ぼうけんへ いってみよう！"));
+  store.nights.forEach(function (n, i) { l.appendChild(el("li", "", "🌙 " + n.d + "　ゆめに でてきた: " + n.m + "　あさに のこった: " + n.r)); });
+}
+
+$("startBtn").onclick = function () { actx(); chime(); got = {}; skyMode = "night"; buildDay(); show("sDay"); };
+$("dayOk").onclick = function () { buildBed(); show("sBed"); box(440); };
+$("bedOk").onclick = function () { sleepI = 0; show("sSleep"); lullaby(8); sleepStep(); };
+$("albumBtn").onclick = album; $("againBtn").onclick = album;
+$("albumBack").onclick = function () { skyMode = "night"; show("sTitle"); };
+$("titleBtn").onclick = function () { skyMode = "night"; show("sTitle"); };
+})();
+</script>
+</body>
+</html>

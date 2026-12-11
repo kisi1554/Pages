@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#2b1b3d">
+<title>ちいさな ぼくの おおきな だいぼうけん</title>
+<style>
+  :root { --ink:#fff8ec; --card:#3b2a55; --line:#6d5596; --gold:#ffd25e; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #2b1b3d; color: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+  ruby rt { font-size: .5em; }
+  .topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; justify-content: space-between; gap: 6px; padding: 8px 10px; pointer-events: none; }
+  .topbar > * { pointer-events: auto; }
+  .pill { background: rgba(59,42,85,.9); border: 2px solid var(--line); border-radius: 999px; padding: 8px 14px; min-height: 46px; font-size: 16px; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; }
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; overflow-y: auto; padding: 66px 16px 24px; text-align: center; z-index: 5;
+    background: radial-gradient(circle at 50% 20%, #5b3e86, #2b1b3d 70%); }
+  .screen.on { display: flex; }
+  .screen > * { flex: none; }
+  h1 { font-size: clamp(26px, 7vw, 44px); color: var(--gold); margin: 6px 0; text-shadow: 0 4px 0 #7a4a10; }
+  h2 { font-size: clamp(22px, 5.5vw, 30px); margin: 6px 0; }
+  .lead { font-size: clamp(17px, 4.3vw, 21px); line-height: 1.75; max-width: 640px; }
+  .big { background: linear-gradient(#ffd86a, #f1a531); color: #3d2300; font-weight: bold; font-size: 21px; padding: 14px 30px; border-radius: 999px; min-height: 58px; box-shadow: 0 6px 0 #a86a10; margin: 8px; }
+  .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #a86a10; }
+  .big.sub { background: var(--card); color: var(--ink); box-shadow: 0 6px 0 #1b1029; border: 2px solid var(--line); font-size: 18px; }
+  .story { background: #fffaf0; color: #3b2a1a; border-radius: 24px; padding: 16px 20px; max-width: 640px; width: 100%; font-size: clamp(17px, 4.3vw, 21px); line-height: 1.8; text-align: left; box-shadow: 0 8px 0 rgba(0,0,0,.25); }
+  .story .pic { font-size: clamp(56px, 15vw, 90px); text-align: center; line-height: 1.2; }
+  .story b { color: #c0392b; }
+  .levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; width: 100%; max-width: 700px; margin: 10px 0; }
+  .lv { background: var(--card); border: 3px solid var(--line); border-radius: 20px; padding: 12px 8px; min-height: 140px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 16px; }
+  .lv .e { font-size: 48px; }
+  .lv.clear { border-color: var(--gold); }
+  .lv.lock { opacity: .35; pointer-events: none; }
+  .word { font-size: 40px; letter-spacing: 8px; margin: 6px 0; color: var(--gold); }
+  .word span { display: inline-block; width: 52px; height: 58px; border-radius: 12px; background: #1b1029; border: 2px dashed var(--line); line-height: 54px; }
+  #game { position: fixed; inset: 0; display: none; z-index: 4; background: #000; }
+  #game.on { display: block; }
+  #cv { position: absolute; left: 0; top: 0; width: 100%; height: 100%; touch-action: none; }
+  .hud { position: absolute; top: 62px; left: 10px; right: 10px; display: flex; justify-content: space-between; font-size: 18px; pointer-events: none; text-shadow: 0 2px 3px #000; }
+  .ctrl { position: absolute; bottom: 14px; display: flex; gap: 12px; }
+  .ctrl.l { left: 12px; } .ctrl.r { right: 12px; }
+  .cb { width: clamp(70px, 19vw, 96px); height: clamp(70px, 19vw, 96px); border-radius: 50%; background: rgba(255,255,255,.22); border: 3px solid rgba(255,255,255,.55); font-size: 34px; touch-action: none; }
+  .cb.on { background: rgba(255,220,120,.55); }
+  .cb.jump { width: clamp(84px, 23vw, 116px); height: clamp(84px, 23vw, 116px); background: rgba(255,200,90,.35); font-size: 18px; font-weight: bold; white-space: nowrap; }
+  #talk { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); width: min(600px, 92%); background: #fffaf0; color: #3b2a1a; border-radius: 20px; padding: 14px 18px; font-size: clamp(16px, 4.2vw, 20px); line-height: 1.7; display: none; box-shadow: 0 6px 0 rgba(0,0,0,.3); }
+  #talk.on { display: block; }
+  #talk .who { font-size: 40px; float: left; margin-right: 10px; }
+  #talk button { display: block; margin: 8px auto 0; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div class="topbar">
+  <a class="pill" href="../" id="homeA">🏠 メニュー</a>
+  <span style="display:flex;gap:6px"><button class="pill" id="mapBtn" style="display:none">🗺️ ちず</button><button class="pill" id="sndBtn">🔊</button></span>
+</div>
+
+<section class="screen on" id="sTitle">
+  <div style="font-size:80px;margin-top:6px">🐜🧒✨</div>
+  <h1>ちいさな ぼくの<br>おおきな だいぼうけん</h1>
+  <p class="lead">アリくらいの おおきさに なった ぼく。<br>いつもの おうちが、まほうの くにに なった！</p>
+  <button class="big" id="newBtn">📖 はじめから</button>
+  <button class="big sub" id="contBtn">🗺️ つづきから</button>
+</section>
+
+<section class="screen" id="sStory">
+  <div class="story" id="storyBox"></div>
+  <button class="big" id="storyNext">つぎへ ▶</button>
+</section>
+
+<section class="screen" id="sMap">
+  <h2>🏠 ちいさな ぼくの ちず</h2>
+  <div class="word" id="word"></div>
+  <p class="lead" style="margin:0">4つの くにで「まほうの もじ」を あつめて、もとの おおきさに もどろう！</p>
+  <div class="levels" id="levels"></div>
+</section>
+
+<div id="game">
+  <canvas id="cv"></canvas>
+  <div class="hud"><span id="hudL"></span><span id="hudR"></span></div>
+  <div class="ctrl l"><button class="cb" id="bL">◀</button><button class="cb" id="bR">▶</button></div>
+  <div class="ctrl r"><button class="cb jump" id="bJ">ジャンプ</button></div>
+  <div id="talk"><span class="who" id="talkWho"></span><span id="talkTxt"></span><button class="big" id="talkOk">うん！</button></div>
+</div>
+
+<script>
+(function () {
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var KEY = "chiisana-daibouken-v1";
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+var S = load(); S.clear = S.clear || {}; S.best = S.best || {}; if (S.snd === undefined) S.snd = true;
+
+/* ---------- おと ---------- */
+var ac = null;
+function actx() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === "suspended") ac.resume(); return ac; }
+function tone(f, d, t, type, v, f2) {
+  if (!S.snd) return; var a = actx(); if (!a) return;
+  var o = a.createOscillator(), g = a.createGain(), s = a.currentTime + (t || 0);
+  o.type = type || "square"; o.frequency.setValueAtTime(f, s); if (f2) o.frequency.exponentialRampToValueAtTime(f2, s + d);
+  g.gain.setValueAtTime(v || .07, s); g.gain.exponentialRampToValueAtTime(.001, s + d);
+  o.connect(g); g.connect(a.destination); o.start(s); o.stop(s + d + .02);
+}
+var sfx = {
+  jump: function () { tone(330, .15, 0, "square", .06, 660); },
+  coin: function () { tone(988, .08, 0, "square", .06); tone(1319, .2, .07, "square", .06); },
+  bonk: function () { tone(200, .2, 0, "triangle", .12, 90); },
+  hot: function () { tone(700, .3, 0, "sawtooth", .06, 200); },
+  boing: function () { tone(200, .35, 0, "sine", .16, 800); },
+  splash: function () { tone(500, .25, 0, "triangle", .08, 150); },
+  win: function () { [523, 659, 784, 1047, 784, 1047].forEach(function (f, i) { tone(f, .25, i * .12, "square", .06); }); },
+  talk: function () { tone(660, .06, 0, "triangle", .08); tone(880, .06, .07, "triangle", .08); }
+};
+// かんたんな BGM（くにごとに ちがう メロディ）
+var bgmTimer = null, bgmStep = 0;
+var BGM = [
+  [523, 0, 659, 0, 784, 659, 523, 0, 587, 0, 698, 0, 880, 698, 587, 0],
+  [440, 523, 0, 440, 659, 0, 523, 440, 392, 0, 494, 392, 587, 0, 494, 0],
+  [392, 0, 494, 587, 0, 494, 392, 0, 440, 0, 523, 659, 0, 523, 440, 0],
+  [659, 784, 880, 0, 784, 659, 523, 0, 587, 659, 698, 0, 659, 587, 523, 0]
+];
+function bgm(on, lv) {
+  clearInterval(bgmTimer); bgmTimer = null; if (!on) return; bgmStep = 0;
+  bgmTimer = setInterval(function () {
+    var m = BGM[lv], f = m[bgmStep % 16];
+    if (f) tone(f, .18, 0, "triangle", .035);
+    if (bgmStep % 4 === 0) tone([131, 147, 165, 131][(bgmStep >> 4) % 4] * (lv === 1 ? 1.06 : 1), .3, 0, "sine", .06);
+    bgmStep++;
+  }, 190);
+}
+$("sndBtn").textContent = S.snd ? "🔊" : "🔇";
+$("sndBtn").onclick = function () { S.snd = !S.snd; save(); this.textContent = S.snd ? "🔊" : "🔇"; if (game.on) bgm(S.snd, game.lv); };
+
+function show(id) { document.querySelectorAll(".screen").forEach(function (s) { s.classList.remove("on"); }); if (id) { $(id).classList.add("on"); $(id).scrollTop = 0; } }
+
+/* ---------- おはなし ---------- */
+var STORY = {
+  intro: [
+    ["🧒😞", "ぼくは この いえで いちばん ちいさい。<br>おてつだいを しようと しても、「あぶないから いいよ」って いわれちゃう。"],
+    ["👩💍😢", "その ひ、ママの <b>だいじな ゆびわ</b> が なくなった。<br>おばあちゃんから もらった、せかいで ひとつの ゆびわ。"],
+    ["🧒🌙", "よる、ぼくは つぶやいた。<br>「ぼくが もっと おおきかったら、さがして あげられるのに…」"],
+    ["🧚✨", "すると、ほこりの ようせい <b>チリリ</b> が ふわりと あらわれた。<br>「おおきく？ ちがうちがう、<b>ちいさく</b> なれば、どこでも さがせるよ！ チリリ〜ン！」"],
+    ["🐜🧒", "きがつくと、ぼくは <b>アリくらい</b> の おおきさ！<br>じゅうたんは そうげん、だいどころは かざん、おふろは うみに みえる。"],
+    ["🧚💍", "「あ、この きらきら もーらい！」<br>チリリは なんと、<b>ママの ゆびわ</b> を もって とんで いった！"],
+    ["🐜👑", "アリの おうさまが いった。「もとに もどるには、4つの くにの <b>まほうの もじ</b> を あつめるのじゃ。ちいさな ゆうしゃよ、たのんだぞ」"]
+  ],
+  ending: [
+    ["🏰🧚", "おもちゃの しろの てっぺんで、チリリが ないていた。<br>「ごめんね… きらきらが すきで、ひとりで ほこりの なかに いるのが さみしくて…」"],
+    ["🧒🧚", "「じゃあ、ともだちに なろう。ぼくの へやの まどべで、ひなたぼっこ しようよ」<br>チリリは ゆびわを そっと かえして くれた。"],
+    ["✨🔤✨", "4つの もじが ひかって ならぶ。<br><b>「お・お・き・く」</b>！"],
+    ["🧒💫", "ぐんぐん ぐんぐん… ぼくは もとの おおきさに もどった。<br>てのひらには、ママの ゆびわ。"],
+    ["👩💍🥹", "あさ。「ママ、これ」<br>ママは めを まるくして、それから ぼくを ぎゅーっと だきしめた。<br>「どこに あったの！？」「…ないしょ」"],
+    ["🐜🍬💗", "まどべには、アリたちが はこんだ <b>おさとうの ハート</b>。<br>そして ひなたで、ほこりが ひとつ、きらきら おどっていた。"],
+    ["🧒🌈", "ちいさくても、できる ことは ある。<br>ちいさいから こそ、みえる せかいが ある。<br><b>― おしまい ―</b>"]
+  ]
+};
+var stK, stI, stDone;
+function story(k, done) { stK = k; stI = 0; stDone = done; show("sStory"); stShow(); }
+function stShow() { var p = STORY[stK][stI]; $("storyBox").innerHTML = '<div class="pic">' + p[0] + "</div>" + p[1]; sfx.talk(); $("storyNext").textContent = stI === STORY[stK].length - 1 ? "OK！" : "つぎへ ▶"; }
+$("storyNext").onclick = function () { stI++; if (stI >= STORY[stK].length) stDone(); else stShow(); };
+
+/* ---------- ステージ ---------- */
+// ブロック: # じめん, = ひくい だい, L あつい（あちち）, W みず, B ばね, G ふきあげ, c きらきら, E てき, F なかま, S チェックポイント, K まほうの もじ
+var ROWS = 12;
+function mk(w) { var g = []; for (var r = 0; r < ROWS; r++) { g.push([]); for (var c = 0; c < w; c++) g[r].push("."); } return g; }
+function fill(g, x0, x1, r0, r1, ch) { for (var r = r0; r <= r1; r++) for (var c = x0; c <= x1; c++) if (g[r] && c < g[r].length) g[r][c] = ch; }
+function put(g, x, r, ch) { g[r][x] = ch; }
+function coins(g, x0, x1, r) { for (var c = x0; c <= x1; c++) g[r][c] = "c"; }
+
+var LEVELS = [
+  { name: "じゅうたんの そうげん", e: "🛋️", where: "リビング", letter: "お",
+    sky: ["#ffe3b0", "#f5b97a"], tile: ["#b5523b", "#8c3a28"], plat: "#7a5230",
+    build: function () { var g = mk(92);
+      fill(g, 0, 23, 10, 11, "#"); fill(g, 27, 50, 10, 11, "#"); fill(g, 54, 70, 10, 11, "#"); fill(g, 74, 91, 10, 11, "#");
+      fill(g, 8, 11, 7, 7, "="); fill(g, 15, 19, 5, 5, "="); coins(g, 15, 19, 4); coins(g, 8, 11, 6);
+      fill(g, 24, 26, 8, 8, "="); coins(g, 30, 34, 9);
+      fill(g, 33, 37, 7, 7, "="); fill(g, 40, 44, 5, 5, "="); coins(g, 40, 44, 4);
+      fill(g, 51, 53, 8, 8, "="); fill(g, 58, 62, 7, 7, "="); coins(g, 58, 62, 6);
+      fill(g, 71, 73, 8, 8, "="); coins(g, 78, 83, 9);
+      put(g, 20, 9, "E"); put(g, 44, 9, "E"); put(g, 66, 9, "E"); put(g, 84, 9, "E");
+      put(g, 3, 9, "F"); put(g, 47, 9, "S"); put(g, 89, 9, "K"); return g; },
+    friends: [["🐜👑", "わしは アリの おうさま。ここは <b>じゅうたんの そうげん</b> じゃ。<br>ほこりの かたまり「<b>ほこりん</b>」は、うえから ふむと「はっくしょん！」と とんでいくぞ。<br>◀ ▶ で あるいて、ジャンプで とぶのじゃ"]],
+    bgObj: [["🛋️", .25], ["🐈", .7], ["🪴", 1.2], ["📚", 1.6]] },
+  { name: "かざんの くに", e: "🌋", where: "だいどころ", letter: "お",
+    sky: ["#ff9a6b", "#5a1f2e"], tile: ["#e9e2d6", "#b9ab98"], plat: "#555",
+    build: function () { var g = mk(104);
+      fill(g, 0, 15, 10, 11, "#"); fill(g, 16, 18, 10, 11, "L"); fill(g, 19, 37, 10, 11, "#");
+      coins(g, 16, 19, 7); put(g, 26, 9, "E");
+      put(g, 31, 9, "G"); fill(g, 30, 36, 3, 3, "="); coins(g, 31, 35, 2);
+      fill(g, 38, 40, 10, 11, "L"); fill(g, 41, 55, 10, 11, "#"); put(g, 45, 9, "S");
+      fill(g, 48, 51, 7, 7, "="); coins(g, 48, 51, 6); put(g, 53, 9, "E");
+      fill(g, 56, 58, 10, 11, "L"); fill(g, 59, 74, 10, 11, "#"); put(g, 64, 9, "G"); fill(g, 63, 69, 3, 3, "="); coins(g, 63, 69, 2);
+      fill(g, 70, 72, 6, 6, "="); fill(g, 75, 79, 10, 11, "L"); fill(g, 74, 76, 7, 7, "="); fill(g, 80, 103, 10, 11, "#");
+      put(g, 77, 9, "c"); put(g, 86, 9, "E"); coins(g, 90, 94, 9); put(g, 83, 9, "F"); put(g, 100, 9, "K"); put(g, 3, 9, "F"); return g; },
+    friends: [["🐜🔥", "ここは <b>かざんの くに</b>！ あかく ひかる ところは <b>コンロ</b> だ。<br>さわると「あちち！」って もどされちゃうぞ。<br>🍞 トースターの うえに のると、ポーン！と とびあがれる"],
+              ["🫕😴", "わしは なべの せんにん。ぐつぐつ… <br>このさきに まほうの もじが あるよ。ふたつめの <b>「お」</b> じゃ"]],
+    bgObj: [["🍳", .3], ["🫖", .8], ["🥘", 1.3], ["🧂", 1.7]] },
+  { name: "うみの おうこく", e: "🛁", where: "おふろ", letter: "き",
+    sky: ["#bfe9ff", "#5bb2e6"], tile: ["#f4f7fb", "#c7d3e0"], plat: "#ffd34d",
+    build: function () { var g = mk(104);
+      fill(g, 0, 19, 6, 11, "#"); fill(g, 20, 83, 6, 11, "W"); fill(g, 20, 83, 11, 11, "#");
+      fill(g, 30, 33, 9, 10, "#"); fill(g, 44, 47, 8, 10, "#"); fill(g, 58, 61, 9, 10, "#"); fill(g, 70, 73, 8, 10, "#");
+      coins(g, 24, 28, 9); coins(g, 36, 41, 8); coins(g, 50, 55, 10); coins(g, 64, 68, 8); coins(g, 76, 81, 9);
+      put(g, 46, 7, "S"); fill(g, 84, 103, 6, 11, "#");
+      coins(g, 38, 41, 5); put(g, 16, 5, "F"); put(g, 89, 5, "F"); put(g, 100, 5, "K");
+      put(g, 54, 9, "E"); return g; },
+    friends: [["🦆👑", "わたくしは アヒルの じょおう。ようこそ <b>うみの おうこく</b> へ！<br>みずの なかでは <b>ジャンプを なんども</b> おすと およげますわ。<br>ふかい ところの きらきらも わすれずに"],
+              ["🦆💖", "まあ、よく およぎきりましたわね！<br>みっつめの もじは <b>「き」</b>。いさましい ゆうしゃに あげますわ"]],
+    bgObj: [["🧴", .3], ["🧽", .8], ["🦆", 1.2], ["🫧", 1.6]] },
+  { name: "おもちゃの しろ", e: "🏰", where: "こどもべや", letter: "く",
+    sky: ["#c9b6ff", "#6c4fd1"], tile: ["#ff7b7b", "#c94f4f"], plat: "#4fa3ff",
+    build: function () { var g = mk(100);
+      fill(g, 0, 21, 10, 11, "#"); put(g, 12, 9, "B"); fill(g, 14, 18, 4, 4, "="); coins(g, 14, 18, 3);
+      fill(g, 25, 44, 10, 11, "#"); fill(g, 22, 24, 10, 10, "B"); fill(g, 22, 24, 11, 11, ".");
+      fill(g, 28, 30, 8, 9, "#"); fill(g, 32, 34, 6, 9, "#"); put(g, 37, 9, "E"); fill(g, 39, 41, 8, 9, "#");
+      put(g, 43, 9, "S"); fill(g, 45, 49, 10, 11, "."); fill(g, 45, 48, 8, 8, "=");
+      fill(g, 50, 70, 10, 11, "#"); put(g, 55, 9, "B"); fill(g, 54, 60, 3, 3, "="); coins(g, 54, 60, 2);
+      put(g, 62, 9, "E"); fill(g, 66, 68, 8, 9, "#"); fill(g, 71, 74, 10, 11, "."); put(g, 70, 9, "B");
+      fill(g, 75, 99, 10, 11, "#"); fill(g, 78, 80, 8, 9, "#"); fill(g, 82, 84, 6, 9, "#"); fill(g, 86, 99, 5, 9, "#");
+      coins(g, 88, 92, 4); put(g, 90, 4, "F"); put(g, 97, 4, "K"); put(g, 2, 9, "F"); return g; },
+    friends: [["🤖", "ピピ！ ここは <b>おもちゃの しろ</b>。🟢 の トランポリンで おおきく はねられるよ。<br>てっぺんで チリリが まってる。ピピピ！"],
+              ["🧚😢", "…きちゃったの？ ゆびわは ここに あるよ。<br>さいごの もじを とったら、おはなし しよう"]],
+    bgObj: [["🧸", .3], ["🚂", .8], ["🪀", 1.2], ["🎈", 1.6]] }
+];
+
+/* ---------- ゲーム ---------- */
+var cv = $("cv"), cx = cv.getContext("2d");
+var game = { on: false };
+window.__chiisana = function () { return game; }; // テスト用
+var keys = { l: 0, r: 0, j: 0 }, jumpEdge = false;
+function hold(id, k) {
+  var b = $(id);
+  function dn(e) { e.preventDefault(); actx(); keys[k] = 1; b.classList.add("on"); if (k === "j") jumpEdge = true; }
+  function up(e) { keys[k] = 0; b.classList.remove("on"); }
+  b.addEventListener("pointerdown", dn); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("pointerleave", up);
+}
+hold("bL", "l"); hold("bR", "r"); hold("bJ", "j");
+addEventListener("keydown", function (e) {
+  if (!game.on) return;
+  if (e.key === "ArrowLeft") keys.l = 1; else if (e.key === "ArrowRight") keys.r = 1;
+  else if (e.key === " " || e.key === "ArrowUp") { if (!keys.j) jumpEdge = true; keys.j = 1; e.preventDefault(); }
+});
+addEventListener("keyup", function (e) { if (e.key === "ArrowLeft") keys.l = 0; else if (e.key === "ArrowRight") keys.r = 0; else if (e.key === " " || e.key === "ArrowUp") keys.j = 0; });
+
+function fit() { cv.width = innerWidth; cv.height = innerHeight; }
+addEventListener("resize", fit);
+
+function startLevel(i) {
+  var L = LEVELS[i]; fit();
+  game = { on: true, lv: i, L: L, g: L.build(), p: null, ents: [], coins: 0, total: 0, cam: 0, talkIdx: 0, paused: false, done: false, msg: "", msgT: 0, t: 0, puffs: [] };
+  var g = game.g;
+  for (var r = 0; r < ROWS; r++) for (var c = 0; c < g[r].length; c++) {
+    var ch = g[r][c];
+    if (ch === "c") game.total++;
+    if (ch === "E") { game.ents.push({ x: c, y: r, vx: -1.5, dead: 0, sw: g[r + 1] && g[r + 1][c] === "W" || g[r][c] === "W" }); g[r][c] = "."; }
+  }
+  var sy = 0; while (sy < ROWS - 1 && !solid(g[sy + 1][1])) sy++;
+  game.p = { x: 1, y: sy, vx: 0, vy: 0, w: .7, h: .9, on: false, face: 1, cp: { x: 1, y: sy }, inW: false };
+  game.fr = []; var fi = 0;
+  for (r = 0; r < ROWS; r++) for (c = 0; c < g[r].length; c++) if (g[r][c] === "F") game.fr.push({ x: c, y: r });
+  game.fr.sort(function (a, b) { return a.x - b.x; }); game.fr.forEach(function (f, k) { f.d = L.friends[k] || L.friends[0]; f.seen = 0; });
+  show(null); $("game").classList.add("on"); $("mapBtn").style.display = ""; bgm(S.snd, i);
+  hud(); last = 0; requestAnimationFrame(loop);
+}
+function hud() { $("hudL").textContent = game.L.e + " " + game.L.name; $("hudR").textContent = "✨ " + game.coins + " / " + game.total; }
+function tile(x, y) { var r = Math.floor(y), c = Math.floor(x); if (r < 0) return "."; if (r >= ROWS) return "."; var row = game.g[r]; if (!row || c < 0 || c >= row.length) return "#"; return row[c]; }
+function wallT(ch) { return ch === "#" || ch === "B" || ch === "G"; } // 「=」は よこから すりぬけられる
+function solid(ch) { return ch === "#" || ch === "=" || ch === "B" || ch === "G"; }
+function say(txt) { game.msg = txt; game.msgT = 1.6; }
+function talk(d) {
+  game.paused = true; keys.l = keys.r = keys.j = 0;
+  $("talkWho").textContent = d[0]; $("talkTxt").innerHTML = d[1]; $("talk").classList.add("on"); sfx.talk();
+}
+$("talkOk").onclick = function () { $("talk").classList.remove("on"); game.paused = false; last = 0; if (game.afterTalk) { var f = game.afterTalk; game.afterTalk = null; f(); } else requestAnimationFrame(loop); };
+
+function respawn(why) {
+  var p = game.p; p.x = p.cp.x; p.y = p.cp.y; p.vx = p.vy = 0; say(why);
+}
+var last = 0;
+function loop(t) {
+  if (!game.on || game.paused || game.done) return;
+  var dt = last ? Math.min(.033, (t - last) / 1000) : .016; last = t; game.t += dt;
+  step(dt); draw();
+  requestAnimationFrame(loop);
+}
+function step(dt) {
+  var p = game.p, g = game.g;
+  var inW = tile(p.x + p.w / 2, p.y + p.h / 2) === "W";
+  if (inW && !p.inW) { sfx.splash(); say("ドボーン！ およごう！"); }
+  if (!inW && p.inW && p.vy < 0) { p.vy = Math.min(p.vy, -10); say("ザバーン！"); }
+  p.inW = inW;
+  var acc = keys.r - keys.l, spd = inW ? 4.5 : 7;
+  p.vx += (acc * spd - p.vx) * Math.min(1, dt * (p.on ? 14 : 6));
+  if (acc) p.face = acc;
+  if (jumpEdge) {
+    if (inW) { p.vy = -7.5; sfx.splash(); }
+    else if (p.on || p.coyote > 0) { p.vy = -16; p.on = false; p.coyote = 0; sfx.jump(); }
+  }
+  jumpEdge = false;
+  if (!keys.j && p.vy < -6 && !inW) p.vy += 60 * dt; // みじかい ジャンプ
+  p.vy += (inW ? 12 : 40) * dt; if (inW) p.vy = Math.min(p.vy, 3.5); p.vy = Math.min(p.vy, 22);
+  p.coyote = p.on ? .1 : Math.max(0, (p.coyote || 0) - dt);
+  // よこ
+  p.x += p.vx * dt;
+  if (p.vx > 0 && (wallT(tile(p.x + p.w, p.y + .05)) || wallT(tile(p.x + p.w, p.y + p.h - .05)))) { p.x = Math.floor(p.x + p.w) - p.w - .001; p.vx = 0; }
+  if (p.vx < 0 && (wallT(tile(p.x, p.y + .05)) || wallT(tile(p.x, p.y + p.h - .05)))) { p.x = Math.floor(p.x) + 1.001; p.vx = 0; }
+  if (p.x < 0) p.x = 0;
+  // たて
+  p.y += p.vy * dt; p.on = false;
+  if (p.vy > 0) {
+    var fy = p.y + p.h, l = tile(p.x + .05, fy), r = tile(p.x + p.w - .05, fy);
+    var wasAbove = (fy - p.vy * dt) <= Math.floor(fy) + .05;
+    if ((solid(l) || solid(r)) && (wasAbove || (l !== "=" && r !== "="))) {
+      p.y = Math.floor(fy) - p.h; p.vy = 0; p.on = true;
+      if (l === "B" || r === "B") { p.vy = -22; p.on = false; sfx.boing(); say("ボヨーン！"); puff(p.x, p.y + p.h, "⭐"); }
+      if (l === "G" || r === "G") { p.vy = -24; p.on = false; sfx.boing(); say("ポーン！ ポップコーンみたい！"); puff(p.x, p.y + p.h, "🍿"); }
+    }
+  } else if (p.vy < 0) {
+    if (solid(tile(p.x + .05, p.y)) && tile(p.x + .05, p.y) !== "=" || solid(tile(p.x + p.w - .05, p.y)) && tile(p.x + p.w - .05, p.y) !== "=") {
+      p.y = Math.floor(p.y) + 1; p.vy = 0;
+    }
+  }
+  // とくべつな ブロック
+  [[p.x + .1, p.y + .1], [p.x + p.w - .1, p.y + .1], [p.x + .1, p.y + p.h - .1], [p.x + p.w - .1, p.y + p.h - .1], [p.x + .1, p.y + p.h + .05], [p.x + p.w - .1, p.y + p.h + .05]].forEach(function (pt, k) {
+    var r = Math.floor(pt[1]), c = Math.floor(pt[0]); if (r < 0 || r >= ROWS || !g[r]) return; var ch = g[r][c];
+    if (k < 4 && ch === "c") { g[r][c] = "."; game.coins++; sfx.coin(); hud(); puff(c, r, "✨"); }
+    if (ch === "L") { sfx.hot(); respawn(["あちちちち！", "コンロは あついよ〜！", "おしりが ポップコーンに なるところ！"][Math.floor(Math.random() * 3)]); }
+    if (k < 4 && ch === "S" && (p.cp.x !== c)) { p.cp = { x: c, y: r - .5 }; say("🚩 チェックポイント！"); sfx.coin(); }
+    if (k < 4 && ch === "K") { g[r][c] = "."; winLevel(); }
+  });
+  if (p.y > ROWS + 1) { sfx.bonk(); respawn(game.lv === 0 ? "ひゅ〜… ソファの すきまに おちちゃった！" : "おっとっと！ もういちど！"); }
+  // てき
+  game.ents.forEach(function (e) {
+    if (e.dead) { e.dead -= dt; return; }
+    var nx = e.x + e.vx * dt, ahead = e.vx > 0 ? nx + .9 : nx;
+    var floor = tile(ahead, e.y + 1.05), wall = tile(ahead, e.y + .5);
+    if (solid(wall) || (!solid(floor) && floor !== "W" && tile(ahead, e.y + .5) !== "W")) e.vx = -e.vx; else e.x = nx;
+    if (p.x + p.w > e.x + .1 && p.x < e.x + .9 && p.y + p.h > e.y + .15 && p.y < e.y + .9) {
+      if (p.vy > 2 && p.y + p.h < e.y + .6) { e.dead = 999; p.vy = -11; sfx.boing(); say(game.lv === 2 ? "ぷくぷく〜！ おさかな にげた" : game.lv === 3 ? "ガシャン！ ロボット ねんね" : "はっくしょん！"); puff(e.x, e.y, "💨"); }
+      else { p.vx = (p.x < e.x ? -6 : 6); p.vy = -6; sfx.bonk(); say("ぽよん！ おしかえされた"); }
+    }
+  });
+  // なかま
+  cx.fillStyle = "#000";
+  game.fr.forEach(function (f) { if (!f.seen && Math.abs(p.x - f.x) < 1.6 && Math.abs(p.y - f.y) < 2.5) { f.seen = 1; talk(f.d); } });
+  game.puffs.forEach(function (q) { q.t -= dt; q.y -= dt; }); game.puffs = game.puffs.filter(function (q) { return q.t > 0; });
+  if (game.msgT > 0) game.msgT -= dt;
+}
+function puff(x, y, e) { game.puffs.push({ x: x, y: y, e: e, t: .8 }); }
+
+function draw() {
+  var W = cv.width, H = cv.height, L = game.L, g = game.g;
+  var T = Math.min((H - 40) / ROWS, W / 10); T = Math.max(24, T);
+  var oy = H - T * ROWS - Math.min(130, H * .12); if (oy > 60) oy = Math.max(60, oy);
+  oy = Math.min(oy, H - T * ROWS);
+  var p = game.p, viewW = W / T, gw = g[0].length;
+  game.cam += ((p.x - viewW * .4) - game.cam) * .12; game.cam = Math.max(0, Math.min(gw - viewW, game.cam));
+  var sx = game.cam;
+  var grd = cx.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, L.sky[0]); grd.addColorStop(1, L.sky[1]); cx.fillStyle = grd; cx.fillRect(0, 0, W, H);
+  // おおきな けしき（ちいさい ぼくから みた きょだいな もの）
+  cx.textAlign = "center"; cx.textBaseline = "middle"; cx.globalAlpha = .35;
+  L.bgObj.forEach(function (o, k) { var bx = ((k * W * .55 + 200) - sx * T * .3) % (W * 2.2); if (bx < -W * .6) bx += W * 2.2; cx.font = (T * 7) + "px serif"; cx.fillText(o[0], bx, oy + T * 5.5); });
+  cx.globalAlpha = 1;
+  if (game.lv === 1) { for (var k = 0; k < 6; k++) { cx.fillStyle = "rgba(255,255,255," + (.08 + .05 * Math.sin(game.t * 2 + k)) + ")"; cx.beginPath(); cx.arc(((k * 160 + game.t * 20) % W), oy + T * (4 - (game.t * .6 + k) % 4), T * 1.2, 0, 7); cx.fill(); } }
+  if (game.lv === 2) { for (k = 0; k < 10; k++) { cx.strokeStyle = "rgba(255,255,255,.5)"; cx.beginPath(); cx.arc(((k * 97 - sx * T * .5) % W + W) % W, (H - (game.t * 40 + k * 70) % H), 6 + k % 3 * 4, 0, 7); cx.stroke(); } }
+  cx.fillStyle = "#000"; var c0 = Math.floor(sx), c1 = Math.ceil(sx + viewW) + 1;
+  cx.font = (T * .8) + "px serif";
+  for (var r = 0; r < ROWS; r++) for (var c = c0; c < c1 && c < gw; c++) {
+    var ch = g[r][c], X = (c - sx) * T, Y = oy + r * T;
+    if (ch === "#") { cx.fillStyle = (r > 0 && g[r - 1][c] !== "#") ? L.tile[0] : L.tile[1]; cx.fillRect(X, Y, T + 1, T + 1); if (g[r - 1] && g[r - 1][c] !== "#") { cx.fillStyle = "rgba(255,255,255,.3)"; cx.fillRect(X, Y, T + 1, T * .15); } }
+    else if (ch === "=") { cx.fillStyle = L.plat; cx.fillRect(X, Y, T + 1, T * .45); cx.fillStyle = "rgba(255,255,255,.25)"; cx.fillRect(X, Y, T + 1, T * .1); }
+    else if (ch === "L") { var fl = .6 + .4 * Math.sin(game.t * 6 + c); cx.fillStyle = "#3a3a3a"; cx.fillRect(X, Y, T + 1, T + 1); cx.fillStyle = "rgba(255," + Math.floor(80 + 80 * fl) + ",30,1)"; cx.fillRect(X, Y, T + 1, T * .35); if (r === 10 || g[r - 1][c] !== "L") cx.fillText("🔥", X + T / 2, Y - T * .3 + Math.sin(game.t * 8 + c) * 3); }
+    else if (ch === "W") { cx.fillStyle = "rgba(60,150,230,.55)"; cx.fillRect(X, Y, T + 1, T + 1); if (g[r - 1] && g[r - 1][c] !== "W") { cx.fillStyle = "rgba(255,255,255,.6)"; cx.fillRect(X, Y + Math.sin(game.t * 3 + c) * 3, T + 1, 4); } }
+    else if (ch === "B") { cx.fillStyle = "#3bc46a"; cx.fillRect(X + 2, Y + T * .4, T - 4, T * .6); cx.fillStyle = "#9cf0b6"; cx.fillRect(X + 2, Y + T * .4, T - 4, T * .15); }
+    else if (ch === "G") { cx.fillStyle = "#000"; cx.fillText("🍞", X + T / 2, Y + T / 2); }
+    else if (ch === "c") { cx.fillStyle = "#000"; cx.fillText("✨", X + T / 2, Y + T / 2 + Math.sin(game.t * 4 + c) * 3); }
+    else if (ch === "S") { cx.fillStyle = "#000"; cx.fillText(p.cp.x === c ? "🚩" : "🏳️", X + T / 2, Y + T / 2); }
+    else if (ch === "K") { cx.save(); cx.shadowColor = "#fff6a0"; cx.shadowBlur = 20; cx.fillStyle = "#ffd25e"; cx.beginPath(); cx.arc(X + T / 2, Y + T / 2 + Math.sin(game.t * 3) * 4, T * .55, 0, 7); cx.fill(); cx.restore(); cx.fillStyle = "#7a3b00"; cx.font = "bold " + (T * .7) + "px sans-serif"; cx.fillText(L.letter, X + T / 2, Y + T / 2 + Math.sin(game.t * 3) * 4); cx.font = (T * .8) + "px serif"; }
+    if (ch === "W" && r === 11) { cx.fillStyle = L.tile[1]; cx.fillRect(X, Y, T + 1, T + 1); }
+  }
+  // なかま
+  cx.fillStyle = "#000";
+  game.fr.forEach(function (f) { var X = (f.x - sx) * T + T / 2, Y = oy + f.y * T + T / 2; cx.font = (T * 1.1) + "px serif"; cx.fillText(Array.from(f.d[0])[0] === "🐜" ? "🐜" : f.d[0].slice(0, 2), X, Y + Math.sin(game.t * 2 + f.x) * 2); if (!f.seen) { cx.font = (T * .5) + "px sans-serif"; cx.fillText("💬", X + T * .5, Y - T * .7); } });
+  // てき
+  game.ents.forEach(function (e) { if (e.dead) return; var em = game.lv === 2 ? "🐟" : game.lv === 3 ? "🤖" : game.lv === 1 ? "🪳" : "🌫️"; cx.font = (T * .9) + "px serif"; var X = (e.x - sx) * T + T / 2, Y = oy + e.y * T + T / 2; cx.save(); cx.translate(X, Y); if (e.vx > 0) cx.scale(-1, 1); cx.fillText(em, 0, Math.sin(game.t * 8 + e.x) * 2); cx.restore(); });
+  // ぼく
+  var X = (p.x - sx) * T + p.w * T / 2, Y = oy + p.y * T + p.h * T / 2;
+  cx.save(); cx.translate(X, Y); if (p.face < 0) cx.scale(-1, 1);
+  if (!p.on && !p.inW) cx.rotate(.1);
+  cx.fillStyle = "#000"; cx.font = (T * 1.05) + "px serif"; cx.fillText(p.inW ? "🏊" : "🧒", 0, (p.on && Math.abs(p.vx) > .5) ? -Math.abs(Math.sin(game.t * 14)) * 4 : 0); cx.restore();
+  game.puffs.forEach(function (q) { cx.globalAlpha = q.t / .8; cx.font = (T * .7) + "px serif"; cx.fillText(q.e, (q.x - sx) * T + T / 2, oy + q.y * T); }); cx.globalAlpha = 1;
+  if (game.msgT > 0) { cx.font = "bold " + Math.max(18, T * .5) + "px sans-serif"; cx.lineWidth = 5; cx.strokeStyle = "#3b2a1a"; cx.strokeText(game.msg, W / 2, oy + T * 1.5); cx.fillStyle = "#fff"; cx.fillText(game.msg, W / 2, oy + T * 1.5); }
+}
+
+function winLevel() {
+  game.done = true; sfx.win(); bgm(false);
+  var lv = game.lv; S.clear[lv] = 1; S.best[lv] = Math.max(S.best[lv] || 0, game.coins); save();
+  setTimeout(function () {
+    $("game").classList.remove("on"); game.on = false;
+    if (lv === 3) story("ending", function () { openMap(); });
+    else openMap("まほうの もじ「" + LEVELS[lv].letter + "」を てに いれた！ ✨ " + game.coins + " / " + game.total);
+  }, 900);
+}
+
+function openMap(msg) {
+  game.on = false; $("game").classList.remove("on"); bgm(false); $("mapBtn").style.display = "none";
+  show("sMap");
+  $("word").innerHTML = LEVELS.map(function (L, i) { return "<span>" + (S.clear[i] ? L.letter : "？") + "</span>"; }).join(" ");
+  var box = $("levels"); box.innerHTML = "";
+  LEVELS.forEach(function (L, i) {
+    var lock = i > 0 && !S.clear[i - 1];
+    var b = document.createElement("button");
+    b.className = "lv" + (S.clear[i] ? " clear" : "") + (lock ? " lock" : "");
+    b.innerHTML = '<span class="e">' + (lock ? "🔒" : L.e) + "</span><b>" + (i + 1) + ". " + L.name + "</b><span>（" + L.where + "）</span><span>" + (S.clear[i] ? "✓ もじ「" + L.letter + "」 ✨" + S.best[i] : "") + "</span>";
+    b.onclick = function () { actx(); startLevel(i); };
+    box.appendChild(b);
+  });
+  if (msg) { var m = document.createElement("p"); m.className = "lead"; m.style.color = "#ffd25e"; m.textContent = msg; box.parentNode.insertBefore(m, box); setTimeout(function () { m.remove(); }, 4000); }
+  if (S.clear[3]) { var e = document.createElement("button"); e.className = "big sub"; e.textContent = "📖 エンディングを もういちど"; e.onclick = function () { story("ending", function () { openMap(); }); }; box.appendChild(e); }
+}
+$("mapBtn").onclick = function () { openMap(); };
+$("newBtn").onclick = function () { actx(); S.clear = {}; S.best = {}; save(); story("intro", function () { openMap(); }); };
+$("contBtn").onclick = function () { actx(); openMap(); };
+})();
+</script>
+</body>
+</html>
