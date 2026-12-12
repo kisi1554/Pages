@@ -109,10 +109,40 @@
     ];
   }
 
+  // ---------- スーパーわざ（ゲージ MAX で 1かい。↓↘→↓↘→ ＋ P か K） ----------
+  function supers(ch) {
+    const lib = M.library(ch);
+    const st = lib.stance, cr = lib.crouch;
+    const base = { cmd: "SA", btn: "PK", sup: true, trail: true };
+    if (ch.id === "kaito") return Object.assign(base, { name: "かぐつち れっぱ", desc: "きょだいな ほのおの たま（5ヒット）",
+      su: 10, ac: 2, rec: 34, inv: 14,
+      windup: over(st, { torso: add(-14), head: add(6), mood: "shout", armF: { u: -50, f: 20, h: "open" }, armN: { u: -60, f: 10, h: "open" }, legF: { t: 52, s: 8, f: 94 }, legN: { t: -44, s: -46, f: 62 } }),
+      strike: over(st, { torso: add(20), head: add(4), mood: "shout", armF: { u: 92, f: 94, h: "open", ha: 60 }, armN: { u: 86, f: 86, h: "open", ha: 110 }, legF: { t: 66, s: 14, f: 95 }, legN: { t: -54, s: -62, f: 58 } }),
+      proj: { kind: "fire", v: 430, dmg: 62, r: 36, hits: 5, iv: 4, x: 80, y: 115, push: 30, big: true } });
+    if (ch.id === "zain") return Object.assign(base, { name: "ハリケーン・ホーダ", desc: "まわりながら とっしんする れんぞく げり",
+      su: 8, ac: 40, rec: 24, inv: 12, dmg: 52, kd: true, launch: 620, hits: 6, iv: 6, push: 18,
+      box: { x: 46, y: 105, r: 48 },
+      dash: { v: 430, t0: 6, t1: 46 }, spin: { a: -Math.PI * 6, t0: 8, t1: 48 },
+      windup: over(cr, { torso: add(-14), legN: { t: 40, s: -50, f: 90 } }),
+      strike: over(ch.special, {}) });
+    if (ch.id === "suiren") return Object.assign(base, { name: "ひょうてん れんげ", desc: "こおりの はなと たかく まいあがる（むてき）",
+      su: 5, ac: 26, inv: 16, dmg: 44, kd: true, launch: 720, hits: 6, iv: 4, landDur: 24,
+      box: { x: 36, y: 140, r: 58 },
+      jump: { at: 5, vy: 960, vx: 130 }, spin: { a: Math.PI * 4, t0: 5, t1: 34 },
+      windup: over(cr, { torso: add(10), armF: { u: 30, f: 60, h: "open" }, armN: { u: -20, f: 40, h: "open" } }),
+      strike: over(st, { torso: -4, head: -16, mood: "shout", armF: { u: 172, f: 178, h: "open", ha: 180 }, armN: { u: 156, f: 172, h: "open", ha: 170 }, legF: { t: 46, s: -10, f: 120 }, legN: { t: -4, s: -24, f: 130 } }) });
+    return Object.assign(base, { name: "らいじん れんげき", desc: "いなずまの れんぞく ひざげり",
+      su: 6, ac: 30, rec: 22, inv: 12, dmg: 58, kd: true, launch: 640, hits: 5, iv: 6, push: 16,
+      limb: "legN", joint: "knee", r: 28,
+      dash: { v: 520, t0: 4, t1: 34 },
+      windup: over(lib.dash, {}),
+      strike: over(st, { torso: 8, head: -6, mood: "shout", armF: { u: 120, f: 150 }, armN: { u: 110, f: 140 }, legN: { t: 128, s: -10, f: 140 }, legF: { t: -6, s: -24, f: 100 } }) });
+  }
+
   // ---------- データを つくる（つよさ ごと） ----------
   const cache = new Map();
   function table(ch) {
-    if (!cache.has(ch.id)) cache.set(ch.id, { defs: defs(ch), built: {} });
+    if (!cache.has(ch.id)) cache.set(ch.id, { defs: defs(ch).concat([supers(ch)]), built: {} });
     return cache.get(ch.id);
   }
   function get(ch, cmd, str) {
@@ -122,7 +152,7 @@
     if (!d) return null;
     const s = SCALE[str];
     const m = {
-      sp: true, cmd, str: "H", btnStr: str, key: "sp." + cmd, name: d.name, desc: d.desc, btn: d.btn,
+      sp: true, sup: !!d.sup, cmd, str: "H", btnStr: str, key: "sp." + cmd, name: d.name, desc: d.desc, btn: d.btn,
       su: f(d.su), ac: f(d.ac), rec: f(d.rec || 0),
       dmg: Math.round((d.dmg || 0) * s.dmg), hs: f(26), bs: f(18), push: d.push || 150, stop: 11,
       lv: d.lv || "mid", kd: !!d.kd, launch: d.launch || 0,
@@ -137,8 +167,8 @@
     };
     if (d.proj) {
       const P = d.proj;
-      m.proj = { kind: P.kind, v: P.v * s.v, r: P.r, hits: P.hits, iv: f(P.iv || 10), x: P.x, y: P.y, tall: !!P.tall };
-      m.projHit = { sp: true, str: "H", dmg: Math.round(P.dmg * s.dmg), hs: f(22), bs: f(16), push: 120, stop: 9, lv: "mid", kd: false, hits: P.hits };
+      m.proj = { kind: P.kind, v: P.v * s.v, r: P.r, hits: P.hits, iv: f(P.iv || 10), x: P.x, y: P.y, tall: !!P.tall, big: !!P.big };
+      m.projHit = { sp: true, sup: !!d.sup, str: "H", dmg: Math.round(P.dmg * s.dmg), hs: f(22), bs: f(16), push: P.push || 120, stop: 9, lv: "mid", kd: false, kdLast: !!d.sup, hits: P.hits };
     }
     T.built[key] = m;
     return m;
@@ -165,8 +195,13 @@
     return null;
   }
   function list(ch) {
-    return table(ch).defs.map((d) => ({ cmd: d.cmd, btn: d.btn, name: d.name, desc: d.desc, arrows: CMD[d.cmd].arrows }));
+    return table(ch).defs.filter((d) => d.cmd !== "SA").map((d) => ({ cmd: d.cmd, btn: d.btn, name: d.name, desc: d.desc, arrows: CMD[d.cmd].arrows }));
   }
 
-  window.FighterSpecials = { get, detect, list, CMD };
+  // ↓↘→↓↘→（2かい）＋ ボタン
+  const SUPER_SEQ = [[2], [3], [6], [2], [3], [6]];
+  function detectSuper(hist, now) { return match(hist, SUPER_SEQ, now, 0.9); }
+  function superOf(ch) { const d = table(ch).defs.find((x) => x.cmd === "SA"); return { name: d.name, desc: d.desc, arrows: "↓↘→↓↘→" }; }
+
+  window.FighterSpecials = { get, detect, detectSuper, superOf, list, CMD };
 })();

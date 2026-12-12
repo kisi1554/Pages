@@ -4,6 +4,7 @@
  *  STEP3: パンチ・キック（じゃく／ちゅう／きょう）、あたり はんてい、ガード、コンボ、ダウン
  *  STEP4: ひっさつわざ（コマンド にゅうりょく）、とびどうぐ、むてき、かんたん ひっさつ（SP）
  *  STEP5: たいせん（Training.start(p1, p2, { mode: "vs", level })）: ラウンド・タイマー・K.O.・CPU の あたま
+ *  STEP6: スーパーわざ（ゲージ MAX で ↓↘→↓↘→＋ボタン / SA）と なげ（ちかくで TH = じゃくP＋じゃくK）
  */
 (function () {
   "use strict";
@@ -17,7 +18,8 @@
   const JUMP_V = 720;
   const PUSH = 74;             // からだの はば（かさならない）
   const CPU_MODES = [["stand", "たってる"], ["crouch", "しゃがむ"], ["guard", "ガード"], ["attack", "こうげき"], ["walk", "うろうろ"], ["jump", "ぴょんぴょん"]];
-  const KEYBTN = { u: "LP", i: "MP", o: "HP", j: "LK", k: "MK", l: "HK", p: "SP" };
+  const KEYBTN = { u: "LP", i: "MP", o: "HP", j: "LK", k: "MK", l: "HK", p: "SP", y: "TH", h: "SA" };
+  const SG_MAX = 1000;
   const SPX = window.FighterSpecials;
 
   // ---------- にゅうりょく ----------
@@ -63,6 +65,7 @@
       this.hp = 1000; this.combo = 0; this.comboDmg = 0; this.lastHitT = 0;
       this.atk = null; this.react = null;
       this.hist = []; this.landDur = 0; this.ghosts = [];
+      this.sg = 0; this.thr = null; this.heldBy = null;
       this.defMul = 1 - (ch.stats.guard - 3) * 0.06;
       this.powMul = 1 + (ch.stats.power - 3) * 0.08;
     }
@@ -106,7 +109,50 @@
       this.atk = { m, t: 0, hit: false, connected: false, n: 0, nextT: 0, air: false, spawned: false };
       this.setState("special"); this.vx = 0; this.crouching = false; this.guard = false; this.rot = 0;
       this.label = m.name;
+      if (!m.sup) this.sg = Math.min(SG_MAX, this.sg + 30);
       g.special(this, m, easy);
+    }
+    // ---- なげ ----
+    startThrow(g) {
+      this.setState("throw"); this.vx = 0; this.atk = null; this.crouching = false; this.guard = false;
+      this.thr = { got: false, tried: false, back: this.holdBack, gt: 0, done: false };
+      this.label = "なげ";
+      SFX.noise(0.08, 1200, 2600, 1.2, 0.1);
+      void g;
+    }
+    throwable() {
+      if (this.y !== 0 || this.ko) return false;
+      if (["idle", "walk", "crouch", "attack", "land", "dash", "throw"].includes(this.state)) return true;
+      if (this.state === "special") { const a = this.atk; return !!a && !a.air && a.t >= a.m.inv; }
+      return false;
+    }
+    updThrow(dt, opp, g) {
+      const th = this.thr;
+      if (!th) { this.setState("idle"); return; }
+      if (!th.tried && this.t >= 5 / 60) {
+        th.tried = true;
+        if (opp && opp.throwable() && Math.abs(opp.x - this.x) < 105) {
+          th.got = true; th.gt = this.t;
+          opp.setState("held"); opp.heldBy = this; opp.atk = null; opp.vx = 0; opp.pv = 0; opp.rot = 0; opp.thr = null;
+          opp.face = -this.face;
+          this.label = "つかんだ！";
+          SFX.noise(0.1, 600, 300, 1, 0.3, "lowpass"); SFX.blip(200, 0.08, "square", 0.08);
+        } else this.label = "なげ しっぱい";
+      }
+      if (th.got) {
+        const k = this.t - th.gt;
+        if (opp.state === "held" && opp.heldBy === this) opp.x = this.x + this.face * 66;
+        if (k > 0.32 && !th.done) { th.done = true; if (opp.state === "held") g.throwHit(this, opp, th.back); }
+        if (k > 0.62) { this.thr = null; this.setState("idle"); }
+      } else if (this.t > 0.5) { this.thr = null; this.setState("idle"); }
+    }
+    // ---- スーパーわざ ----
+    canSuper() {
+      if (this.sg < SG_MAX) return false;
+      if (this.grounded() || (this.state === "land" && !this.landDur)) return true;
+      if (this.canCancelSp()) return true;
+      const a = this.atk;
+      return !!(a && this.state === "special" && a.connected && !a.air && !a.m.sup && !a.m.proj);
     }
     // コンボ: あてた あと、つよい ボタンで キャンセル（じゃく→ちゅう→きょう）
     canCancel(btn) {
@@ -139,6 +185,30 @@
       // こうげき かいし（すぐ だせない ときは すこし のあいだ おぼえておく ＝ さきいれ）
       if (!btn && this.buf && game.T - this.buf.t < 0.2) btn = this.buf.b;
       this.buf = null;
+      // なげぬけ（つかまれて すぐ なげ ボタン）
+      if (this.state === "held") { if (btn === "TH" && this.t < 0.26) game.tech(this); btn = null; }
+      // じゃくP＋じゃくK を ほぼ どうじ → なげ
+      if ((btn === "LK" || btn === "LP") && this.state === "attack" && this.atk && this.atk.t < 0.08 && this.atk.m.str === "L" && this.atk.m.btn !== btn) btn = "TH";
+      if (btn === "TH") {
+        const free = this.grounded() || (this.state === "land" && !this.landDur) || (this.state === "attack" && this.atk && this.atk.t < 0.08 && this.atk.m.str === "L");
+        if (free) this.startThrow(game);
+        else if (["attack", "hit", "block", "dash", "wake", "land"].includes(this.state)) this.buf = { b: "TH", t: game.T };
+        btn = null;
+      }
+      // スーパーわざ（ゲージ MAX）: SA ボタン か ↓↘→↓↘→＋ボタン
+      if (btn && btn !== "SP" && this.sg >= SG_MAX && (btn === "SA" || SPX.detectSuper(this.hist, game.T))) {
+        if (this.canSuper()) {
+          const free = this.grounded() || (this.state === "land" && !this.landDur);
+          if (!free) game.flashCancel = 0.12;
+          this.sg = 0; this.supT = game.T;
+          this.startSpecial(SPX.get(this.ch, "SA", "M"), game, btn === "SA");
+          btn = null; this.bufT0 = 0;
+        }
+      }
+      if (btn === "SA") {
+        if (this.sg >= SG_MAX && ["attack", "special", "hit", "block", "squat", "dash", "bdash", "wake", "land"].includes(this.state)) this.buf = { b: "SA", t: game.T };
+        btn = null;
+      }
       if (btn) {
         const freeNow = this.grounded() || (this.state === "land" && !this.landDur);
         const sp = this.specialFor(btn, inp, game);
@@ -217,6 +287,8 @@
           if (this.t > (this.landDur || 0.09)) { this.landDur = 0; this.setState("idle"); }
           break;
         case "special": this.updSpecial(dt, game); break;
+        case "throw": this.updThrow(dt, opp, game); break;
+        case "held": if (this.t > 1.2) { this.heldBy = null; this.setState("idle"); } break;
         case "attack": {
           const a = this.atk; a.t += dt;
           const m = a.m;
@@ -342,6 +414,13 @@
           else { tgt = m.strike; rate = 2; if (a.t > m.su + m.ac + m.rec * 0.4) { tgt = lib.stance; rate = 12; } }
           this.label = m.name; break;
         }
+        case "throw": {
+          const th = this.thr, P = throwPoses(this.ch);
+          if (!th || !th.got || this.t - th.gt < 0.3) { tgt = P.grab; rate = 40; }
+          else { tgt = th.back ? P.back : P.toss; rate = 30; }
+          break;
+        }
+        case "held": tgt = lib.hitMid; rate = 30; this.label = "つかまれた！"; break;
         case "hit": tgt = this.react.pose; rate = 40; this.label = "いたっ！"; break;
         case "block": tgt = this.react.pose; rate = 40; this.label = this.react.low ? "しゃがみ ガード" : "ガード"; break;
         case "knock": tgt = lib.knock; rate = 18; this.label = "ふっとび"; break;
@@ -382,6 +461,19 @@
       return Object.assign(this.world(S, p), { r: a.m.r });
     }
   }
+  // なげの ポーズ（つかむ → まえへ なげる / うしろへ なげる）
+  const TPOSE = new Map();
+  function throwPoses(ch) {
+    if (TPOSE.has(ch.id)) return TPOSE.get(ch.id);
+    const st = M.library(ch).stance, add = MV.add;
+    const P = {
+      grab: MV.over(st, { torso: add(14), head: add(4), armF: { u: 88, f: 96, h: "open" }, armN: { u: 76, f: 90, h: "open" }, legF: { t: 52, s: 8, f: 94 }, legN: { t: -40, s: -40, f: 64 } }),
+      toss: MV.over(st, { torso: add(30), head: add(10), mood: "shout", armF: { u: 120, f: 150, h: "open" }, armN: { u: 108, f: 140, h: "open" }, legF: { t: 64, s: 10, f: 94 }, legN: { t: -54, s: -58, f: 60 } }),
+      back: MV.over(st, { torso: -30, head: -14, mood: "shout", armF: { u: -70, f: -100, h: "open" }, armN: { u: -50, f: -80, h: "open" }, legF: { t: 20, s: -6, f: 94 }, legN: { t: -30, s: -40, f: 70 } }),
+    };
+    TPOSE.set(ch.id, P);
+    return P;
+  }
   const lerpP = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
 
   // ---------- あたった とき ----------
@@ -412,6 +504,8 @@
       g.spark(sx, sy, "block", m.str);
       SFX.blip(1400, 0.05, "square", 0.06, 0.8); SFX.noise(0.06, 3000, 2000, 2, 0.15);
       g.popup(def, chip ? "ガード！ -" + chip : "ガード！", "#9fdcff");
+      if (!m.sup) att.sg = Math.min(SG_MAX, att.sg + Math.round(m.dmg * 0.25));
+      def.sg = Math.min(SG_MAX, def.sg + 8);
     } else {
       // ヒット
       def.combo = (def.combo || 0) + 1;
@@ -421,6 +515,8 @@
       def.comboDmg = (def.comboDmg || 0) + dmg;
       def.lastHitT = g.T;
       att.combo = def.combo; att.comboDmg = def.comboDmg; att.comboT = g.T;
+      if (!m.sup) att.sg = Math.min(SG_MAX, att.sg + Math.round(m.dmg * 0.55));
+      def.sg = Math.min(SG_MAX, def.sg + Math.round(dmg * 0.35));
       const kd = m.sp ? kdNow : m.kd;
       if (kd || def.state === "air" || def.state === "knock" || def.y > 0) {
         def.setState("knock"); def.atk = null; def.rot = 0;
@@ -498,9 +594,9 @@
   // ---------- たいせん の CPU（あたまで かんがえる） ----------
   // react = きづくまでの じかん、guard = ガードする かくりつ、aa = たいくう、combo = れんけい、punish = すきに はんげき
   const LEVELS = [
-    { name: "よわい", react: 0.45, guard: 0.2, aa: 0.1, combo: 0.1, punish: 0.15, think: 0.5, aggro: 0.35, fb: 0.25 },
-    { name: "ふつう", react: 0.27, guard: 0.5, aa: 0.45, combo: 0.45, punish: 0.45, think: 0.32, aggro: 0.5, fb: 0.45 },
-    { name: "つよい", react: 0.15, guard: 0.82, aa: 0.8, combo: 0.8, punish: 0.85, think: 0.2, aggro: 0.6, fb: 0.6 },
+    { name: "よわい", react: 0.45, guard: 0.2, aa: 0.1, combo: 0.1, punish: 0.15, think: 0.5, aggro: 0.35, fb: 0.25, tech: 0.08, thr: 0.05 },
+    { name: "ふつう", react: 0.27, guard: 0.5, aa: 0.45, combo: 0.45, punish: 0.45, think: 0.32, aggro: 0.5, fb: 0.45, tech: 0.3, thr: 0.1 },
+    { name: "つよい", react: 0.15, guard: 0.82, aa: 0.8, combo: 0.8, punish: 0.85, think: 0.2, aggro: 0.6, fb: 0.6, tech: 0.55, thr: 0.16 },
   ];
   const POKES = [["MK", 1], ["LK", 1], ["LP", 0], ["MP", 0], ["MK", 0], ["HP", 0], ["HK", 0], ["HK", 1]];
   function cpuAI(me, op, g, dt, L) {
@@ -511,6 +607,14 @@
     const fb = SPX.get(me.ch, "236", "M");
     const hasFb = fb && !!fb.proj;
     const R1 = Math.random;
+    const full = me.sg >= SG_MAX;
+
+    // 0) つかまれた → なげぬけ（つよい ほど できる）
+    if (me.state === "held") {
+      if (c.held !== me.heldBy) { c.held = me.heldBy; c.techDo = R1() < L.tech; }
+      if (c.techDo && me.t > 0.08) { c.techDo = false; return { x: 0, y: 0, btn: "TH" }; }
+      return { x: 0, y: 0 };
+    } else c.held = null;
 
     // 1) ガード: あいての こうげき・とびどうぐ が くる
     const proj = g.projs.find((p) => p.owner === op && Math.sign(me.x - p.x) === Math.sign(p.vx) && Math.abs(me.x - p.x) < 300);
@@ -540,7 +644,7 @@
     // 3) れんけい: ふつうの わざが あたったら ひっさつわざ に つなぐ
     if (me.state === "attack" && me.atk && me.atk.connected && c.combo !== me.atk) {
       c.combo = me.atk;
-      if (R1() < L.combo) return { x: 0, y: 0, btn: R1() < 0.5 || hasFb ? "SP" : "HP" };
+      if (R1() < L.combo) return { x: 0, y: 0, btn: full && R1() < 0.7 ? "SA" : R1() < 0.5 || hasFb ? "SP" : "HP" };
     }
 
     // 4) はんげき: あいての すき
@@ -565,7 +669,9 @@
     if (c.t <= 0 && free) {
       c.t = L.think * (0.6 + R1() * 0.8);
       const r = R1();
-      if (d > 300) {
+      if (full && R1() < 0.12 && (d < 200 || me.ch.id === "kaito")) { btn = "SA"; c.x = 0; c.y = 0; }
+      else if (d < 95 && op.throwable() && r < L.thr) { btn = "TH"; c.x = 0; c.y = 0; }
+      else if (d > 300) {
         if (hasFb && c.fbT <= 0 && r < L.fb) { btn = "SP"; c.x = 0; c.y = 0; c.fbT = 2.2 - L.fb * 1.5 + R1(); }
         else if (r < 0.06 + L.aggro * 0.05) { c.x = toward; c.y = -1; c.jumpAtk = true; }
         else { c.x = R1() < 0.8 ? toward : 0; c.y = 0; }
@@ -601,7 +707,7 @@
         for (const c of projCircles(p)) {
           const h = hurts.find((q) => Math.hypot(q.x - c.x, q.y - c.y) < q.r + c.r);
           if (h) {
-            applyHit(p.owner, def, p.m, (c.x + h.x) / 2, (c.y + h.y) / 2, Math.sign(p.vx), g, false);
+            applyHit(p.owner, def, p.m, (c.x + h.x) / 2, (c.y + h.y) / 2, Math.sign(p.vx), g, !!p.m.kdLast && p.hits === 1);
             p.hits--; p.cool = p.iv;
             if (p.hits <= 0) { p.dead = true; g.burst(p, 18); }
             break;
@@ -645,9 +751,9 @@
     root.innerHTML = `
       <canvas class="tr-cv"></canvas>
       <div class="tr-hud">
-        <div class="tr-bar p1"><div class="nm"></div><div class="hp"><u></u><i></i></div><div class="wins"></div></div>
+        <div class="tr-bar p1"><div class="nm"></div><div class="hp"><u></u><i></i></div><div class="sg"><i></i><em>SA</em></div><div class="wins"></div></div>
         <div class="tr-time">∞<small>TRAINING</small></div>
-        <div class="tr-bar p2"><div class="nm"></div><div class="hp"><u></u><i></i></div><div class="wins"></div></div>
+        <div class="tr-bar p2"><div class="nm"></div><div class="hp"><u></u><i></i></div><div class="sg"><i></i><em>SA</em></div><div class="wins"></div></div>
       </div>
       <div class="tr-top">
         <button class="tr-back">← もどる</button>
@@ -669,15 +775,18 @@
         <span>パンチ: U じゃく ・ I ちゅう ・ O きょう</span><span>キック: J じゃく ・ K ちゅう ・ L きょう</span>
         <span>あてたら つよい ボタンで つなげて コンボ！</span>
         <span>P キー（SP）で かんたん ひっさつ</span>
+        <span>ゲージ MAX で H キー（スーパーわざ）／ Y で なげ</span>
       </div>
       <div class="tr-waza"></div>
       <div class="tr-banner p1"></div><div class="tr-banner p2"></div>
-      <div class="tr-call"></div><div class="tr-vs"></div><div class="tr-result"></div>
+      <div class="tr-cutin"></div><div class="tr-call"></div><div class="tr-vs"></div><div class="tr-result"></div>
       <div class="tr-combo"></div>
       <div class="tr-pad" aria-label="じゅうじキー"><div class="knob"></div>
         <span class="ar u">▲</span><span class="ar d">▼</span><span class="ar l">◀</span><span class="ar r">▶</span></div>
       <div class="tr-btns">
-        <button data-b="SP" class="sp"><span>かんたん</span><b>ひっさつ SP</b></button>
+        <button data-b="TH" class="pill th"><b>なげ</b></button>
+        <button data-b="SP" class="pill sp"><b>SP</b><span>ひっさつ</span></button>
+        <button data-b="SA" class="pill sa"><b>スーパー</b></button>
         <button data-b="LP" class="p">じゃく<b>P</b></button><button data-b="MP" class="p">ちゅう<b>P</b></button><button data-b="HP" class="p">きょう<b>P</b></button>
         <button data-b="LK" class="k">じゃく<b>K</b></button><button data-b="MK" class="k">ちゅう<b>K</b></button><button data-b="HK" class="k">きょう<b>K</b></button>
       </div>
@@ -779,9 +888,18 @@
     root.querySelector(".tr-waza").innerHTML =
       `<b>${game.p1.ch.name} の ひっさつわざ</b>` +
       SPX.list(game.p1.ch).map((w) => `<div class="w"><i>${w.arrows}<em class="${w.btn.toLowerCase()}">${BT[w.btn]}</em></i><strong>${w.name}</strong><small>${w.desc}</small></div>`).join("") +
+      (() => { const su = SPX.superOf(game.p1.ch); return `<div class="w sup"><i>${su.arrows}<em class="pk">P か K</em></i><strong>${su.name}</strong><small>ゲージ MAX で 1かい。${su.desc}</small></div>`; })() +
+      `<div class="w"><i>ちかくで<em class="th">なげ</em></i><strong>なげ</strong><small>ガード にも きく。←＋なげ で うしろへ。つかまれたら すぐ なげ で ぬける</small></div>` +
       `<p>みぎ むき の とき。ひだり むき では ← → が ぎゃく。<br>じゃく・ちゅう・きょう で はやさ と つよさ が かわる。<br><b>SP</b>ボタン: そのまま → ${SPX.CMD["236"].arrows} の わざ ／ ↓＋SP → ${SPX.CMD["623"].arrows} ／ ←＋SP → ${SPX.CMD["214"].arrows}</p>`;
   }
 
+  function showCutin(f, m, easy) {
+    const c = root.querySelector(".tr-cutin");
+    c.className = "tr-cutin " + (f === game.p1 ? "p1" : "p2");
+    c.style.setProperty("--bc", f.ch.aura); c.style.setProperty("--bc2", f.ch.aura2);
+    c.innerHTML = `<div class="st"><small>${easy ? "スーパー ボタン" : "↓↘→↓↘→ ＋ ボタン"} ・ SUPER ART</small><b>${m.name}</b><span>${f.ch.name}</span></div>`;
+    void c.offsetWidth; c.classList.add("show");
+  }
   function showBanner(f, m, easy) {
     const b = root.querySelector(".tr-banner." + (f === game.p1 ? "p1" : "p2"));
     b.style.setProperty("--bc", f.ch.aura); b.style.setProperty("--bc2", f.ch.aura2);
@@ -1035,6 +1153,20 @@
     }
     ctx.restore();
   }
+  function drawSuperRays(g) {
+    const f = g.freeze.f, k = g.freeze.t / g.freeze.dur, q = W2S(g, f.x, f.y + 110);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.translate(q.x, q.y); ctx.rotate(g.freeze.t * 0.8);
+    const L = Math.max(W, H);
+    for (let i = 0; i < 18; i++) {
+      ctx.rotate(TAU / 18);
+      ctx.fillStyle = R.util.alpha(i % 2 ? f.ch.aura : f.ch.aura2, 0.22 * (1 - k * 0.5));
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L, -L * 0.06); ctx.lineTo(L, L * 0.06); ctx.fill();
+    }
+    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 160 * g.sc);
+    gr.addColorStop(0, R.util.alpha("#ffffff", 0.7)); gr.addColorStop(0.3, R.util.alpha(f.ch.aura, 0.5)); gr.addColorStop(1, R.util.alpha(f.ch.aura, 0));
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, 160 * g.sc, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
   function drawFlash(g) {
     if (!g.flash || g.flash.t > 0.3) return;
     const k = g.flash.t / 0.3, f = g.flash.f;
@@ -1089,6 +1221,14 @@
     const tm = root.querySelector(".tr-time");
     const th = g.vs ? `${Math.ceil(g.vs.timer)}<small>ROUND ${g.vs.round}</small>` : "∞<small>TRAINING</small>";
     if (tm.dataset.h !== th) { tm.innerHTML = th; tm.dataset.h = th; tm.classList.toggle("low", !!g.vs && g.vs.timer < 10.5); }
+    [g.p1, g.p2].forEach((f, i) => {
+      const sg = bars[i].querySelector(".sg"), w = (f.sg / 10).toFixed(1) + "%";
+      const ii = sg.querySelector("i"); if (ii.style.width !== w) ii.style.width = w;
+      const full = f.sg >= SG_MAX;
+      if (sg.classList.contains("full") !== full) { sg.classList.toggle("full", full); sg.querySelector("em").textContent = full ? "MAX" : "SA"; }
+    });
+    const saB = root.querySelector(".tr-btns .sa"), rd = g.p1.sg >= SG_MAX;
+    if (saB.classList.contains("ready") !== rd) saB.classList.toggle("ready", rd);
     if (g.vs) bars.forEach((b, i) => {
       const wh = [0, 1].map((k) => `<i class="${k < g.vs.wins[i] ? "on" : ""}"></i>`).join("");
       const we = b.querySelector(".wins");
@@ -1135,7 +1275,9 @@
     }
   }
   function resetRound(g) {
+    const s1 = g.p1.sg, s2 = g.p2.sg; // ゲージは つぎの ラウンドへ もちこす
     g.p1 = new Fighter(g.p1.ch, -140, 1); g.p2 = new Fighter(g.p2.ch, 140, -1);
+    g.p1.sg = s1; g.p2.sg = s2;
     g.projs = []; g.glow = []; g.sparks = []; g.slow = 1; g.stop = 0; g.camX = 0;
     const v = g.vs; v.timer = 99; v.said = {}; v.win = null; v.wT = 0;
   }
@@ -1156,7 +1298,7 @@
         break;
       }
       case "fight": {
-        v.timer = Math.max(0, v.timer - dt);
+        if (!g.freeze) v.timer = Math.max(0, v.timer - dt);
         const k1 = g.p1.hp <= 0, k2 = g.p2.hp <= 0;
         if (k1 || k2) {
           if (k1) koFighter(g.p1, g.p2);
@@ -1240,7 +1382,12 @@
     const live = !vsOn || g.vs.phase === "fight"; // たいせん では ファイト！ の あいだ だけ うごかせる
     const in1 = live ? readInput() : { x: 0, y: 0 };
     let b1 = takeBtn(); if (!live) b1 = null;
-    if (g.stop > 0) {
+    if (g.freeze) {
+      // スーパーわざ の えんしゅつ（みんな とまる）
+      g.freeze.t += dtr; if (g.freeze.t > g.freeze.dur) g.freeze = null;
+      if (b1) btnQ.unshift({ b: b1, t: performance.now() });
+      g.T -= dt; // じかんも とめる
+    } else if (g.stop > 0) {
       // ヒットストップ（あたった しゅんかん すこし とまる）
       g.stop -= dt; if (b1) btnQ.unshift({ b: b1, t: performance.now() });
     } else {
@@ -1258,6 +1405,7 @@
     // れんしゅう なので たいりょくは すこし たつと もどる
     for (const f of [g.p1, g.p2]) {
       if (!vsOn && g.T - f.lastHitT > 1.6 && FREE.includes(f.state)) f.hp = Math.min(1000, f.hp + 900 * dt);
+      if (!vsOn && g.T - (f.supT || -9) > 1.2 && FREE.includes(f.state)) f.sg = Math.min(SG_MAX, f.sg + 700 * dt); // れんしゅう では ゲージも もどる
       f.hpLag = f.hpLag == null ? f.hp : f.hpLag > f.hp ? Math.max(f.hp, f.hpLag - (g.T - f.lastHitT > 0.5 ? 600 * dt : 0)) : f.hp;
     }
     // おしあい
@@ -1305,6 +1453,11 @@
     // こうげき している ほうを てまえに
     const front = (f) => (f.atk ? 2 : 0) + (f.state === "air" ? 1 : 0);
     const order = front(g.p2) > front(g.p1) ? [g.p1, g.p2] : [g.p2, g.p1];
+    if (g.dim > 0) {
+      if (!g.freeze) g.dim = Math.max(0, g.dim - dtr * 1.4);
+      ctx.fillStyle = `rgba(4,4,16,${g.dim})`; ctx.fillRect(-20, -20, W + 40, H + 40);
+      if (g.freeze) drawSuperRays(g);
+    }
     drawFlash(g);
     for (const f of order) drawGhosts(f, g);
     for (const f of order) drawFighter(f, g);
@@ -1328,7 +1481,7 @@
       mode: opts.mode || "training", level: opts.level || 0, slow: 1,
       vs: opts.mode === "vs" ? { round: 1, wins: [0, 0], timer: 99, phase: "vs", pt: 0, said: {} } : null,
       camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
-      sparks: [], stop: 0, btnLog: [], showBox: false, projs: [], glow: [], flash: null, dtv: 0,
+      sparks: [], stop: 0, btnLog: [], showBox: false, projs: [], glow: [], flash: null, dtv: 0, freeze: null, dim: 0,
       cpuMode: CPU_MODES.some((m) => m[0] === load("cpu", "stand")) ? load("cpu", "stand") : "stand",
       spark(x, y, kind, str, ch) {
         this.sparks.push({ x, y, kind, s: str === "H" ? 1.5 : str === "M" ? 1.15 : 0.85, c: ch ? ch.aura : "#9fdcff", c2: ch ? ch.aura2 : "#ffffff", t: 0, life: 0.28, a: Math.random() * 6.28 });
@@ -1344,6 +1497,15 @@
       special(f, m, easy) {
         this.flash = { f, t: 0 };
         this.stop = Math.max(this.stop, 0.06);
+        if (m.sup) {
+          // スーパーわざ: がめんが くらくなって とまる
+          this.freeze = { f, t: 0, dur: 0.85 }; this.dim = 0.72;
+          showCutin(f, m, easy);
+          SFX.noise(0.9, 200, 3000, 0.8, 0.45); SFX.blip(110, 0.7, "sawtooth", 0.1, 3);
+          [784, 988, 1319].forEach((q, i) => setTimeout(() => SFX.blip(q, 0.18, "square", 0.07), 120 + i * 110));
+          if (f === this.p1) this.btnLog.push("★★");
+          return;
+        }
         showBanner(f, m, easy);
         SFX.blip(880, 0.08, "square", 0.08, 1.6); SFX.noise(0.3, 800, 3600, 1.4, 0.25);
         if (f === this.p1) this.btnLog.push("★");
@@ -1368,6 +1530,34 @@
           const w = f.world(S, j); x = w.x; y = w.y;
         }
         for (let i = 0; i < 2; i++) this.emit(x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, kind, -f.vx * 0.2);
+      },
+      // なげ が きまった
+      throwHit(att, def, back) {
+        def.combo = (def.combo || 0) + 1;
+        def.scaling = def.combo === 1 ? 1 : Math.max(0.5, (def.scaling || 1) * 0.88);
+        const dmg = Math.round(130 * att.powMul * def.defMul * def.scaling);
+        def.hp = Math.max(this.mode === "vs" ? 0 : 1, def.hp - dmg);
+        def.comboDmg = (def.comboDmg || 0) + dmg; def.lastHitT = this.T;
+        att.combo = def.combo; att.comboDmg = def.comboDmg; att.comboT = this.T;
+        att.sg = Math.min(SG_MAX, att.sg + 80); def.sg = Math.min(SG_MAX, def.sg + 50);
+        def.heldBy = null; def.setState("knock"); def.atk = null; def.rot = 0; def.pv = 0;
+        if (back) { def.x = att.x - att.face * 60; def.face = att.face; def.vx = -att.face * 260; }
+        else { def.vx = att.face * 260; def.face = -att.face; }
+        def.y = 40; def.vy = 460;
+        def.x = Math.max(-STAGE, Math.min(STAGE, def.x));
+        this.stop = Math.max(this.stop, 0.12);
+        this.spark(def.x, 110, "hit", "H", att.ch); this.popup(def, String(dmg), "#fff"); this.shake(10);
+        SFX.noise(0.3, 1500, 120, 0.8, 0.5, "lowpass"); SFX.blip(80, 0.2, "triangle", 0.2, 0.5);
+      },
+      // なげぬけ
+      tech(def) {
+        const att = def.heldBy; if (!att) return;
+        def.heldBy = null; att.thr = null;
+        att.setState("idle"); def.setState("idle");
+        att.pv = -att.face * 300; def.pv = att.face * 300;
+        this.spark((att.x + def.x) / 2, 120, "block", "H");
+        this.popup(def, "なげぬけ！", "#ffd84a");
+        SFX.blip(1200, 0.08, "square", 0.07); SFX.noise(0.12, 3000, 1500, 1.5, 0.2);
       },
       burst(p, n) { for (let i = 0; i < n; i++) { this.emit(p.x, p.y + (p.tall ? 20 : 0), p.kind, (Math.random() - 0.5) * 400); } },
     };
