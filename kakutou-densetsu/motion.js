@@ -10,7 +10,7 @@
     const arm = (a) => ({ u: a.u, f: a.f, ha: a.ha == null ? a.f : a.ha, h: a.h || "fist" });
     const leg = (l) => ({ t: l.t, s: l.s, f: l.f == null ? 90 : l.f });
     return {
-      torso: p.torso || 0, head: p.head || 0, px: p.px || 0, mood: p.mood || "fierce",
+      torso: p.torso || 0, head: p.head || 0, px: p.px || 0, lift: p.lift || 0, mood: p.mood || "fierce",
       armF: arm(p.armF), armN: arm(p.armN), legF: leg(p.legF), legN: leg(p.legN),
     };
   }
@@ -20,6 +20,7 @@
     cur.torso = L(cur.torso, tgt.torso || 0, k);
     cur.head = L(cur.head, tgt.head || 0, k);
     cur.px = L(cur.px, tgt.px || 0, k);
+    cur.lift = L(cur.lift || 0, tgt.lift || 0, k);
     cur.mood = tgt.mood || "fierce";
     for (const a of ["armF", "armN"]) {
       const c = cur[a], t = tgt[a];
@@ -97,6 +98,21 @@
         legF: { t: 40, s: -10, f: 110 }, legN: { t: -6, s: -44, f: 90 },
       }),
     };
+    // やられ（ダメージ）
+    lib.hitHigh = Object.assign(clone(b), { torso: b.torso - 20, head: b.head - 24, mood: "shout",
+      armF: { u: 14, f: 70, h: b.armF.h }, armN: { u: -14, f: 50, h: b.armN.h },
+      legF: { t: b.legF.t - 8, s: b.legF.s + 6, f: 96 }, legN: { t: b.legN.t - 4, s: b.legN.s - 8, f: 70 } });
+    lib.hitMid = Object.assign(clone(b), { torso: b.torso + 30, head: b.head + 18, mood: "shout",
+      armF: { u: 36, f: 80, h: b.armF.h }, armN: { u: 22, f: 64, h: b.armN.h },
+      legF: { t: b.legF.t - 12, s: b.legF.s + 4, f: 96 }, legN: { t: b.legN.t - 8, s: b.legN.s - 6, f: 70 } });
+    lib.hitC = Object.assign(clone(lib.crouch), { torso: b.torso - 4, head: b.head - 20, mood: "shout",
+      armF: { u: 20, f: 70, h: b.armF.h }, armN: { u: -10, f: 50, h: b.armN.h } });
+    lib.knock = Object.assign(clone(b), { torso: -48, head: -36, mood: "shout",
+      armF: { u: -120, f: -150, h: "open" }, armN: { u: -100, f: -130, h: "open" },
+      legF: { t: 70, s: 40, f: 120 }, legN: { t: 36, s: 14, f: 110 } });
+    lib.down = Object.assign(clone(b), { torso: -86, head: -96, mood: "shout", lift: 9,
+      armF: { u: -40, f: -70, h: "open" }, armN: { u: -20, f: -40, h: "open" },
+      legF: { t: 84, s: 94, f: 170 }, legN: { t: 78, s: 88, f: 160 } });
     if (fem) { lib.tuck.legF.t -= 6; lib.crouch.torso -= 2; }
     for (const k in lib) lib[k] = clone(lib[k]);
     cache.set(ch.id, lib);

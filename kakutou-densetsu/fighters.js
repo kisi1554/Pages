@@ -152,7 +152,7 @@
     let dy = 0;
     if (!pose.air) {
       const low = Math.max(legF.ankle.y, legN.ankle.y, legF.toe.y - 3, legN.toe.y - 3);
-      dy = -(low + 6);
+      dy = -(low + 6) - (pose.lift || 0);
     } else dy = pose.air;
     const S = { B, t, u, r, pelvis, hipF, hipN, legF, legN, chest, shF, shN, armF, armN, neckBase, headC, headAng: ha, tp };
     shiftAll(S, dy);

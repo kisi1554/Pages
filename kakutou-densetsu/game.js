@@ -1,6 +1,7 @@
-/* かくとう でんせつ — れんしゅう モード（STEP2: うごき）
+/* かくとう でんせつ — れんしゅう モード
  *  Training.start(p1, p2) / Training.stop()
- *  あるく・ジャンプ（たて／まえ／うしろ）・しゃがみ・ガード・ダッシュ・バックダッシュ
+ *  STEP2: あるく・ジャンプ・しゃがみ・ガード・ダッシュ
+ *  STEP3: パンチ・キック（じゃく／ちゅう／きょう）、あたり はんてい、ガード、コンボ、ダウン
  */
 (function () {
   "use strict";
@@ -13,11 +14,19 @@
   const GRAV = 2100;
   const JUMP_V = 720;
   const PUSH = 74;             // からだの はば（かさならない）
-  const CPU_MODES = [["stand", "たってる"], ["walk", "うろうろ"], ["jump", "ぴょんぴょん"], ["mimic", "まねっこ"]];
+  const CPU_MODES = [["stand", "たってる"], ["crouch", "しゃがむ"], ["guard", "ガード"], ["attack", "こうげき"], ["walk", "うろうろ"], ["jump", "ぴょんぴょん"]];
+  const KEYBTN = { u: "LP", i: "MP", o: "HP", j: "LK", k: "MK", l: "HK" };
 
   // ---------- にゅうりょく ----------
   const keys = new Set();
   const pad = { x: 0, y: 0 };  // タッチの じゅうじキー
+  const btnQ = [];             // おした ボタン（すこし のあいだ おぼえておく）
+  function pressBtn(b) { btnQ.push({ b, t: performance.now() }); }
+  function takeBtn() {
+    const now = performance.now();
+    while (btnQ.length && now - btnQ[0].t > 110) btnQ.shift();
+    return btnQ.length ? btnQ.shift().b : null;
+  }
   function readInput() {
     let x = 0, y = 0;
     if (keys.has("ArrowLeft") || keys.has("a")) x -= 1;
@@ -29,16 +38,18 @@
   }
 
   // ---------- ファイター ----------
+  const MV = window.FighterMoves;
+  const FREE = ["idle", "walk", "crouch"];
   class Fighter {
     constructor(ch, x, face) {
       this.ch = ch;
       this.lib = M.library(ch);
-      this.x = x; this.y = 0; this.vx = 0; this.vy = 0;
+      this.x = x; this.y = 0; this.vx = 0; this.vy = 0; this.pv = 0;
       this.face = face;
       this.state = "idle"; this.t = 0;
       this.pose = M.clone(this.lib.stance);
       this.walkPh = 0; this.walkDir = 0;
-      this.guard = false;
+      this.guard = false; this.crouching = false;
       this.jumpDir = 0; this.rot = 0;
       this.lastIn = { x: 0, y: 0 };
       this.tap = { dir: 0, t: -1, released: true };
@@ -46,14 +57,41 @@
       this.walkF = 118 + sp * 12; this.walkB = 92 + sp * 9;
       this.jumpX = 170 + sp * 10;
       this.label = "";
+      this.hp = 1000; this.combo = 0; this.comboDmg = 0; this.lastHitT = 0;
+      this.atk = null; this.react = null;
+      this.defMul = 1 - (ch.stats.guard - 3) * 0.06;
+      this.powMul = 1 + (ch.stats.power - 3) * 0.08;
     }
     setState(s) { this.state = s; this.t = 0; }
-    grounded() { return ["idle", "walk", "crouch"].includes(this.state); }
+    grounded() { return FREE.includes(this.state); }
+    // あいてを おびやかして いるか（ちかくで こうげき ちゅう）
+    threat() { return this.state === "attack" || (this.state === "air" && this.atk); }
+    invuln() { return ["down", "wake"].includes(this.state); }
 
-    // inp は がめんの むき（x: -1 ひだり / 1 みぎ）
-    update(dt, inp, opp, game) {
+    startAttack(btn, g) {
+      const pos = this.state === "air" ? "j" : this.crouching ? "cr" : "st";
+      const m = MV.get(this.ch, pos + "." + btn);
+      if (!m) return;
+      this.atk = { m, t: 0, hit: false, connected: false };
+      if (pos !== "j") { this.setState("attack"); this.vx = 0; }
+      else this.rot = 0;
+      SFX.noise(0.09 + (m.str === "H" ? 0.06 : 0), m.kick ? 900 : 1400, m.kick ? 2800 : 3600, 1.2, 0.12); // ブン
+      this.label = m.name;
+      void g;
+    }
+    // コンボ: あてた あと、つよい ボタンで キャンセル（じゃく→ちゅう→きょう）
+    canCancel(btn) {
+      if (!this.atk || this.state !== "attack" || !this.atk.connected) return false;
+      const a = this.atk;
+      if (a.t > a.m.su + a.m.ac + a.m.rec * 0.7) return false;
+      return MV.ORDER[btn[0]] > MV.ORDER[a.m.str] || (a.m.str === "L" && btn[0] === "L");
+    }
+
+    // inp は がめんの むき（x: -1 ひだり / 1 みぎ）、btn は こんかい おした ボタン
+    update(dt, inp, opp, game, btn) {
       this.t += dt;
       const fwd = inp.x * this.face; // 1 = まえ（あいての ほう）、-1 = うしろ
+      this.holdBack = fwd < 0; this.holdDown = inp.y > 0;
       // ダッシュの 2かい おし
       let dashTrig = 0;
       if (inp.x !== 0 && this.lastIn.x !== inp.x && inp.y === 0) {
@@ -63,33 +101,54 @@
       if (inp.x === 0 && this.lastIn.x !== 0) this.tap.released = true;
       this.lastIn = inp;
 
+      // こうげき かいし（すぐ だせない ときは すこし のあいだ おぼえておく ＝ さきいれ）
+      if (!btn && this.buf && game.T - this.buf.t < 0.2) btn = this.buf.b;
+      this.buf = null;
+      if (btn) {
+        const usable = this.grounded() || this.state === "land" || this.canCancel(btn) || (this.state === "air" && !this.atk);
+        if (!usable && ["attack", "hit", "block", "squat", "dash", "bdash", "wake"].includes(this.state)) {
+          this.buf = { b: btn, t: (this.bufT0 = this.bufT0 && game.T - this.bufT0 < 0.2 ? this.bufT0 : game.T) };
+          btn = null;
+        } else this.bufT0 = 0;
+      }
+      if (btn) {
+        if (this.grounded() || this.state === "land") { this.crouching = inp.y > 0; this.startAttack(btn, game); }
+        else if (this.canCancel(btn)) { this.startAttack(btn, game); game.flashCancel = 0.12; }
+        else if (this.state === "air" && !this.atk) this.startAttack(btn, game);
+      }
+
       if (this.grounded()) {
-        if (opp && Math.abs(opp.x - this.x) > 2 && opp.y < 40) this.face = Math.sign(opp.x - this.x);
-        const near = opp && Math.abs(opp.x - this.x) < 200;
+        if (opp && Math.abs(opp.x - this.x) > 2 && opp.y < 40 && !opp.invuln()) this.face = Math.sign(opp.x - this.x);
+        const near = opp && Math.abs(opp.x - this.x) < 260;
+        const blockNow = fwd < 0 && near && opp.threat();
         if (inp.y < 0) {
           this.jumpDir = fwd; this.setState("squat"); this.vx = 0;
         } else if (inp.y > 0) {
           if (this.state !== "crouch") this.setState("crouch");
-          this.guard = fwd < 0; this.vx = 0;
+          this.crouching = true; this.guard = fwd < 0; this.vx = 0;
         } else if (dashTrig) {
           this.setState(dashTrig > 0 ? "dash" : "bdash");
           game.dust(this.x, 0, dashTrig > 0 ? -this.face : this.face, 6);
           SFX.dash();
+        } else if (blockNow) { // あいてが こうげき してきたら その ばで ガード
+          if (this.state !== "idle") this.setState("idle");
+          this.vx = 0; this.guard = true; this.crouching = false;
         } else if (fwd !== 0) {
           if (this.state !== "walk") this.setState("walk");
-          this.walkDir = fwd;
+          this.walkDir = fwd; this.crouching = false;
           this.vx = fwd > 0 ? this.walkF * this.face : -this.walkB * this.face;
           this.guard = fwd < 0 && near;
         } else {
           if (this.state !== "idle") this.setState("idle");
-          this.vx = 0; this.guard = false;
+          this.vx = 0; this.guard = false; this.crouching = false;
         }
+        if (this.state === "idle" || this.state === "walk") this.crouching = false;
       }
 
       switch (this.state) {
         case "squat":
           if (this.t > 0.07) {
-            this.setState("air"); this.vy = JUMP_V; this.vx = this.jumpDir * this.jumpX * this.face;
+            this.setState("air"); this.vy = JUMP_V; this.vx = this.jumpDir * this.jumpX * this.face; this.atk = null;
             game.dust(this.x, 0, 0, 5); SFX.jump();
           }
           break;
@@ -97,19 +156,43 @@
           this.vy -= GRAV * dt;
           this.y += this.vy * dt;
           const T = (2 * JUMP_V) / GRAV;
-          if (this.jumpDir !== 0) {
+          if (this.jumpDir !== 0 && !this.atk) {
             const k = Math.max(0, Math.min(1, (this.t - 0.1) / (T - 0.28)));
             const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
             this.rot = this.jumpDir * e * Math.PI * 2;
           } else this.rot = 0;
+          if (this.atk) this.atk.t += dt;
           if (this.y <= 0) {
-            this.y = 0; this.vy = 0; this.vx = 0; this.rot = 0;
+            this.y = 0; this.vy = 0; this.vx = 0; this.rot = 0; this.atk = null;
             this.setState("land"); game.dust(this.x, 0, 0, 8); SFX.land(); game.shake(3);
           }
           break;
         }
         case "land":
           if (this.t > 0.09) this.setState("idle");
+          break;
+        case "attack": {
+          const a = this.atk; a.t += dt;
+          const m = a.m;
+          this.vx = a.t < m.su + m.ac && m.step ? (m.step / (m.su + m.ac)) * this.face : 0;
+          if (a.t > m.su + m.ac + m.rec) { this.atk = null; this.setState(this.holdDown ? "crouch" : "idle"); }
+          break;
+        }
+        case "hit": case "block":
+          if (this.t > this.react.dur) { this.react = null; this.setState(this.holdDown ? "crouch" : "idle"); }
+          break;
+        case "knock":
+          this.vy -= GRAV * dt; this.y += this.vy * dt;
+          if (this.y <= 0) {
+            this.y = 0; this.vy = 0; this.vx = 0;
+            this.setState("down"); game.dust(this.x, 0, 0, 12); SFX.land(); game.shake(6);
+          }
+          break;
+        case "down":
+          if (this.t > 0.6) this.setState("wake");
+          break;
+        case "wake":
+          if (this.t > 0.32) this.setState("idle");
           break;
         case "dash": {
           const T = 0.28, k = this.t / T;
@@ -129,7 +212,10 @@
           if (Math.floor(this.walkPh / Math.PI) !== Math.floor((this.walkPh - dt * 9 * this.walkDir) / Math.PI)) SFX.step();
           break;
       }
-      this.x += this.vx * dt;
+      // コンボが おわったら リセット
+      if (FREE.includes(this.state) && this.combo) { this.combo = 0; this.comboDmg = 0; this.scaling = 1; }
+      this.pv *= Math.exp(-dt * 9);
+      this.x += (this.vx + this.pv) * dt;
       this.x = Math.max(-STAGE, Math.min(STAGE, this.x));
       this.animate(dt, game.T, opp);
     }
@@ -137,9 +223,11 @@
     animate(dt, T, opp) {
       const lib = this.lib;
       let tgt, rate = 20;
-      const near = opp && Math.abs(opp.x - this.x) < 200;
+      const near = opp && Math.abs(opp.x - this.x) < 260;
       switch (this.state) {
-        case "idle": tgt = R.animate(lib.stance, "stance", T, this.ch); this.label = "かまえ"; break;
+        case "idle":
+          if (this.guard) { tgt = lib.guardS; this.label = "ガード"; rate = 30; break; }
+          tgt = R.animate(lib.stance, "stance", T, this.ch); this.label = "かまえ"; break;
         case "walk":
           if (this.guard && near) { tgt = lib.guardS; this.label = "ガード"; }
           else { tgt = M.walk(this.ch, this.walkPh, this.walkDir, T); this.label = this.walkDir > 0 ? "まえに あるく" : "うしろに さがる"; }
@@ -147,23 +235,137 @@
         case "crouch": tgt = this.guard ? lib.guardC : lib.crouch; this.label = this.guard ? "しゃがみ ガード" : "しゃがみ"; rate = 28; break;
         case "squat": case "land": tgt = lib.squat; rate = 40; this.label = this.state === "land" ? "ちゃくち" : "ジャンプ"; break;
         case "air":
+          if (this.atk) {
+            const m = this.atk.m;
+            tgt = this.atk.t < m.su ? m.windup : m.strike; rate = 40; this.label = m.name; break;
+          }
           tgt = this.jumpDir !== 0 ? lib.tuck : this.vy > 120 ? lib.rise : this.vy > -200 ? lib.tuck : lib.fall;
           this.label = this.jumpDir > 0 ? "まえ ジャンプ" : this.jumpDir < 0 ? "うしろ ジャンプ" : "たて ジャンプ";
           rate = 16; break;
+        case "attack": {
+          const a = this.atk, m = a.m;
+          if (a.t < m.su) { tgt = m.windup; rate = 34; }
+          else if (a.t < m.su + m.ac) { tgt = m.strike; rate = 55; }
+          else { tgt = m.strike; rate = 2; if (a.t > m.su + m.ac + m.rec * 0.4) { tgt = this.crouching ? lib.crouch : lib.stance; rate = 12; } }
+          break;
+        }
+        case "hit": tgt = this.react.pose; rate = 40; this.label = "いたっ！"; break;
+        case "block": tgt = this.react.pose; rate = 40; this.label = this.react.low ? "しゃがみ ガード" : "ガード"; break;
+        case "knock": tgt = lib.knock; rate = 18; this.label = "ふっとび"; break;
+        case "down": tgt = lib.down; rate = 14; this.label = "ダウン"; break;
+        case "wake": tgt = lib.squat; rate = 14; this.label = "おきあがり"; break;
         case "dash": tgt = lib.dash; rate = 30; this.label = "ダッシュ"; break;
         case "bdash": tgt = lib.bdash; rate = 30; this.label = "バック ダッシュ"; break;
         default: tgt = lib.stance;
       }
       M.blend(this.pose, tgt, 1 - Math.exp(-dt * rate));
     }
+
+    // ---- あたり はんてい（ほねの いち から えん を つくる） ----
+    world(S, p) { return { x: this.x + p.x * this.face, y: this.y - p.y }; } // y は うえが プラス
+    hurtCircles() {
+      if (this.invuln()) return [];
+      const S = R.skeleton(this.ch, this.pose);
+      const L = [[S.headC, 15], [S.chest, 22], [lerpP(S.chest, S.pelvis, 0.5), 21], [S.pelvis, 20],
+        [S.legF.knee, 13], [S.legN.knee, 13], [S.legF.ankle, 11], [S.legN.ankle, 11],
+        [S.armF.elbow, 10], [S.armN.elbow, 10], [S.armF.wrist, 10], [S.armN.wrist, 10]];
+      return L.map(([p, r]) => Object.assign(this.world(S, p), { r }));
+    }
+    hitCircle() {
+      const a = this.atk;
+      if (!a || a.hit) return null;
+      if (a.t < a.m.su || a.t > a.m.su + a.m.ac) return null;
+      const S = R.skeleton(this.ch, this.pose);
+      const limb = S[a.m.limb];
+      const j = limb[a.m.joint] || limb.wrist || limb.ankle;
+      const prev = a.m.joint === "knee" ? limb.hip : a.m.joint === "ankle" ? limb.knee : limb.elbow;
+      const d = Math.hypot(j.x - prev.x, j.y - prev.y) || 1;
+      const p = { x: j.x + ((j.x - prev.x) / d) * 6, y: j.y + ((j.y - prev.y) / d) * 6 };
+      return Object.assign(this.world(S, p), { r: a.m.r });
+    }
+  }
+  const lerpP = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+
+  // ---------- あたった とき ----------
+  function resolveHit(att, def, g) {
+    const hb = att.hitCircle();
+    if (!hb) return;
+    const hurts = def.hurtCircles();
+    if (!hurts.some((c) => Math.hypot(c.x - hb.x, c.y - hb.y) < c.r + hb.r)) return;
+    const a = att.atk, m = a.m;
+    a.hit = true; a.connected = true;
+    const canBlock = (FREE.includes(def.state) || def.state === "block") && def.holdBack && def.y === 0;
+    const crouchB = def.holdDown;
+    const ok = canBlock && !(m.lv === "low" && !crouchB) && !(m.lv === "high" && crouchB);
+    const dirx = att.face;
+    const sx = hb.x, sy = hb.y;
+    g.stop = Math.max(g.stop, m.stop / 60);
+    if (ok) {
+      // ガード せいこう
+      def.react = { dur: m.bs, pose: crouchB ? def.lib.guardC : def.lib.guardS, low: crouchB };
+      def.setState("block"); def.vx = 0;
+      def.pv = dirx * m.push * 0.9;
+      const chip = 0;
+      def.hp -= chip;
+      g.spark(sx, sy, "block", m.str);
+      SFX.blip(1400, 0.05, "square", 0.06, 0.8); SFX.noise(0.06, 3000, 2000, 2, 0.15);
+      g.popup(def, "ガード！", "#9fdcff");
+    } else {
+      // ヒット
+      def.combo = (def.combo || 0) + 1;
+      def.scaling = def.combo === 1 ? 1 : Math.max(0.5, (def.scaling || 1) * 0.88);
+      const dmg = Math.round(m.dmg * att.powMul * def.defMul * def.scaling);
+      def.hp = Math.max(1, def.hp - dmg); // れんしゅう なので 0 には しない
+      def.comboDmg = (def.comboDmg || 0) + dmg;
+      def.lastHitT = g.T;
+      att.combo = def.combo; att.comboDmg = def.comboDmg; att.comboT = g.T;
+      if (m.kd || def.state === "air" || def.state === "knock" || def.y > 0) {
+        def.setState("knock"); def.atk = null; def.rot = 0;
+        def.vy = m.kd ? 380 : 460; def.vx = dirx * 150; def.pv = 0;
+        def.face = -dirx;
+      } else {
+        const crouched = def.state === "crouch" || def.holdDown && FREE.includes(def.state);
+        const high = sy > (crouched ? 90 : 135);
+        def.react = { dur: m.hs, pose: crouched ? def.lib.hitC : high ? def.lib.hitHigh : def.lib.hitMid };
+        def.setState("hit"); def.vx = 0; def.atk = null;
+        def.pv = dirx * m.push;
+      }
+      // かべぎわ では こうげき した ほうが はねかえる
+      if (Math.abs(def.x) > STAGE - 30) att.pv = -dirx * m.push * 0.7;
+      g.spark(sx, sy, "hit", m.str, att.ch);
+      g.popup(def, String(dmg), "#fff");
+      g.shake(m.str === "H" ? 9 : m.str === "M" ? 5 : 3);
+      const base = m.str === "H" ? 90 : m.str === "M" ? 130 : 180;
+      SFX.noise(0.16 + (m.str === "H" ? 0.1 : 0), 1800, 200, 0.9, 0.45, "lowpass");
+      SFX.blip(base, 0.12, "triangle", 0.18, 0.5);
+    }
   }
 
   // ---------- CPU（あいて） ----------
   function cpuInput(mode, me, p1, p1in, dt) {
-    const c = me.cpu || (me.cpu = { t: 0, x: 0, y: 0 });
-    c.t -= dt;
+    const c = me.cpu || (me.cpu = { t: 0, x: 0, y: 0, btnT: 1 });
+    c.t -= dt; c.btnT -= dt;
+    const toward = Math.sign(p1.x - me.x) || 1;
+    const back = -toward;
     if (mode === "stand") return { x: 0, y: 0 };
-    if (mode === "mimic") return { x: -p1in.x, y: p1in.y };
+    if (mode === "crouch") return { x: 0, y: 1 };
+    if (mode === "guard") {
+      // あいての わざに あわせて ただしく ガード
+      const low = p1.atk && p1.atk.m.lv === "low";
+      const crouchG = !(p1.y > 0 || (p1.atk && p1.atk.m.lv === "high")) && (low || p1.crouching);
+      return { x: back, y: crouchG ? 1 : 0 };
+    }
+    if (mode === "attack") {
+      const d = Math.abs(p1.x - me.x);
+      let btn = null;
+      if (c.btnT <= 0 && d < 190 && me.grounded()) {
+        btn = MV.BTNS[Math.floor(Math.random() * 6)];
+        c.y = Math.random() < 0.35 ? 1 : 0;
+        c.btnT = 0.7 + Math.random() * 0.9;
+      }
+      if (c.t <= 0) { c.x = d > 150 ? toward : Math.random() < 0.3 ? back : 0; c.t = 0.3 + Math.random() * 0.4; }
+      return { x: c.x, y: c.y, btn };
+    }
     if (c.t <= 0) {
       if (mode === "walk") {
         const r = Math.random();
@@ -198,33 +400,42 @@
     root.innerHTML = `
       <canvas class="tr-cv"></canvas>
       <div class="tr-hud">
-        <div class="tr-bar p1"><div class="nm"></div><div class="hp"><i></i></div></div>
+        <div class="tr-bar p1"><div class="nm"></div><div class="hp"><u></u><i></i></div></div>
         <div class="tr-time">∞<small>TRAINING</small></div>
-        <div class="tr-bar p2"><div class="nm"></div><div class="hp"><i></i></div></div>
+        <div class="tr-bar p2"><div class="nm"></div><div class="hp"><u></u><i></i></div></div>
       </div>
       <div class="tr-top">
         <button class="tr-back">← もどる</button>
+        <button class="tr-gear" aria-label="せってい">⚙ せってい</button>
         <div class="tr-opts">
           <label>あいて の うごき</label>
           <div class="tr-seg"></div>
           <button class="tr-swap">あいて を かえる 🔄</button>
+          <button class="tr-box" aria-pressed="false">はんてい 👁</button>
         </div>
       </div>
       <ol class="tr-log"></ol>
       <div class="tr-state"></div>
       <div class="tr-help">
         <b>そうさ</b>
-        <span>← → あるく</span><span>↑ ジャンプ（↗ ↖ で まえ・うしろ）</span><span>↓ しゃがむ</span>
-        <span>うしろ で ガード</span><span>→→ ダッシュ ／ ←← バックダッシュ</span>
+        <span>← → あるく ／ ↑ ジャンプ ／ ↓ しゃがむ</span>
+        <span>うしろ で ガード（↙ で しゃがみガード）</span><span>→→ ダッシュ ／ ←← バックダッシュ</span>
+        <span>パンチ: U じゃく ・ I ちゅう ・ O きょう</span><span>キック: J じゃく ・ K ちゅう ・ L きょう</span>
+        <span>あてたら つよい ボタンで つなげて コンボ！</span>
       </div>
+      <div class="tr-combo"></div>
       <div class="tr-pad" aria-label="じゅうじキー"><div class="knob"></div>
         <span class="ar u">▲</span><span class="ar d">▼</span><span class="ar l">◀</span><span class="ar r">▶</span></div>
-      <div class="tr-btns"><button disabled>パンチ</button><button disabled>キック</button><small>STEP3 で つかえるよ</small></div>
+      <div class="tr-btns">
+        <button data-b="LP" class="p">じゃく<b>P</b></button><button data-b="MP" class="p">ちゅう<b>P</b></button><button data-b="HP" class="p">きょう<b>P</b></button>
+        <button data-b="LK" class="k">じゃく<b>K</b></button><button data-b="MK" class="k">ちゅう<b>K</b></button><button data-b="HK" class="k">きょう<b>K</b></button>
+      </div>
       <div class="tr-rot">よこむき に すると あそびやすいよ 📱↻</div>
     `;
     document.body.appendChild(root);
     cv = root.querySelector(".tr-cv"); ctx = cv.getContext("2d");
     root.querySelector(".tr-back").onclick = () => Training.stop();
+    root.querySelector(".tr-gear").onclick = () => root.classList.toggle("opts-open");
     root.querySelector(".tr-swap").onclick = () => { swapOpponent(); SFX.blip(660, 0.06); };
     const seg = root.querySelector(".tr-seg");
     CPU_MODES.forEach(([k, l]) => {
@@ -233,6 +444,12 @@
       seg.appendChild(b);
     });
     setupPad(root.querySelector(".tr-pad"));
+    root.querySelectorAll(".tr-btns button").forEach((b) => {
+      b.addEventListener("pointerdown", (e) => { e.preventDefault(); pressBtn(b.dataset.b); b.classList.add("on"); });
+      const off = () => b.classList.remove("on");
+      b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("pointerleave", off);
+    });
+    root.querySelector(".tr-box").onclick = (e) => { game.showBox = !game.showBox; e.currentTarget.classList.toggle("on", game.showBox); };
     window.addEventListener("resize", resize);
   }
   function store(k, v) { try { localStorage.setItem("kakutou-densetsu:" + k, JSON.stringify(v)); } catch (e) { /* むし */ } }
@@ -280,6 +497,10 @@
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "d", "w", "s"].includes(k)) {
       e.preventDefault(); e.stopPropagation();
       if (e.type === "keydown") keys.add(k); else keys.delete(k);
+    }
+    if (KEYBTN[k]) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.type === "keydown" && !e.repeat) pressBtn(KEYBTN[k]);
     }
     if (e.type === "keydown" && k === "Escape") Training.stop();
   }
@@ -368,11 +589,12 @@
     }
     const S = R.draw(ctx, f.ch, f.pose, { time: g.T });
     // ガード ちゅうは うすい たて（シールド）を だす
-    if (f.guard && (f.state === "crouch" || (f.state === "walk" && f.label === "ガード"))) {
+    if (f.state === "block" || (f.guard && (f.state === "crouch" || f.state === "idle" || (f.state === "walk" && f.label === "ガード")))) {
       f.gk = Math.min(1, (f.gk || 0) + 0.15);
     } else f.gk = Math.max(0, (f.gk || 0) - 0.12);
     if (f.gk > 0) {
-      const cx = S.chest.x + 34, cy = f.state === "crouch" ? S.chest.y + 6 : S.chest.y - 4;
+      const low = f.state === "crouch" || (f.state === "block" && f.react && f.react.low);
+      const cx = S.chest.x + 34, cy = low ? S.chest.y + 6 : S.chest.y - 4;
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = f.gk * (0.75 + Math.sin(g.T * 14) * 0.15);
       const gr = ctx.createRadialGradient(cx - 30, cy, 10, cx - 30, cy, 70);
       gr.addColorStop(0, "rgba(120,200,255,0)"); gr.addColorStop(0.75, "rgba(120,200,255,.12)"); gr.addColorStop(1, "rgba(180,230,255,.55)");
@@ -393,14 +615,89 @@
     }
   }
 
+  function W2S(g, x, y) { return { x: W / 2 + (x - g.camX) * g.sc, y: g.groundY - y * g.sc }; }
+  function drawSparks(g) {
+    for (const p of g.sparks) {
+      const k = p.t / p.life, q = W2S(g, p.x, p.y);
+      if (p.kind === "text") {
+        ctx.save();
+        ctx.globalAlpha = 1 - k * k;
+        ctx.font = `900 italic ${Math.round(20 * Math.max(0.8, g.sc))}px system-ui, sans-serif`;
+        ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.8)";
+        const y = q.y - k * 40 * g.sc;
+        ctx.strokeText(p.text, q.x, y); ctx.fillStyle = p.c; ctx.fillText(p.text, q.x, y);
+        ctx.restore(); continue;
+      }
+      const sz = p.s * g.sc;
+      ctx.save(); ctx.translate(q.x, q.y); ctx.globalCompositeOperation = "lighter";
+      if (p.kind === "hit") {
+        // ほし がた の ひばな
+        const r = (18 + k * 50) * sz;
+        ctx.rotate(p.a);
+        ctx.globalAlpha = 1 - k;
+        for (let i = 0; i < 10; i++) {
+          ctx.rotate(Math.PI / 5);
+          const L = r * (i % 2 ? 0.6 : 1.15);
+          ctx.fillStyle = i % 2 ? p.c2 : p.c;
+          ctx.beginPath(); ctx.moveTo(0, -4 * sz); ctx.lineTo(L, 0); ctx.lineTo(0, 4 * sz); ctx.closePath(); ctx.fill();
+        }
+        const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.7);
+        gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.4, R.util.alpha(p.c2, 0.8)); gr.addColorStop(1, R.util.alpha(p.c, 0));
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, r * 0.7, 0, 7); ctx.fill();
+        ctx.strokeStyle = R.util.alpha(p.c, 1 - k); ctx.lineWidth = 3 * sz;
+        ctx.beginPath(); ctx.arc(0, 0, r * 1.1, 0, 7); ctx.stroke();
+      } else {
+        // ガード の ひかり（ろっかっけい）
+        const r = (22 + k * 26) * sz;
+        ctx.globalAlpha = 1 - k;
+        ctx.strokeStyle = "#bfe8ff"; ctx.lineWidth = 3 * sz;
+        ctx.beginPath();
+        for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI * 2; ctx[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
+        ctx.stroke();
+        ctx.fillStyle = "rgba(140,210,255,.25)"; ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  // あたり はんてい を みる（みどり = くらう ところ、あか = こうげき）
+  function drawBoxes(g) {
+    ctx.save();
+    for (const f of [g.p1, g.p2]) {
+      for (const c of f.hurtCircles()) {
+        const q = W2S(g, c.x, c.y);
+        ctx.beginPath(); ctx.arc(q.x, q.y, c.r * g.sc, 0, 7);
+        ctx.fillStyle = "rgba(60,255,120,.18)"; ctx.fill(); ctx.strokeStyle = "rgba(60,255,120,.8)"; ctx.lineWidth = 1; ctx.stroke();
+      }
+      const h = f.hitCircle();
+      if (h) {
+        const q = W2S(g, h.x, h.y);
+        ctx.beginPath(); ctx.arc(q.x, q.y, h.r * g.sc, 0, 7);
+        ctx.fillStyle = "rgba(255,40,40,.4)"; ctx.fill(); ctx.strokeStyle = "#ff4040"; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function updateHud(g) {
     const st = root.querySelector(".tr-state");
     if (st.textContent !== g.p1.label) {
       st.textContent = g.p1.label;
       st.classList.remove("pop"); void st.offsetWidth; st.classList.add("pop");
     }
+    const bars = root.querySelectorAll(".tr-bar");
+    [g.p1, g.p2].forEach((f, i) => {
+      const w = (f.hp / 10).toFixed(1) + "%", wl = (f.hpLag / 10).toFixed(1) + "%";
+      const hp = bars[i].querySelector(".hp i"), lag = bars[i].querySelector(".hp u");
+      if (hp.style.width !== w) hp.style.width = w;
+      if (lag.style.width !== wl) lag.style.width = wl;
+    });
+    // コンボ ひょうじ（P1 が いれた コンボ）
+    const cb = root.querySelector(".tr-combo");
+    const show = g.p1.combo >= 2 && g.T - (g.p1.comboT || 0) < 1.4;
+    const txt = show ? `<b>${g.p1.combo}</b> HIT コンボ！<small>${g.p1.comboDmg} ダメージ</small>` : "";
+    if (cb.dataset.h !== txt) { cb.innerHTML = txt; cb.dataset.h = txt; cb.classList.remove("pop"); void cb.offsetWidth; if (txt) cb.classList.add("pop"); }
     const log = root.querySelector(".tr-log");
-    const html = g.log.slice(-14).reverse().map((e) => `<li><b>${ARROW[e.d]}</b><span>${Math.min(99, e.n)}</span></li>`).join("");
+    const html = g.log.slice(-14).reverse().map((e) => `<li><b>${ARROW[e.d]}</b>${e.b ? `<em>${e.b}</em>` : ""}<span>${Math.min(99, e.n)}</span></li>`).join("");
     if (log.dataset.h !== html) { log.innerHTML = html; log.dataset.h = html; }
   }
 
@@ -411,9 +708,23 @@
     const dt = Math.min(1 / 30, (now - g.last) / 1000); g.last = now;
     g.T += dt;
     const in1 = readInput();
-    const in2 = cpuInput(g.cpuMode, g.p2, g.p1, in1, dt);
-    g.p1.update(dt, in1, g.p2, g);
-    g.p2.update(dt, in2, g.p1, g);
+    const b1 = takeBtn();
+    if (g.stop > 0) {
+      // ヒットストップ（あたった しゅんかん すこし とまる）
+      g.stop -= dt; if (b1) btnQ.unshift({ b: b1, t: performance.now() });
+    } else {
+      if (b1) g.btnLog.push(b1);
+      const in2 = cpuInput(g.cpuMode, g.p2, g.p1, in1, dt);
+      g.p1.update(dt, in1, g.p2, g, b1);
+      g.p2.update(dt, in2, g.p1, g, in2.btn || null);
+      resolveHit(g.p1, g.p2, g);
+      resolveHit(g.p2, g.p1, g);
+    }
+    // れんしゅう なので たいりょくは すこし たつと もどる
+    for (const f of [g.p1, g.p2]) {
+      if (g.T - f.lastHitT > 1.6 && FREE.includes(f.state)) f.hp = Math.min(1000, f.hp + 900 * dt);
+      f.hpLag = f.hpLag == null ? f.hp : f.hpLag > f.hp ? Math.max(f.hp, f.hpLag - (g.T - f.lastHitT > 0.5 ? 600 * dt : 0)) : f.hp;
+    }
     // おしあい
     const d = g.p2.x - g.p1.x;
     if (Math.abs(d) < PUSH && Math.abs(g.p1.y - g.p2.y) < 120) {
@@ -440,10 +751,12 @@
     // にゅうりょく の きろく
     const n = numpad(in1, g.p1.face);
     const lastE = g.log[g.log.length - 1];
-    if (lastE && lastE.d === n) lastE.n++; else { g.log.push({ d: n, n: 1 }); if (g.log.length > 40) g.log.shift(); }
+    const bt = g.btnLog.splice(0).join(" ");
+    if (lastE && lastE.d === n && !bt) lastE.n++; else { g.log.push({ d: n, n: 1, b: bt }); if (g.log.length > 40) g.log.shift(); }
     // エフェクト
     g.fx = g.fx.filter((p) => (p.t += dt) < p.life);
     for (const p of g.fx) { p.x += p.vx * dt; p.y += p.vy * dt; }
+    g.sparks = g.sparks.filter((p) => (p.t += dt) < p.life);
     g.shakeA *= Math.exp(-dt * 14);
 
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -452,8 +765,12 @@
     drawStage(g);
     drawDust(g);
     // うしろに いる ほうを さきに
-    const order = g.p1.state === "air" || g.p2.state !== "air" ? [g.p2, g.p1] : [g.p1, g.p2];
+    // こうげき している ほうを てまえに
+    const front = (f) => (f.atk ? 2 : 0) + (f.state === "air" ? 1 : 0);
+    const order = front(g.p2) > front(g.p1) ? [g.p1, g.p2] : [g.p2, g.p1];
     for (const f of order) drawFighter(f, g);
+    drawSparks(g);
+    if (g.showBox) drawBoxes(g);
     updateHud(g);
     raf = requestAnimationFrame(frame);
   }
@@ -475,7 +792,14 @@
       game = {
         p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1),
         camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
-        cpuMode: load("cpu", "stand"),
+        sparks: [], stop: 0, btnLog: [], showBox: false,
+        cpuMode: CPU_MODES.some((m) => m[0] === load("cpu", "stand")) ? load("cpu", "stand") : "stand",
+        spark(x, y, kind, str, ch) {
+          this.sparks.push({ x, y, kind, s: str === "H" ? 1.5 : str === "M" ? 1.15 : 0.85, c: ch ? ch.aura : "#9fdcff", c2: ch ? ch.aura2 : "#ffffff", t: 0, life: 0.28, a: Math.random() * 6.28 });
+        },
+        popup(f, text, col) {
+          this.sparks.push({ kind: "text", x: f.x + (Math.random() - 0.5) * 20, y: f.y + 200, text, c: col, t: 0, life: 0.8 });
+        },
         dust(x, y, dir, n) {
           for (let i = 0; i < n; i++) this.fx.push({ x: x + (Math.random() - 0.5) * 30, y: y + Math.random() * 6, vx: dir * (60 + Math.random() * 90) + (Math.random() - 0.5) * 60, vy: 20 + Math.random() * 50, t: 0, life: 0.35 + Math.random() * 0.25, s: 0.6 + Math.random() * 0.7 });
         },
@@ -495,7 +819,7 @@
       if (!game) return;
       game = null; this.active = false;
       cancelAnimationFrame(raf);
-      keys.clear(); pad.x = pad.y = 0;
+      keys.clear(); pad.x = pad.y = 0; btnQ.length = 0;
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keyup", onKey, true);
       window.removeEventListener("resize", onResize);
