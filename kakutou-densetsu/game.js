@@ -5,6 +5,7 @@
  *  STEP4: ひっさつわざ（コマンド にゅうりょく）、とびどうぐ、むてき、かんたん ひっさつ（SP）
  *  STEP5: たいせん（Training.start(p1, p2, { mode: "vs", level })）: ラウンド・タイマー・K.O.・CPU の あたま
  *  STEP6: スーパーわざ（ゲージ MAX で ↓↘→↓↘→＋ボタン / SA）と なげ（ちかくで TH = じゃくP＋じゃくK）
+ *  STEP7: ステージ（stages.js）、アーケード（3にん かちぬき）、ふたりで たいせん（キーボード・タッチ・ゲームパッド）
  */
 (function () {
   "use strict";
@@ -23,23 +24,62 @@
   const SPX = window.FighterSpecials;
 
   // ---------- にゅうりょく ----------
-  const keys = new Set();
-  const pad = { x: 0, y: 0 };  // タッチの じゅうじキー
-  const btnQ = [];             // おした ボタン（すこし のあいだ おぼえておく）
-  function pressBtn(b) { btnQ.push({ b, t: performance.now() }); }
-  function takeBtn() {
-    const now = performance.now();
-    while (btnQ.length && now - btnQ[0].t > 110) btnQ.shift();
-    return btnQ.length ? btnQ.shift().b : null;
+  // プレイヤー ごとの にゅうりょく（0 = 1P, 1 = 2P）
+  //  keys: おしている キー ／ pad: タッチの じゅうじキー ／ q: おした ボタン ／ gp: ゲームパッド
+  const IN = [0, 1].map(() => ({ keys: new Set(), pad: { x: 0, y: 0 }, q: [], gp: { x: 0, y: 0, prev: [] } }));
+  let duo = false; // ふたりで あそぶ ときは キーを 1P と 2P に わける
+  const DIR1 = { ArrowLeft: "L", a: "L", ArrowRight: "R", d: "R", ArrowUp: "U", w: "U", " ": "U", ArrowDown: "D", s: "D" };
+  const KEYMAP = {
+    solo: [{ dir: DIR1, btn: KEYBTN }],
+    duo: [
+      { dir: { a: "L", d: "R", w: "U", s: "D" }, btn: { f: "LP", g: "MP", h: "HP", v: "LK", b: "MK", n: "HK", r: "SP", t: "TH", y: "SA" } },
+      { dir: { ArrowLeft: "L", ArrowRight: "R", ArrowUp: "U", ArrowDown: "D" }, btn: { ...KEYBTN, m: "TH", ",": "SA", h: undefined, y: undefined } },
+    ],
+  };
+  // ゲームパッド: X=じゃくP Y=ちゅうP RB=きょうP ／ A=じゃくK B=ちゅうK RT=きょうK ／ LB=SP LT=スーパー
+  const GPBTN = { 2: "LP", 3: "MP", 5: "HP", 0: "LK", 1: "MK", 7: "HK", 4: "SP", 6: "SA" };
+  function pressBtn(b, p) { IN[p || 0].q.push({ b, t: performance.now() }); }
+  function takeBtn(p) {
+    const q = IN[p || 0].q, now = performance.now();
+    while (q.length && now - q[0].t > 110) q.shift();
+    return q.length ? q.shift().b : null;
   }
-  function readInput() {
+  function unTake(p, b) { if (b) IN[p].q.unshift({ b, t: performance.now() }); }
+  function readInput(p) {
+    const I = IN[p || 0], map = KEYMAP[duo ? "duo" : "solo"][p || 0];
     let x = 0, y = 0;
-    if (keys.has("ArrowLeft") || keys.has("a")) x -= 1;
-    if (keys.has("ArrowRight") || keys.has("d")) x += 1;
-    if (keys.has("ArrowUp") || keys.has("w") || keys.has(" ")) y -= 1;
-    if (keys.has("ArrowDown") || keys.has("s")) y += 1;
-    if (pad.x || pad.y) { x = pad.x; y = pad.y; }
+    for (const k of I.keys) {
+      const d = map && map.dir[k];
+      if (d === "L") x -= 1; else if (d === "R") x += 1; else if (d === "U") y -= 1; else if (d === "D") y += 1;
+    }
+    if (I.gp.x || I.gp.y) { x = I.gp.x; y = I.gp.y; }
+    if (I.pad.x || I.pad.y) { x = I.pad.x; y = I.pad.y; }
     return { x: Math.sign(x), y: Math.sign(y) };
+  }
+  function clearInput() { for (const I of IN) { I.keys.clear(); I.pad.x = I.pad.y = 0; I.q.length = 0; I.gp.x = I.gp.y = 0; } }
+  // ゲームパッド（つながって いれば まいフレーム よむ）
+  function pollPads() {
+    let list = [];
+    try { list = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : []; } catch (e) { list = []; }
+    for (const I of IN) I.gp.x = I.gp.y = 0;
+    list.slice(0, 2).forEach((gp, n) => {
+      const p = duo ? n : 0, I = IN[p];
+      const B = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+      let x = (B(15) ? 1 : 0) - (B(14) ? 1 : 0), y = (B(13) ? 1 : 0) - (B(12) ? 1 : 0);
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (!x && Math.abs(ax) > 0.45) x = Math.sign(ax);
+      if (!y && Math.abs(ay) > 0.55) y = Math.sign(ay);
+      if (x || y) { I.gp.x = x; I.gp.y = y; }
+      const prev = I.gp.prev[n] || (I.gp.prev[n] = []);
+      for (const i in GPBTN) { const on = B(+i); if (on && !prev[i]) pressBtn(GPBTN[i], p); prev[i] = on; }
+      // けっか がめん: A で もういちど ／ START で つぎへ
+      const st = B(9), a0 = B(0);
+      if (game && game.vs && game.vs.phase === "result") {
+        if (a0 && !prev.ra) { const bt = root.querySelector(".tr-result button"); if (bt) bt.click(); }
+        if (st && !prev.rs) { const bt = root.querySelector(".tr-result button.sel"); if (bt) bt.click(); }
+      }
+      prev.ra = a0; prev.rs = st;
+    });
   }
 
   // ---------- ファイター ----------
@@ -781,15 +821,16 @@
       <div class="tr-banner p1"></div><div class="tr-banner p2"></div>
       <div class="tr-cutin"></div><div class="tr-call"></div><div class="tr-vs"></div><div class="tr-result"></div>
       <div class="tr-combo"></div>
-      <div class="tr-pad" aria-label="じゅうじキー"><div class="knob"></div>
-        <span class="ar u">▲</span><span class="ar d">▼</span><span class="ar l">◀</span><span class="ar r">▶</span></div>
-      <div class="tr-btns">
+      ${[0, 1].map((p) => `
+      <div class="tr-pad pl${p + 1}" data-p="${p}" aria-label="${p + 1}P じゅうじキー"><div class="knob"></div>
+        <span class="ar u">▲</span><span class="ar d">▼</span><span class="ar l">◀</span><span class="ar r">▶</span><em>${p + 1}P</em></div>
+      <div class="tr-btns pl${p + 1}" data-p="${p}">
         <button data-b="TH" class="pill th"><b>なげ</b></button>
         <button data-b="SP" class="pill sp"><b>SP</b><span>ひっさつ</span></button>
         <button data-b="SA" class="pill sa"><b>スーパー</b></button>
         <button data-b="LP" class="p">じゃく<b>P</b></button><button data-b="MP" class="p">ちゅう<b>P</b></button><button data-b="HP" class="p">きょう<b>P</b></button>
         <button data-b="LK" class="k">じゃく<b>K</b></button><button data-b="MK" class="k">ちゅう<b>K</b></button><button data-b="HK" class="k">きょう<b>K</b></button>
-      </div>
+      </div>`).join("")}
       <div class="tr-rot">よこむき に すると あそびやすいよ 📱↻</div>
     `;
     document.body.appendChild(root);
@@ -808,9 +849,10 @@
       b.onclick = () => { game.cpuMode = k; game.p2.cpu = null; syncSeg(); SFX.blip(520, 0.05); store("cpu", k); };
       seg.appendChild(b);
     });
-    setupPad(root.querySelector(".tr-pad"));
+    root.querySelectorAll(".tr-pad").forEach((pe) => setupPad(pe, +pe.dataset.p));
     root.querySelectorAll(".tr-btns button").forEach((b) => {
-      b.addEventListener("pointerdown", (e) => { e.preventDefault(); pressBtn(b.dataset.b); b.classList.add("on"); });
+      const p = +b.parentNode.dataset.p;
+      b.addEventListener("pointerdown", (e) => { e.preventDefault(); pressBtn(b.dataset.b, p); b.classList.add("on"); });
       const off = () => b.classList.remove("on");
       b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("pointerleave", off);
     });
@@ -821,8 +863,8 @@
   function load(k, d) { try { const v = localStorage.getItem("kakutou-densetsu:" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function syncSeg() { root.querySelectorAll(".tr-seg button").forEach((b) => b.classList.toggle("on", b.dataset.k === game.cpuMode)); }
 
-  function setupPad(padEl) {
-    const knob = padEl.querySelector(".knob");
+  function setupPad(padEl, p) {
+    const knob = padEl.querySelector(".knob"), pad = IN[p].pad;
     let id = null;
     const setFrom = (e) => {
       const r = padEl.getBoundingClientRect();
@@ -859,14 +901,16 @@
   function onKey(e) {
     if (!game) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "d", "w", "s"].includes(k)) {
-      e.preventDefault(); e.stopPropagation();
-      if (e.type === "keydown") keys.add(k); else keys.delete(k);
-    }
-    if (KEYBTN[k]) {
-      e.preventDefault(); e.stopPropagation();
-      if (e.type === "keydown" && !e.repeat) pressBtn(KEYBTN[k]);
-    }
+    KEYMAP[duo ? "duo" : "solo"].forEach((map, p) => {
+      if (map.dir[k]) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.type === "keydown") IN[p].keys.add(k); else IN[p].keys.delete(k);
+      }
+      if (map.btn[k]) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.type === "keydown" && !e.repeat) pressBtn(map.btn[k], p);
+      }
+    });
     if (e.type === "keydown" && k === "Escape") Training.stop();
   }
 
@@ -909,7 +953,9 @@
   }
 
   // ---------- えがく ----------
-  function drawStage(g) {
+  function stageView(g, dt) { return { W, H, sc: g.sc, camX: g.camX, groundY: g.groundY, T: g.T, dt, DPR, STAGE }; }
+  function drawStage(g, dt) {
+    if (g.stage && window.FighterStages && FighterStages.has(g.stage)) { FighterStages.draw(ctx, g.stage, stageView(g, dt)); return; }
     const c = g.p1.ch;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, "#0b0d1c"); sky.addColorStop(0.55, R.util.mix(c.bg[0], "#141a3a", 0.5)); sky.addColorStop(1, "#05060c");
@@ -993,6 +1039,31 @@
     ctx.restore();
   }
 
+  // チャンピオン の かみふぶき
+  function drawConfetti(g, dt) {
+    const L = g.conf || (g.conf = []);
+    const cols = ["#ff4d6d", "#ffd84a", "#3cff9e", "#3cc8ff", "#b26bff", "#ffffff"];
+    if (L.length < 140) for (let i = 0; i < 4; i++) L.push({ x: Math.random() * W, y: -10, vx: (Math.random() - 0.5) * 80, vy: 90 + Math.random() * 120, a: Math.random() * 6, s: 4 + Math.random() * 5, c: cols[(Math.random() * cols.length) | 0] });
+    for (const p of L) {
+      p.x += (p.vx + Math.sin(p.a) * 40) * dt; p.y += p.vy * dt; p.a += dt * 5;
+      if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; }
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.scale(1, Math.cos(p.a * 1.7));
+      ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s * 0.3, p.s, p.s * 0.6); ctx.restore();
+    }
+  }
+  // ふたりで: あたまの うえに 1P / 2P
+  function drawTags(g) {
+    if (g.vs && g.vs.phase !== "intro" && g.vs.phase !== "fight") return;
+    [g.p1, g.p2].forEach((f, i) => {
+      const x = W / 2 + (f.x - g.camX) * g.sc, y = g.groundY - (f.y + 236) * g.sc;
+      const c = i ? "#3cb8ff" : "#ff4a4a";
+      ctx.save(); ctx.font = `900 italic ${Math.max(13, 18 * g.sc)}px system-ui, sans-serif`; ctx.textAlign = "center";
+      ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.strokeText(`${i + 1}P`, x, y);
+      ctx.fillStyle = c; ctx.fillText(`${i + 1}P`, x, y);
+      ctx.beginPath(); ctx.moveTo(x - 6, y + 4); ctx.lineTo(x + 6, y + 4); ctx.lineTo(x, y + 11); ctx.fill();
+      ctx.restore();
+    });
+  }
   function drawDust(g) {
     for (const d of g.fx) {
       const k = d.t / d.life;
@@ -1227,8 +1298,10 @@
       const full = f.sg >= SG_MAX;
       if (sg.classList.contains("full") !== full) { sg.classList.toggle("full", full); sg.querySelector("em").textContent = full ? "MAX" : "SA"; }
     });
-    const saB = root.querySelector(".tr-btns .sa"), rd = g.p1.sg >= SG_MAX;
-    if (saB.classList.contains("ready") !== rd) saB.classList.toggle("ready", rd);
+    [g.p1, g.p2].forEach((f, i) => {
+      const saB = root.querySelector(`.tr-btns.pl${i + 1} .sa`), rd = f.sg >= SG_MAX;
+      if (saB.classList.contains("ready") !== rd) saB.classList.toggle("ready", rd);
+    });
     if (g.vs) bars.forEach((b, i) => {
       const wh = [0, 1].map((k) => `<i class="${k < g.vs.wins[i] ? "on" : ""}"></i>`).join("");
       const we = b.querySelector(".wins");
@@ -1242,8 +1315,9 @@
     });
     // コンボ ひょうじ（P1 が いれた コンボ）
     const cb = root.querySelector(".tr-combo");
-    const show = g.p1.combo >= 2 && g.T - (g.p1.comboT || 0) < 1.4;
-    const txt = show ? `<b>${g.p1.combo}</b> HIT コンボ！<small>${g.p1.comboDmg} ダメージ</small>` : "";
+    const cf = g.duo && (g.p2.comboT || 0) > (g.p1.comboT || 0) ? g.p2 : g.p1;
+    const show = cf.combo >= 2 && g.T - (cf.comboT || 0) < 1.4;
+    const txt = show ? `${g.duo ? `<em>${cf === g.p1 ? "1P" : "2P"}</em>` : ""}<b>${cf.combo}</b> HIT コンボ！<small>${cf.comboDmg} ダメージ</small>` : "";
     if (cb.dataset.h !== txt) { cb.innerHTML = txt; cb.dataset.h = txt; cb.classList.remove("pop"); void cb.offsetWidth; if (txt) cb.classList.add("pop"); }
     const log = root.querySelector(".tr-log");
     const html = g.log.slice(-14).reverse().map((e) => `<li><b>${ARROW[e.d]}</b>${e.b ? `<em>${e.b}</em>` : ""}<span>${Math.min(99, e.n)}</span></li>`).join("");
@@ -1263,7 +1337,10 @@
     const v = root.querySelector(".tr-vs");
     if (on) {
       const side = (f, cls, tag) => `<div class="${cls}" style="--c:${f.ch.aura};--c2:${f.ch.aura2}"><small>${tag}</small><b>${f.ch.name}</b><span>${f.ch.elemIcon} ${f.ch.style}</span></div>`;
-      v.innerHTML = side(game.p1, "a", "1P きみ") + `<i>VS</i>` + side(game.p2, "b", "CPU ・ " + LEVELS[game.level].name);
+      const a = game.arc;
+      const t2 = game.duo ? "2P" : a ? `${a.idx === a.order.length - 1 ? "さいご の あいて" : `${a.idx + 1}にんめ`} ・ ${LEVELS[game.level].name}` : "CPU ・ " + LEVELS[game.level].name;
+      v.innerHTML = side(game.p1, "a", game.duo ? "1P" : "1P きみ") + `<i>VS</i>` + side(game.p2, "b", t2) +
+        (game.stage && window.FighterStages ? `<p class="stg">ステージ ・ ${FighterStages.name(game.stage)}</p>` : "");
     }
     v.classList.toggle("show", on);
   }
@@ -1322,7 +1399,8 @@
           if (w) {
             w.atk = null; w.vx = 0; w.y = 0; w.rot = 0; w.setState("win");
             v.wins[v.win]++;
-            call(w === g.p1 ? `${w.ch.name} の かち！` : `${w.ch.name} の かち…`, w === g.p1 ? "win" : "lose");
+            const good = g.duo || w === g.p1;
+            call(g.duo ? `${w === g.p1 ? "1P" : "2P"} ${w.ch.name} の かち！` : good ? `${w.ch.name} の かち！` : `${w.ch.name} の かち…`, good ? "win" : "lose");
             [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.16, "triangle", 0.09), i * 100));
           } else {
             v.wins[0]++; v.wins[1]++;
@@ -1337,34 +1415,90 @@
       }
     }
   }
+  function arcLevel(a) { return a.idx === a.order.length - 1 ? Math.min(2, a.base + 1) : a.base; }
+  const STARS = ["よわい", "ふつう", "つよい"];
+  function resultBox(cls, head, sub, small, buttons, extra) {
+    const r = root.querySelector(".tr-result");
+    r.innerHTML = `<div class="box ${cls}">${/champ/.test(cls) ? '<div class="cup">🏆</div>' : ""}<b>${head}</b><span>${sub}</span>${extra || ""}<small>${small}</small>
+      <div class="row">${buttons.map(([c, t]) => `<button class="${c}">${t}</button>`).join("")}</div></div>`;
+    r.classList.add("show");
+    return (c, fn) => { const bt = r.querySelector("button." + c); if (bt) bt.onclick = fn; };
+  }
+  const fanfare = () => [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.2, "triangle", 0.1), 300 + i * 120));
   function showResult(g) {
     const v = g.vs, win = v.wins[0] > v.wins[1], draw = v.wins[0] === v.wins[1];
+    const score = `${v.wins[0]} − ${v.wins[1]}`;
+    // ふたりで
+    if (g.duo) {
+      const w = draw ? null : win ? g.p1 : g.p2;
+      const on = resultBox(draw ? "d" : "w", draw ? "DRAW" : `${win ? "1P" : "2P"} WIN!`,
+        draw ? "ひきわけ！ いい しょうぶ！" : `${win ? "1P" : "2P"} ${w.ch.name} の かち！`, score,
+        [["again", "🔁 もういちど"], ["swap", "🔄 1P と 2P を こうかん"], ["sel", "キャラを えらぶ"]]);
+      on("again", () => rematch(g.i1, g.i2));
+      on("swap", () => rematch(g.i2, g.i1));
+      on("sel", () => Training.stop());
+      if (!draw) fanfare();
+      return;
+    }
+    // アーケード
+    if (g.arc) {
+      const a = g.arc, last = a.idx === a.order.length - 1;
+      const road = `<div class="road">${a.order.map((j, k) => `<i class="${k < a.idx || (k === a.idx && win) ? "done" : k === a.idx ? "now" : ""}" style="--c:${CH[j].aura}">${k < a.idx || (k === a.idx && win) ? "✔ " : ""}${CH[j].name}</i>`).join("<em>▶</em>")}</div>`;
+      if (win && last) {
+        const cl = load("arcade", {}); const id = g.p1.ch.id, prev = cl[id] || 0;
+        cl[id] = Math.max(prev, a.base + 1); store("arcade", cl);
+        const on = resultBox("w champ", "チャンピオン！", `${g.p1.ch.name} が かくとう でんせつ に なった！`,
+          `CPU「${STARS[a.base]}」で クリア ・ ${"⭐".repeat(cl[id])}${prev < cl[id] ? " ・ ほし ゲット！" : ""}${a.conts ? ` ・ コンティニュー ${a.conts}かい` : " ・ ノーコンティニュー！"}`,
+          [["again", "🔁 もういちど アーケード"], ["sel", "キャラを えらぶ"]], road);
+        on("again", () => { const lv = a.base; game = null; Training.start(g.i1, null, { arcade: true, level: lv }); });
+        on("sel", () => Training.stop());
+        [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.24, "triangle", 0.1), 300 + i * 130));
+        g.confetti = 1;
+        return;
+      }
+      if (win) {
+        const nx = CH[a.order[a.idx + 1]];
+        const on = resultBox("w", "YOU WIN!", `${a.idx + 1}にん たおした！ つぎは ${nx.name}`, `${score} ・ のこり ${a.order.length - a.idx - 1}にん`,
+          [["again", "つぎの あいて ▶"], ["sel", "やめる"]], road);
+        on("again", () => { a.idx++; rematch(g.i1, a.order[a.idx], { arc: a }); });
+        on("sel", () => Training.stop());
+        fanfare();
+        return;
+      }
+      const on = resultBox("l", "コンティニュー？", draw ? "ひきわけ… もういちど！" : "まけちゃった… でも あきらめない！", `${score} ・ おなじ あいて と もういちど たたかえるよ`,
+        [["again", "▶ コンティニュー"], ["sel", "やめる"]], road);
+      on("again", () => { a.conts++; rematch(g.i1, g.i2, { arc: a }); });
+      on("sel", () => Training.stop());
+      SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
+      return;
+    }
     if (win) {
       const st = load("vswins", [0, 0, 0]); st[g.level] = (st[g.level] || 0) + 1; store("vswins", st);
     }
     const st = load("vswins", [0, 0, 0]);
-    const r = root.querySelector(".tr-result");
-    r.innerHTML = `<div class="box ${win ? "w" : draw ? "d" : "l"}">
-      <b>${win ? "YOU WIN!" : draw ? "DRAW" : "YOU LOSE…"}</b>
-      <span>${win ? "きみ の かち！ おめでとう！" : draw ? "ひきわけ！ いい しょうぶ だった" : "ざんねん… もういちど ちょうせん！"}</span>
-      <small>${v.wins[0]} − ${v.wins[1]} ・ CPU「${LEVELS[g.level].name}」に かった かず: ${st[g.level] || 0}</small>
-      <div class="row"><button class="again">🔁 もういちど</button><button class="next">つぎの あいて ▶</button><button class="sel">キャラを えらぶ</button></div></div>`;
-    r.classList.add("show");
-    if (win) [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.2, "triangle", 0.1), 300 + i * 120));
+    const on = resultBox(win ? "w" : draw ? "d" : "l", win ? "YOU WIN!" : draw ? "DRAW" : "YOU LOSE…",
+      win ? "きみ の かち！ おめでとう！" : draw ? "ひきわけ！ いい しょうぶ だった" : "ざんねん… もういちど ちょうせん！",
+      `${score} ・ CPU「${LEVELS[g.level].name}」に かった かず: ${st[g.level] || 0}`,
+      [["again", "🔁 もういちど"], ["next", "つぎの あいて ▶"], ["sel", "キャラを えらぶ"]]);
+    if (win) fanfare();
     else SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
-    r.querySelector(".again").onclick = () => rematch(g.i1, g.i2);
-    r.querySelector(".next").onclick = () => { let j = g.i2; do { j = (j + 1) % CH.length; } while (j === g.i1); rematch(g.i1, j); };
-    r.querySelector(".sel").onclick = () => Training.stop();
+    on("again", () => rematch(g.i1, g.i2));
+    on("next", () => { let j = g.i2; do { j = (j + 1) % CH.length; } while (j === g.i1); rematch(g.i1, j); });
+    on("sel", () => Training.stop());
   }
-  function rematch(i1, i2) {
-    const lv = game.level;
-    game = makeGame(i1, i2, { mode: "vs", level: lv });
+  function rematch(i1, i2, o) {
+    const old = game;
+    const opts = { mode: "vs", level: old.level, duo: old.duo, ...(o || {}) };
+    if (opts.arc) opts.level = arcLevel(opts.arc);
+    clearInput();
+    game = makeGame(i1, i2, opts);
     layout(game); setNames(); syncMode();
     SFX.blip(880, 0.06);
   }
   function syncMode() {
     const vs = game.mode === "vs";
     root.classList.toggle("vs", vs);
+    root.classList.toggle("duo", !!game.duo);
     root.querySelector(".tr-result").classList.remove("show");
     root.querySelector(".tr-vs").classList.remove("show");
     root.querySelector(".tr-call").classList.remove("show");
@@ -1380,21 +1514,22 @@
     g.T += dt;
     const vsOn = g.mode === "vs";
     const live = !vsOn || g.vs.phase === "fight"; // たいせん では ファイト！ の あいだ だけ うごかせる
-    const in1 = live ? readInput() : { x: 0, y: 0 };
-    let b1 = takeBtn(); if (!live) b1 = null;
-    if (g.freeze) {
-      // スーパーわざ の えんしゅつ（みんな とまる）
-      g.freeze.t += dtr; if (g.freeze.t > g.freeze.dur) g.freeze = null;
-      if (b1) btnQ.unshift({ b: b1, t: performance.now() });
-      g.T -= dt; // じかんも とめる
-    } else if (g.stop > 0) {
-      // ヒットストップ（あたった しゅんかん すこし とまる）
-      g.stop -= dt; if (b1) btnQ.unshift({ b: b1, t: performance.now() });
+    pollPads();
+    const in1 = live ? readInput(0) : { x: 0, y: 0 };
+    let b1 = takeBtn(0); if (!live) b1 = null;
+    let b2 = g.duo ? takeBtn(1) : null; if (!live) b2 = null;
+    if (g.freeze || g.stop > 0) {
+      if (g.freeze) {
+        // スーパーわざ の えんしゅつ（みんな とまる）
+        g.freeze.t += dtr; if (g.freeze.t > g.freeze.dur) g.freeze = null;
+        g.T -= dt; // じかんも とめる
+      } else g.stop -= dt; // ヒットストップ（あたった しゅんかん すこし とまる）
+      unTake(0, b1); if (g.duo) unTake(1, b2);
     } else {
       if (b1) g.btnLog.push(b1);
-      const in2 = !vsOn ? cpuInput(g.cpuMode, g.p2, g.p1, in1, dt) : live ? cpuAI(g.p2, g.p1, g, dt, LEVELS[g.level]) : { x: 0, y: 0 };
+      const in2 = g.duo ? (live ? readInput(1) : { x: 0, y: 0 }) : !vsOn ? cpuInput(g.cpuMode, g.p2, g.p1, in1, dt) : live ? cpuAI(g.p2, g.p1, g, dt, LEVELS[g.level]) : { x: 0, y: 0 };
       g.p1.update(dt, in1, g.p2, g, b1);
-      g.p2.update(dt, in2, g.p1, g, in2.btn || null);
+      g.p2.update(dt, in2, g.p1, g, g.duo ? b2 : in2.btn || null);
       resolveHit(g.p1, g.p2, g);
       resolveHit(g.p2, g.p1, g);
       updateProjs(g, dt);
@@ -1447,7 +1582,7 @@
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const sh = g.shakeA;
     ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
-    drawStage(g);
+    drawStage(g, g.freeze ? 0 : dt);
     drawDust(g);
     // うしろに いる ほうを さきに
     // こうげき している ほうを てまえに
@@ -1463,8 +1598,11 @@
     for (const f of order) drawFighter(f, g);
     drawProjs(g);
     drawGlow(g);
+    if (g.stage && window.FighterStages) FighterStages.drawFront(ctx, g.stage, stageView(g, g.freeze ? 0 : dt));
     drawSparks(g);
+    if (g.duo) drawTags(g);
     if (g.showBox) drawBoxes(g);
+    if (g.confetti) drawConfetti(g, dtr);
     updateHud(g);
     raf = requestAnimationFrame(frame);
   }
@@ -1479,6 +1617,7 @@
     return {
       p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1), i1, i2,
       mode: opts.mode || "training", level: opts.level || 0, slow: 1,
+      duo: !!opts.duo, arc: opts.arc || null, stage: opts.stage || (opts.mode === "vs" ? CH[i2].id : null),
       vs: opts.mode === "vs" ? { round: 1, wins: [0, 0], timer: 99, phase: "vs", pt: 0, said: {} } : null,
       camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
       sparks: [], stop: 0, btnLog: [], showBox: false, projs: [], glow: [], flash: null, dtv: 0, freeze: null, dim: 0,
@@ -1570,8 +1709,18 @@
       root.style.display = "block";
       document.body.classList.add("training");
       resize();
-      if (i2 == null || i2 === i1) { i2 = load("p2", (i1 + 1) % CH.length); if (i2 === i1) i2 = (i1 + 1) % CH.length; }
-      game = makeGame(i1, i2, opts || {});
+      if (i2 == null || (i2 === i1 && !(opts && opts.duo))) { i2 = load("p2", (i1 + 1) % CH.length); if (i2 === i1) i2 = (i1 + 1) % CH.length; }
+      opts = opts || {};
+      if (opts.arcade) {
+        // アーケード: ほかの 3にんと じゅんばんに たたかう
+        const order = CH.map((c, i) => i).filter((i) => i !== i1);
+        for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+        const arc = { order, idx: 0, base: opts.level || 0, conts: 0 };
+        opts = { mode: "vs", arc, level: arcLevel(arc) }; i2 = order[0];
+      }
+      clearInput();
+      duo = !!opts.duo;
+      game = makeGame(i1, i2, opts);
       layout(game);
       window.addEventListener("resize", onResize);
       setNames(); syncSeg(); syncMode();
@@ -1589,7 +1738,7 @@
       if (!game) return;
       game = null; this.active = false;
       cancelAnimationFrame(raf);
-      keys.clear(); pad.x = pad.y = 0; btnQ.length = 0;
+      clearInput();
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keyup", onKey, true);
       window.removeEventListener("resize", onResize);
@@ -1602,6 +1751,6 @@
     _game: () => game,
   };
   function onResize() { if (game) { resize(); layout(game); } }
-  window.addEventListener("blur", () => { keys.clear(); });
+  window.addEventListener("blur", () => { for (const I of IN) I.keys.clear(); });
   window.Training = Training;
 })();
