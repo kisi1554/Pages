@@ -1,4 +1,4 @@
-/* かくとう でんせつ — ステージ（STEP7）
+/* かくとう でんせつ — ステージ（STEP7・STEP9 で そうげん を ついか）
  *  FighterStages.draw(ctx, id, v)      … はいけい・ゆか（ファイターより うしろ）
  *  FighterStages.drawFront(ctx, id, v) … ゆき・あめ など ファイターの まえ に ふるもの
  *  v = { W, H, sc, camX, groundY, T, dt, DPR, STAGE }
@@ -12,6 +12,7 @@
     { id: "zain", name: "かぜの ビーチ" },
     { id: "suiren", name: "こおりの つきよ" },
     { id: "sera", name: "かみなりの まち" },
+    { id: "temur", name: "だいちの そうげん" },
   ];
 
   // きまった らんすう（まいかい おなじ けしき）
@@ -633,7 +634,139 @@
     }
   }
 
-  const DRAW = { kaito: stageKaito, zain: stageZain, suiren: stageSuiren, sera: stageSera };
+  // =====================================================================
+  //  テムル: だいちの そうげん（あさやけ の ステップ）
+  // =====================================================================
+  function ger(cx, x, base, w, s) {
+    // ゲル（まるい テント）
+    const h = w * 0.42;
+    cx.fillStyle = "#efe4cf";
+    cx.beginPath(); cx.moveTo(x - w / 2, base); cx.lineTo(x - w / 2, base - h * 0.55);
+    cx.quadraticCurveTo(x - w * 0.3, base - h, x, base - h * 1.05); cx.quadraticCurveTo(x + w * 0.3, base - h, x + w / 2, base - h * 0.55);
+    cx.lineTo(x + w / 2, base); cx.closePath(); cx.fill();
+    cx.fillStyle = "rgba(120,70,40,.28)"; cx.fillRect(x - w / 2, base - h * 0.55, w * 0.18, h * 0.55);
+    cx.strokeStyle = "#b8321e"; cx.lineWidth = 2.2 * s;
+    cx.beginPath(); cx.moveTo(x - w / 2, base - h * 0.5); cx.lineTo(x + w / 2, base - h * 0.5); cx.stroke();
+    cx.beginPath(); cx.moveTo(x - w / 2, base - h * 0.2); cx.lineTo(x + w / 2, base - h * 0.2); cx.stroke();
+    cx.fillStyle = "#c2501f"; cx.fillRect(x - w * 0.08, base - h * 0.42, w * 0.16, h * 0.42);
+    cx.fillStyle = "#e8a33a"; cx.fillRect(x - w * 0.08, base - h * 0.42, w * 0.16, 2 * s);
+    cx.fillStyle = "#6a4a2c"; cx.beginPath(); cx.arc(x, base - h * 1.04, w * 0.06, Math.PI, TAU); cx.fill();
+  }
+  function stageTemur(ctx, v) {
+    const { W, H, sc } = v, hz = v.groundY - 40 * sc;
+    // そら（あさやけ）
+    ctx.fillStyle = grad(ctx, 0, 0, 0, hz, [[0, "#2a3a6e"], [0.35, "#6a6fa8"], [0.62, "#e89a7a"], [0.85, "#ffc98a"], [1, "#ffe7b0"]]);
+    ctx.fillRect(0, 0, W, hz + 2);
+    const sunX = sx(v, -160, 0.05), sunY = hz - 60 * sc;
+    ctx.fillStyle = radial(ctx, sunX, sunY, 300 * sc, [[0, "rgba(255,248,210,.95)"], [0.15, "rgba(255,220,150,.7)"], [0.5, "rgba(255,170,110,.2)"], [1, "rgba(255,150,90,0)"]]);
+    ctx.fillRect(0, 0, W, hz);
+    ctx.fillStyle = "#fff6dc"; ctx.beginPath(); ctx.arc(sunX, sunY, 40 * sc, 0, TAU); ctx.fill();
+    // くも
+    const cl = layer(v, "t-cloud", 0.06, hz, (cx, LW, h) => {
+      const r = rng(77);
+      for (let i = 0; i < 9; i++) {
+        const x = r() * LW, y = h * (0.12 + r() * 0.4), w = (90 + r() * 140) * sc;
+        cx.fillStyle = "rgba(255,214,190,.55)";
+        for (let j = 0; j < 5; j++) { cx.beginPath(); cx.ellipse(x + (j - 2) * w * 0.22, y + Math.sin(j * 2) * 4 * sc, w * 0.2, w * 0.07, 0, 0, TAU); cx.fill(); }
+        cx.fillStyle = "rgba(150,110,160,.25)"; cx.beginPath(); cx.ellipse(x, y + w * 0.05, w * 0.5, w * 0.04, 0, 0, TAU); cx.fill();
+      }
+    });
+    blit(ctx, v, cl, 0.06, 0);
+    // とおくの やま
+    const mt = layer(v, "t-mt", 0.12, hz, (cx, LW, h) => {
+      const r = rng(31);
+      [["#8a7fa8", 135, 55, 0.003], ["#6e6a8c", 95, 42, 0.005], ["#58607a", 60, 28, 0.008]].forEach(([c, base, amp, fq], li) => {
+        cx.fillStyle = c; cx.beginPath(); cx.moveTo(0, h);
+        for (let x = 0; x <= LW; x += 16) {
+          const y = h - base * sc - Math.sin(x * fq + li * 1.7) * amp * sc - Math.sin(x * fq * 3.1 + li) * amp * 0.3 * sc - r() * 3 * sc;
+          cx.lineTo(x, y);
+        }
+        cx.lineTo(LW, h); cx.fill();
+      });
+    });
+    blit(ctx, v, mt, 0.12, 0);
+    // なだらかな おか と ゲル と オボー
+    const mid = layer(v, "t-mid", 0.4, hz, (cx, LW, h) => {
+      const m = LW / 2, r = rng(9);
+      cx.fillStyle = "#7c9a4a";
+      cx.beginPath(); cx.moveTo(0, h);
+      for (let x = 0; x <= LW; x += 20) cx.lineTo(x, h - 34 * sc - Math.sin(x * 0.0045 + 1) * 18 * sc - Math.sin(x * 0.011) * 6 * sc);
+      cx.lineTo(LW, h); cx.fill();
+      cx.fillStyle = "rgba(255,220,140,.25)";
+      cx.beginPath(); cx.moveTo(0, h);
+      for (let x = 0; x <= LW; x += 20) cx.lineTo(x, h - 34 * sc - Math.sin(x * 0.0045 + 1) * 18 * sc - Math.sin(x * 0.011) * 6 * sc);
+      cx.lineTo(LW, h - 20 * sc); cx.lineTo(0, h - 20 * sc); cx.fill();
+      // ゲル
+      [[-340, 120], [-210, 90], [420, 110], [-820, 100], [820, 95]].forEach(([gx, w]) => ger(cx, m + gx * sc, h - 22 * sc, w * sc, sc));
+      // オボー（いしの やま と あおい ぬの）
+      const ox = m + 180 * sc, oy = h - 24 * sc;
+      cx.fillStyle = "#6f6458";
+      for (let i = 0; i < 4; i++) { const w = (60 - i * 13) * sc; cx.beginPath(); cx.ellipse(ox, oy - i * 14 * sc, w / 2, 10 * sc, 0, Math.PI, TAU); cx.fill(); }
+      cx.fillStyle = "#8a7e70"; for (let i = 0; i < 14; i++) { cx.beginPath(); cx.arc(ox + (r() - 0.5) * 50 * sc, oy - r() * 44 * sc, (3 + r() * 4) * sc, 0, TAU); cx.fill(); }
+      cx.strokeStyle = "#4a3624"; cx.lineWidth = 2.5 * sc; cx.beginPath(); cx.moveTo(ox, oy - 40 * sc); cx.lineTo(ox, oy - 100 * sc); cx.stroke();
+      ["#3d8fe0", "#7cc4ff", "#ffffff", "#e8c13a"].forEach((c, i) => {
+        cx.strokeStyle = c; cx.lineWidth = 3 * sc; cx.beginPath();
+        cx.moveTo(ox, oy - (96 - i * 6) * sc); cx.quadraticCurveTo(ox + (24 + i * 4) * sc, oy - (80 - i * 8) * sc, ox + (44 + i * 6) * sc, oy - (60 - i * 10) * sc); cx.stroke();
+      });
+      // うま の かげ
+      for (const [hx, dir] of [[-560, 1], [-610, -1], [640, 1]]) {
+        const x = m + hx * sc, y = h - 30 * sc;
+        cx.fillStyle = "#4a3424";
+        cx.beginPath(); cx.ellipse(x, y - 14 * sc, 16 * sc, 7 * sc, 0, 0, TAU); cx.fill();
+        cx.beginPath(); cx.moveTo(x + dir * 12 * sc, y - 18 * sc); cx.lineTo(x + dir * 22 * sc, y - 30 * sc); cx.lineTo(x + dir * 27 * sc, y - 26 * sc); cx.lineTo(x + dir * 16 * sc, y - 12 * sc); cx.fill();
+        cx.fillRect(x - 12 * sc, y - 10 * sc, 2.5 * sc, 10 * sc); cx.fillRect(x - 6 * sc, y - 10 * sc, 2.5 * sc, 10 * sc); cx.fillRect(x + 6 * sc, y - 10 * sc, 2.5 * sc, 10 * sc); cx.fillRect(x + 11 * sc, y - 10 * sc, 2.5 * sc, 10 * sc);
+      }
+    });
+    blit(ctx, v, mid, 0.4, 0);
+    // わし
+    const st = P("temur");
+    while (st.list.length < 3) st.list.push({ x: Math.random() * W, y: (0.15 + Math.random() * 0.3) * hz, v: 18 + Math.random() * 20, a: Math.random() * TAU, s: 0.7 + Math.random() * 0.6 });
+    ctx.fillStyle = "rgba(40,30,40,.75)";
+    for (const p of st.list) {
+      p.x += p.v * v.dt; p.a += v.dt * 1.4;
+      if (p.x > W + 60) { p.x = -60; p.y = (0.15 + Math.random() * 0.3) * hz; }
+      const fl = Math.sin(p.a) * 4 * sc * p.s, w = 18 * sc * p.s, y = p.y + Math.sin(p.a * 0.5) * 10 * sc;
+      ctx.beginPath(); ctx.moveTo(p.x - w, y - fl); ctx.quadraticCurveTo(p.x - w * 0.4, y - 4 * sc * p.s, p.x, y); ctx.quadraticCurveTo(p.x + w * 0.4, y - 4 * sc * p.s, p.x + w, y - fl);
+      ctx.quadraticCurveTo(p.x + w * 0.4, y, p.x, y + 2 * sc * p.s); ctx.quadraticCurveTo(p.x - w * 0.4, y, p.x - w, y - fl); ctx.fill();
+    }
+    // くさの ゆか
+    ctx.fillStyle = grad(ctx, 0, hz, 0, H, [[0, "#a6b860"], [0.35, "#7a9640"], [1, "#3e5422"]]);
+    ctx.fillRect(0, hz, W, H - hz);
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = radial(ctx, sunX, hz, 260 * sc, [[0, "rgba(255,220,150,.28)"], [1, "rgba(255,200,120,0)"]]);
+    ctx.fillRect(0, hz, W, H - hz); ctx.restore();
+    // ふみかためた どひょう（つち の まる）
+    const cxm = sx(v, 0, 1), cy = hz + (H - hz) * 0.42;
+    ctx.fillStyle = "rgba(150,110,60,.35)"; ctx.beginPath(); ctx.ellipse(cxm, cy, 520 * sc, 52 * sc, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = "rgba(255,230,170,.25)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cxm, cy, 520 * sc, 52 * sc, 0, 0, TAU); ctx.stroke();
+    // くさの かぶ（かぜで ゆれる）
+    const r = rng(55), wind = Math.sin(v.T * 1.3) * 0.5 + 0.8;
+    for (let i = 0; i < 46; i++) {
+      const wx = -v.STAGE - 300 + r() * (v.STAGE * 2 + 600), d = 0.05 + r() * 0.9, k = 0.6 + d * 0.65;
+      const x = v.W / 2 + (wx - v.camX) * v.sc * k, y = hz + (H - hz) * Math.pow(d, 1.5);
+      if (x < -30 || x > W + 30) continue;
+      const hh = (8 + r() * 10) * sc * k, ph = r() * 6;
+      ctx.strokeStyle = d > 0.5 ? "rgba(50,72,26,.7)" : "rgba(90,110,48,.6)"; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (let j = -2; j <= 2; j++) { const sw = (Math.sin(v.T * 2.4 + ph + j) * 3 + 5) * sc * k * wind; ctx.moveTo(x + j * 2.5 * sc * k, y); ctx.quadraticCurveTo(x + j * 3 * sc * k + sw * 0.4, y - hh * 0.6, x + j * 3.5 * sc * k + sw, y - hh); }
+      ctx.stroke();
+    }
+    floorRows(ctx, v, hz, "rgba(60,80,30,.08)", 8);
+    ctx.fillStyle = "rgba(255,236,170,.5)"; ctx.fillRect(0, hz, W, 1.5);
+  }
+  // そうげんの かぜ（ファイターの まえを とぶ くさ・はなびら）
+  function steppeWind(ctx, v) {
+    const st = P("temur-f");
+    while (st.list.length < 26) st.list.push({ x: Math.random() * v.W, y: Math.random() * v.H * 0.9, v: 120 + Math.random() * 220, a: Math.random() * TAU, c: Math.random() < 0.25 ? "rgba(255,230,120,.85)" : "rgba(170,200,100,.7)" });
+    for (const p of st.list) {
+      p.x += p.v * v.dt; p.a += v.dt * 5; p.y += Math.sin(p.a) * 20 * v.dt;
+      if (p.x > v.W + 20) { p.x = -20; p.y = Math.random() * v.H * 0.9; }
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.ellipse(0, 0, 5 * v.sc, 1.6 * v.sc, 0, 0, TAU); ctx.fill(); ctx.restore();
+    }
+  }
+
+  const DRAW = { kaito: stageKaito, zain: stageZain, suiren: stageSuiren, sera: stageSera, temur: stageTemur };
   window.FighterStages = {
     LIST,
     has: (id) => !!DRAW[id],
@@ -642,6 +775,7 @@
       ctx.save();
       if (id === "suiren") snow(ctx, v, "suiren-f", 34, 1, 0.85);
       if (id === "sera") rain(ctx, v);
+      if (id === "temur") steppeWind(ctx, v);
       ctx.restore();
     },
     name: (id) => (LIST.find((s) => s.id === id) || {}).name || "",

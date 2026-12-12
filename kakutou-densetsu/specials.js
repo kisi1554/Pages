@@ -86,6 +86,32 @@
         strike: over(st, { torso: -10, head: -6, mood: "shout", armF: { u: -40, f: -20, h: "open" }, armN: { u: 40, f: 90, h: "open" }, legN: { t: 150, s: 150, f: 160 }, legF: { t: 10, s: -20, f: 100 } }),
         after: over(st, { legN: { t: 70, s: 70, f: 100 }, legF: { t: 20, s: -10, f: 100 } }) },
     ];
+    if (ch.id === "temur") {
+      // つかむ → もちあげる → たたきつける ポーズ（なげ わざ よう）
+      const lift = over(st, { torso: -6, head: -14, mood: "shout", armF: { u: 168, f: 178, h: "open", ha: 186 }, armN: { u: 156, f: 172, h: "open", ha: 182 }, legF: { t: 30, s: 4, f: 92 }, legN: { t: -28, s: -16, f: 80 } });
+      const slam = over(st, { torso: 58, head: 20, mood: "shout", armF: { u: 104, f: 120, h: "open" }, armN: { u: 96, f: 114, h: "open" }, legF: { t: 76, s: 8, f: 94 }, legN: { t: -50, s: -50, f: 62 } });
+      return [
+        { cmd: "236", btn: "P", name: "がんせき ころがし", desc: "いわを ころがす（しゃがみ ガード）",
+          su: 14, ac: 2, rec: 30,
+          windup: over(st, { torso: -10, head: -10, armF: { u: 160, f: 176, h: "open", ha: 186 }, armN: { u: 150, f: 170, h: "open" } }),
+          strike: over(st, { torso: 46, head: 16, mood: "shout", armF: { u: 70, f: 60, h: "open", ha: 60 }, armN: { u: 60, f: 50, h: "open" }, legF: { t: 66, s: 10, f: 94 }, legN: { t: -48, s: -52, f: 62 } }),
+          proj: { kind: "rock", v: 300, dmg: 85, r: 26, hits: 1, iv: 0, x: 66, y: 27, lv: "low" } },
+        { cmd: "623", btn: "P", name: "だいち くずし", desc: "ちかくの あいてを つかんで たたきつける（ガード できない）",
+          su: 5, ac: 5, rec: 30, dmg: 190, grab: { seq: "slam", lift, slam },
+          box: { x: 64, y: 100, r: 32 },
+          dash: { v: 260, t0: 0, t1: 6 },
+          windup: over(st, { torso: add(10), armF: { u: 60, f: 70, h: "open" }, armN: { u: 40, f: 60, h: "open" } }),
+          strike: over(st, { torso: add(20), head: add(6), mood: "shout", armF: { u: 92, f: 96, h: "open", ha: 90 }, armN: { u: 80, f: 90, h: "open", ha: 90 }, legF: { t: 60, s: 8, f: 94 }, legN: { t: -50, s: -46, f: 62 } }) },
+        { cmd: "214", btn: "K", name: "ボルダー・プレス", desc: "とびあがって からだで おしつぶす（たって ガード）",
+          su: 26, ac: 18, dmg: 115, lv: "high", kd: true, landDur: 16, trail: true,
+          box: { x: 24, y: 50, r: 46 },
+          jump: { at: 7, vy: 640, vx: 230 },
+          airPose: over(lib.tuck, {}),
+          windup: over(cr, { torso: add(6) }),
+          strike: over(st, { torso: 78, head: 30, mood: "shout", armF: { u: 120, f: 150, h: "open" }, armN: { u: 60, f: 120, h: "open" }, legF: { t: -30, s: -40, f: 70 }, legN: { t: -60, s: -70, f: 50 } }),
+          after: over(st, { torso: 30, legF: { t: 40, s: 4, f: 92 } }) },
+      ];
+    }
     // sera
     return [
       { cmd: "236", btn: "K", name: "ライトニング・ティープ", desc: "いなずまの ように ふみこんで まえげり",
@@ -131,6 +157,16 @@
       jump: { at: 5, vy: 960, vx: 130 }, spin: { a: Math.PI * 4, t0: 5, t1: 34 },
       windup: over(cr, { torso: add(10), armF: { u: 30, f: 60, h: "open" }, armN: { u: -20, f: 40, h: "open" } }),
       strike: over(st, { torso: -4, head: -16, mood: "shout", armF: { u: 172, f: 178, h: "open", ha: 180 }, armN: { u: 156, f: 172, h: "open", ha: 170 }, legF: { t: 46, s: -10, f: 120 }, legN: { t: -4, s: -24, f: 130 } }) });
+    if (ch.id === "temur") {
+      const lift = over(st, { torso: -6, head: -14, mood: "shout", armF: { u: 168, f: 178, h: "open", ha: 186 }, armN: { u: 156, f: 172, h: "open", ha: 182 }, legF: { t: 30, s: 4, f: 92 }, legN: { t: -28, s: -16, f: 80 } });
+      const slam = over(st, { torso: 64, head: 24, mood: "shout", armF: { u: 110, f: 130, h: "open" }, armN: { u: 100, f: 120, h: "open" }, legF: { t: 80, s: 6, f: 94 }, legN: { t: -54, s: -56, f: 60 } });
+      return Object.assign(base, { name: "てんち がえし", desc: "とびこんで つかみ、そらから だいちへ たたきおとす",
+        su: 6, ac: 20, rec: 30, inv: 10, dmg: 420, grab: { seq: "drop", lift, slam },
+        box: { x: 62, y: 100, r: 36 },
+        dash: { v: 520, t0: 4, t1: 24 },
+        windup: over(cr, { torso: add(10), armF: { u: 60, f: 70, h: "open" }, armN: { u: 40, f: 60, h: "open" } }),
+        strike: over(st, { torso: add(24), head: add(6), mood: "shout", armF: { u: 92, f: 96, h: "open", ha: 90 }, armN: { u: 80, f: 90, h: "open", ha: 90 }, legF: { t: 62, s: 8, f: 94 }, legN: { t: -52, s: -50, f: 60 } }) });
+    }
     return Object.assign(base, { name: "らいじん れんげき", desc: "いなずまの れんぞく ひざげり",
       su: 6, ac: 30, rec: 22, inv: 12, dmg: 58, kd: true, launch: 640, hits: 5, iv: 6, push: 16,
       limb: "legN", joint: "knee", r: 28,
@@ -164,11 +200,12 @@
       dash: d.dash && { v: d.dash.v * s.v, t0: f(d.dash.t0), t1: f(d.dash.t1) },
       jump: d.jump && { at: f(d.jump.at), vy: d.jump.vy * s.vy, vx: d.jump.vx * s.v },
       spin: d.spin && { a: d.spin.a, t0: f(d.spin.t0), t1: f(d.spin.t1) },
+      grab: d.grab || null,
     };
     if (d.proj) {
       const P = d.proj;
       m.proj = { kind: P.kind, v: P.v * s.v, r: P.r, hits: P.hits, iv: f(P.iv || 10), x: P.x, y: P.y, tall: !!P.tall, big: !!P.big };
-      m.projHit = { sp: true, sup: !!d.sup, cmd, name: d.name, str: "H", dmg: Math.round(P.dmg * s.dmg), hs: f(22), bs: f(16), push: P.push || 120, stop: 9, lv: "mid", kd: false, kdLast: !!d.sup, hits: P.hits };
+      m.projHit = { sp: true, sup: !!d.sup, cmd, name: d.name, str: "H", dmg: Math.round(P.dmg * s.dmg), hs: f(22), bs: f(16), push: P.push || 120, stop: 9, lv: P.lv || "mid", kd: false, kdLast: !!d.sup, hits: P.hits };
     }
     T.built[key] = m;
     return m;
