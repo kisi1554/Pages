@@ -8,6 +8,7 @@
  *  STEP7: ステージ（stages.js）、アーケード（3にん かちぬき）、ふたりで たいせん（キーボード・タッチ・ゲームパッド）
  *  STEP8: ストーリー（アーケードの かいわ・エンディング: story.js）、おだい（わざの ミッション: trials.js）
  *  STEP9: 5にんめ テムル（つかみ わざ: m.grab → もちあげて たたきつける、ころがる いわ）
+ *  STEP11: かちセリフ（けっか がめんで かった キャラが ひとこと: story.js の FighterStory.win）
  *  STEP10: ボス ノクス（アーケードの さいごに とうじょう。かつと つかえる。m.warp = あいての うしろに ワープ）
  */
 (function () {
@@ -1724,10 +1725,19 @@
 
   function arcLevel(a) { return a.idx === a.order.length - 1 ? Math.min(2, a.base + 1) : a.base; }
   const STARS = ["よわい", "ふつう", "つよい"];
-  function resultBox(cls, head, sub, small, buttons, extra) {
+  // かった キャラの ひとこと（かお と ふきだし）
+  function quoteHtml(q) {
+    if (!q || !window.FighterStory || !FighterStory.win) return "";
+    const text = FighterStory.win(q.w.ch.id, q.l.ch.id);
+    if (!text) return "";
+    return `<div class="quote" style="--c:${q.w.ch.aura};--c2:${q.w.ch.aura2}"><canvas width="200" height="200"></canvas><p><small>${q.w.ch.name}</small>「${text}」</p></div>`;
+  }
+  function resultBox(cls, head, sub, small, buttons, extra, q) {
     const r = root.querySelector(".tr-result");
-    r.innerHTML = `<div class="box ${cls}">${/champ/.test(cls) ? '<div class="cup">🏆</div>' : ""}<b>${head}</b><span>${sub}</span>${extra || ""}<small>${small}</small>
+    r.innerHTML = `<div class="box ${cls}">${/champ/.test(cls) ? '<div class="cup">🏆</div>' : ""}<b>${head}</b><span>${sub}</span>${quoteHtml(q)}${extra || ""}<small>${small}</small>
       <div class="row">${buttons.map(([c, t]) => `<button class="${c}">${t}</button>`).join("")}</div></div>`;
+    const qc = r.querySelector(".quote canvas");
+    if (qc) { portrait(qc, q.w.ch, false); SFX.blip(660, 0.05, "triangle", 0.05); setTimeout(() => SFX.blip(880, 0.06, "triangle", 0.05), 70); }
     r.classList.add("show");
     return (c, fn) => { const bt = r.querySelector("button." + c); if (bt) bt.onclick = fn; };
   }
@@ -1740,7 +1750,7 @@
       const w = draw ? null : win ? g.p1 : g.p2;
       const on = resultBox(draw ? "d" : "w", draw ? "DRAW" : `${win ? "1P" : "2P"} WIN!`,
         draw ? "ひきわけ！ いい しょうぶ！" : `${win ? "1P" : "2P"} ${w.ch.name} の かち！`, score,
-        [["again", "🔁 もういちど"], ["swap", "🔄 1P と 2P を こうかん"], ["sel", "キャラを えらぶ"]]);
+        [["again", "🔁 もういちど"], ["swap", "🔄 1P と 2P を こうかん"], ["sel", "キャラを えらぶ"]], "", draw ? null : { w, l: win ? g.p2 : g.p1 });
       on("again", () => rematch(g.i1, g.i2));
       on("swap", () => rematch(g.i2, g.i1));
       on("sel", () => Training.stop());
@@ -1750,7 +1760,7 @@
     // アーケード
     if (g.arc) {
       const a = g.arc, last = a.idx === a.order.length - 1;
-      let road = `<div class="road">${a.order.map((j, k) => `<i class="${k < a.idx || (k === a.idx && win) ? "done" : k === a.idx ? "now" : ""}" style="--c:${CH[j].aura}">${k < a.idx || (k === a.idx && win) ? "✔ " : ""}${CH[j].name}</i>`).join("<em>▶</em>")}</div>`;
+      let road = `<div class="road">${a.order.map((j, k) => `<i class="${k < a.idx || (k === a.idx && win) ? "done" : k === a.idx ? "now" : ""}" style="--c:${CH[j].aura}">${k < a.idx || (k === a.idx && win) ? "✔ " : ""}${CH[j].boss && k > a.idx + (win ? 1 : 0) && !bossOpen() ? "？？？" : CH[j].name}</i>`).join("<em>▶</em>")}</div>`;
       if (win && last && !g.endShown && window.FighterStory && FighterStory.ending(g.p1.ch.id).length) {
         g.endShown = true; root.querySelector(".tr-result").classList.remove("show");
         startEnding(g, () => showResult(g));
@@ -1774,14 +1784,14 @@
       if (win) {
         const nx = CH[a.order[a.idx + 1]];
         const on = resultBox("w", "YOU WIN!", `${a.idx + 1}にん たおした！ つぎは ${nx.name}`, `${score} ・ のこり ${a.order.length - a.idx - 1}にん`,
-          [["again", "つぎの あいて ▶"], ["sel", "やめる"]], road);
+          [["again", "つぎの あいて ▶"], ["sel", "やめる"]], road, { w: g.p1, l: g.p2 });
         on("again", () => { a.idx++; rematch(g.i1, a.order[a.idx], { arc: a }); });
         on("sel", () => Training.stop());
         fanfare();
         return;
       }
       const on = resultBox("l", "コンティニュー？", draw ? "ひきわけ… もういちど！" : "まけちゃった… でも あきらめない！", `${score} ・ おなじ あいて と もういちど たたかえるよ`,
-        [["again", "▶ コンティニュー"], ["sel", "やめる"]], road);
+        [["again", "▶ コンティニュー"], ["sel", "やめる"]], road, draw ? null : { w: g.p2, l: g.p1 });
       on("again", () => { a.conts++; rematch(g.i1, g.i2, { arc: a, noTalk: true }); });
       on("sel", () => Training.stop());
       SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
@@ -1794,7 +1804,7 @@
     const on = resultBox(win ? "w" : draw ? "d" : "l", win ? "YOU WIN!" : draw ? "DRAW" : "YOU LOSE…",
       win ? "きみ の かち！ おめでとう！" : draw ? "ひきわけ！ いい しょうぶ だった" : "ざんねん… もういちど ちょうせん！",
       `${score} ・ CPU「${LEVELS[g.level].name}」に かった かず: ${st[g.level] || 0}`,
-      [["again", "🔁 もういちど"], ["next", "つぎの あいて ▶"], ["sel", "キャラを えらぶ"]]);
+      [["again", "🔁 もういちど"], ["next", "つぎの あいて ▶"], ["sel", "キャラを えらぶ"]], "", draw ? null : win ? { w: g.p1, l: g.p2 } : { w: g.p2, l: g.p1 });
     if (win) fanfare();
     else SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
     on("again", () => rematch(g.i1, g.i2));
