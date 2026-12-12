@@ -8,6 +8,7 @@
  *  STEP7: ステージ（stages.js）、アーケード（3にん かちぬき）、ふたりで たいせん（キーボード・タッチ・ゲームパッド）
  *  STEP8: ストーリー（アーケードの かいわ・エンディング: story.js）、おだい（わざの ミッション: trials.js）
  *  STEP9: 5にんめ テムル（つかみ わざ: m.grab → もちあげて たたきつける、ころがる いわ）
+ *  STEP10: ボス ノクス（アーケードの さいごに とうじょう。かつと つかえる。m.warp = あいての うしろに ワープ）
  */
 (function () {
   "use strict";
@@ -110,6 +111,8 @@
       this.sg = 0; this.thr = null; this.heldBy = null;
       this.defMul = 1 - (ch.stats.guard - 3) * 0.06;
       this.powMul = 1 + (ch.stats.power - 3) * 0.08;
+      if (ch.boss) this.defMul *= 0.88; // ボスは すこし タフ
+      this.fade = 1;
     }
     setState(s) { this.state = s; this.t = 0; }
     grounded() { return FREE.includes(this.state); }
@@ -149,7 +152,7 @@
     }
     startSpecial(m, g, easy) {
       this.atk = { m, t: 0, hit: false, connected: false, n: 0, nextT: 0, air: false, spawned: false };
-      this.setState("special"); this.vx = 0; this.crouching = false; this.guard = false; this.rot = 0;
+      this.setState("special"); this.vx = 0; this.crouching = false; this.guard = false; this.rot = 0; this.fade = 1;
       this.label = m.name;
       if (!m.sup) this.sg = Math.min(SG_MAX, this.sg + 30);
       g.special(this, m, easy);
@@ -440,6 +443,7 @@
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         this.rot = k >= 1 ? 0 : m.spin.a * e;
       }
+      if (m.warp) this.updWarp(a, m, dt, g);
       if (m.proj && !a.spawned && a.t >= m.su) { a.spawned = true; g.shoot(this, m); }
       const active = a.t >= m.su - 0.03 && a.t < m.su + m.ac;
       if (m.trail && active) g.emitFrom(this, m);
@@ -461,6 +465,27 @@
       } else if (a.t > m.su + m.ac + m.rec) {
         this.atk = null; this.rot = 0; this.setState(this.holdDown ? "crouch" : "idle");
       }
+    }
+
+    // かげ わたり: すがたを けして、あいての うしろに あらわれる
+    updWarp(a, m, dt, g) {
+      const w = m.warp, w0 = w.at - 0.1;
+      if (!a.warped) {
+        if (a.t >= w0) this.fade = Math.max(0, 1 - (a.t - w0) / 0.1);
+        if (Math.random() < 0.7) g.emit(this.x + (Math.random() - 0.5) * 50, this.y + 20 + Math.random() * 140, "dark", 0);
+        if (a.t >= w.at) {
+          a.warped = true;
+          const o = g.p1 === this ? g.p2 : g.p1;
+          const dir = Math.sign(o.x - this.x) || this.face;
+          let nx = o.x + dir * 64;
+          if (Math.abs(nx) > STAGE - 10) nx = o.x - dir * 64; // かべ が あれば まえに でる
+          for (let i = 0; i < 10; i++) g.emit(this.x + (Math.random() - 0.5) * 60, this.y + Math.random() * 180, "dark", (Math.random() - 0.5) * 200);
+          this.x = Math.max(-STAGE, Math.min(STAGE, nx));
+          this.face = Math.sign(o.x - this.x) || this.face;
+          for (let i = 0; i < 10; i++) g.emit(this.x + (Math.random() - 0.5) * 60, this.y + Math.random() * 180, "dark", (Math.random() - 0.5) * 200);
+          SFX.noise(0.25, 3000, 400, 2, 0.2); SFX.blip(220, 0.18, "sine", 0.08, 0.4);
+        }
+      } else this.fade = Math.min(1, this.fade + dt / 0.08);
     }
 
     animate(dt, T, opp) {
@@ -987,9 +1012,12 @@
     if (e.type === "keydown" && !e.repeat && k === "Enter" && game.vs && (game.vs.phase === "talk" || game.ending)) { e.preventDefault(); talkNext(game); }
   }
 
+  // ボスは アーケードで かつまで つかえない
+  const bossOpen = () => !!load("boss", false);
+  const usable = (i) => !CH[i].boss || bossOpen();
   function swapOpponent() {
     let i = CH.indexOf(game.p2.ch);
-    do { i = (i + 1) % CH.length; } while (CH[i] === game.p1.ch);
+    do { i = (i + 1) % CH.length; } while (CH[i] === game.p1.ch || !usable(i));
     const old = game.p2;
     game.p2 = new Fighter(CH[i], old.x, old.face);
     store("p2", i);
@@ -1086,6 +1114,7 @@
     ctx.fillStyle = `rgba(0,0,0,${0.45 * hk})`;
     ctx.beginPath(); ctx.ellipse(sx, g.groundY, 58 * sc * hk, 8 * sc * hk, 0, 0, Math.PI * 2); ctx.fill();
     ctx.save();
+    if (f.state === "special" && f.fade < 1) ctx.globalAlpha = Math.max(0.04, f.fade);
     ctx.translate(sx, g.groundY - f.y * sc);
     ctx.scale(sc * f.face, sc);
     if (f.rot) {
@@ -1192,9 +1221,9 @@
   }
   // ---- ひっさつわざ の えがき ----
   const ELEM = {
-    fire: ["#ff5a1f", "#ffd27a"], wind: ["#2ee6a8", "#d9fff1"], ice: ["#5fd4ff", "#ffffff"], bolt: ["#b26bff", "#f3e6ff"], rock: ["#e8a33a", "#fff0c0"],
+    fire: ["#ff5a1f", "#ffd27a"], wind: ["#2ee6a8", "#d9fff1"], ice: ["#5fd4ff", "#ffffff"], bolt: ["#b26bff", "#f3e6ff"], rock: ["#e8a33a", "#fff0c0"], dark: ["#9b4dff", "#ff5c8a"],
   };
-  const KIND = { kaito: "fire", zain: "wind", suiren: "ice", sera: "bolt", temur: "rock" };
+  const KIND = { kaito: "fire", zain: "wind", suiren: "ice", sera: "bolt", temur: "rock", noxus: "dark" };
   function drawGhosts(f, g) {
     if (!f.ghosts.length) return;
     for (const gh of f.ghosts) gh.t += g.dtv;
@@ -1250,6 +1279,22 @@
         gr.addColorStop(0, R.util.alpha(c1, 0.35)); gr.addColorStop(1, R.util.alpha(c1, 0));
         ctx.fillStyle = gr;
         ctx.beginPath(); ctx.moveTo(-14 * sc, bot); ctx.lineTo(14 * sc, bot); ctx.lineTo(56 * sc, bot - h); ctx.lineTo(-56 * sc, bot - h); ctx.closePath(); ctx.fill();
+      } else if (p.kind === "dark") {
+        // やみの たま（くろい しん と むらさきの うず）
+        const r = p.r * sc * 1.2 * grow;
+        const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.2);
+        gr.addColorStop(0, R.util.alpha(c2, 0.7)); gr.addColorStop(0.45, R.util.alpha(c1, 0.45)); gr.addColorStop(1, R.util.alpha(c1, 0));
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, r * 2.2, 0, 7); ctx.fill();
+        for (let i = 0; i < 3; i++) {
+          ctx.strokeStyle = R.util.alpha(i % 2 ? c2 : c1, 0.85); ctx.lineWidth = (3 - i * 0.6) * sc;
+          ctx.beginPath(); ctx.arc(0, 0, r * (1.05 + i * 0.22), T * (6 + i * 2) + i * 2, T * (6 + i * 2) + i * 2 + 3.6); ctx.stroke();
+        }
+        ctx.globalCompositeOperation = "source-over";
+        const core = ctx.createRadialGradient(-r * 0.25, -r * 0.25, 0, 0, 0, r * 0.85);
+        core.addColorStop(0, "#3a1860"); core.addColorStop(0.7, "#12051f"); core.addColorStop(1, "#05010a");
+        ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, 7); ctx.fill();
+        ctx.lineWidth = 2 * sc; ctx.strokeStyle = c2; ctx.stroke();
+        ctx.fillStyle = "#ff3b5c"; ctx.beginPath(); ctx.ellipse(r * 0.15, 0, r * 0.22, r * 0.1, 0, 0, 7); ctx.fill();
       } else if (p.kind === "rock") {
         // ころがる いわ（ひびから だいちの ちからが もれる）
         const r = p.r * sc * 1.15 * grow, rot = (p.x - (p.x0 == null ? (p.x0 = p.x) : p.x0)) / p.r * dir;
@@ -1435,8 +1480,11 @@
     if (on) {
       const side = (f, cls, tag) => `<div class="${cls}" style="--c:${f.ch.aura};--c2:${f.ch.aura2}"><small>${tag}</small><b>${f.ch.name}</b><span>${f.ch.elemIcon} ${f.ch.style}</span></div>`;
       const a = game.arc;
-      const t2 = game.duo ? "2P" : a ? `${a.idx === a.order.length - 1 ? "さいご の あいて" : `${a.idx + 1}にんめ`} ・ ${LEVELS[game.level].name}` : "CPU ・ " + LEVELS[game.level].name;
-      v.innerHTML = side(game.p1, "a", game.duo ? "1P" : "1P きみ") + `<i>VS</i>` + side(game.p2, "b", t2) +
+      const t2 = game.duo ? "2P" : a ? `${a.idx === a.order.length - 1 ? (game.p2.ch.boss ? "なぞの ちょうせんしゃ" : "さいご の あいて") : `${a.idx + 1}にんめ`} ・ ${LEVELS[game.level].name}` : "CPU ・ " + LEVELS[game.level].name;
+      const boss = game.p2.ch.boss && !game.duo;
+      v.classList.toggle("boss", boss);
+      if (boss) [0, 0.45, 0.9].forEach((d) => setTimeout(() => SFX.blip(880, 0.22, "square", 0.07, 0.5), d * 1000));
+      v.innerHTML = (boss ? `<p class="warn">⚠ ちょうせんしゃ あらわる ⚠</p>` : "") + side(game.p1, "a", game.duo ? "1P" : "1P きみ") + `<i>VS</i>` + side(game.p2, "b", boss ? "ボス ・ " + t2 : t2) +
         (game.stage && window.FighterStages ? `<p class="stg">ステージ ・ ${FighterStages.name(game.stage)}</p>` : "");
     }
     v.classList.toggle("show", on);
@@ -1702,7 +1750,7 @@
     // アーケード
     if (g.arc) {
       const a = g.arc, last = a.idx === a.order.length - 1;
-      const road = `<div class="road">${a.order.map((j, k) => `<i class="${k < a.idx || (k === a.idx && win) ? "done" : k === a.idx ? "now" : ""}" style="--c:${CH[j].aura}">${k < a.idx || (k === a.idx && win) ? "✔ " : ""}${CH[j].name}</i>`).join("<em>▶</em>")}</div>`;
+      let road = `<div class="road">${a.order.map((j, k) => `<i class="${k < a.idx || (k === a.idx && win) ? "done" : k === a.idx ? "now" : ""}" style="--c:${CH[j].aura}">${k < a.idx || (k === a.idx && win) ? "✔ " : ""}${CH[j].name}</i>`).join("<em>▶</em>")}</div>`;
       if (win && last && !g.endShown && window.FighterStory && FighterStory.ending(g.p1.ch.id).length) {
         g.endShown = true; root.querySelector(".tr-result").classList.remove("show");
         startEnding(g, () => showResult(g));
@@ -1711,6 +1759,9 @@
       if (win && last) {
         const cl = load("arcade", {}); const id = g.p1.ch.id, prev = cl[id] || 0;
         cl[id] = Math.max(prev, a.base + 1); store("arcade", cl);
+        const boss = g.p2.ch.boss, newBoss = boss && !bossOpen();
+        if (boss) store("boss", true);
+        if (newBoss) road += `<p class="unlock">🔓 ${g.p2.ch.name} が つかえる ように なった！</p>`;
         const on = resultBox("w champ", "チャンピオン！", `${g.p1.ch.name} が かくとう でんせつ に なった！`,
           `CPU「${STARS[a.base]}」で クリア ・ ${"⭐".repeat(cl[id])}${prev < cl[id] ? " ・ ほし ゲット！" : ""}${a.conts ? ` ・ コンティニュー ${a.conts}かい` : " ・ ノーコンティニュー！"}`,
           [["again", "🔁 もういちど アーケード"], ["sel", "キャラを えらぶ"]], road);
@@ -1747,7 +1798,7 @@
     if (win) fanfare();
     else SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
     on("again", () => rematch(g.i1, g.i2));
-    on("next", () => { let j = g.i2; do { j = (j + 1) % CH.length; } while (j === g.i1); rematch(g.i1, j); });
+    on("next", () => { let j = g.i2; do { j = (j + 1) % CH.length; } while (j === g.i1 || !usable(j)); rematch(g.i1, j); });
     on("sel", () => Training.stop());
   }
   function rematch(i1, i2, o) {
@@ -1994,12 +2045,17 @@
       root.style.display = "block";
       document.body.classList.add("training");
       resize();
-      if (i2 == null || (i2 === i1 && !(opts && opts.duo))) { i2 = load("p2", (i1 + 1) % CH.length); if (i2 === i1) i2 = (i1 + 1) % CH.length; }
+      if (i2 == null || (i2 === i1 && !(opts && opts.duo))) {
+        i2 = load("p2", (i1 + 1) % CH.length);
+        if (!CH[i2]) i2 = 0;
+        while (i2 === i1 || !usable(i2)) i2 = (i2 + 1) % CH.length;
+      }
       opts = opts || {};
       if (opts.arcade) {
-        // アーケード: ほかの みんなと じゅんばんに たたかう
-        const order = CH.map((c, i) => i).filter((i) => i !== i1);
+        // アーケード: ほかの みんなと じゅんばんに たたかい、さいごに ボスが あらわれる
+        const order = CH.map((c, i) => i).filter((i) => i !== i1 && !CH[i].boss);
         for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+        if (!CH[i1].boss) CH.forEach((c, i) => { if (c.boss) order.push(i); });
         const arc = { order, idx: 0, base: opts.level || 0, conts: 0 };
         opts = { mode: "vs", arc, level: arcLevel(arc) }; i2 = order[0];
       }

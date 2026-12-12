@@ -112,6 +112,24 @@
           after: over(st, { torso: 30, legF: { t: 40, s: 4, f: 92 } }) },
       ];
     }
+    if (ch.id === "noxus") return [
+      { cmd: "236", btn: "P", name: "やみの たま", desc: "ゆっくり すすむ おおきな やみの たま（2かい あたる）",
+        su: 16, ac: 2, rec: 30,
+        windup: over(st, { torso: add(-10), head: add(4), armF: { u: -20, f: 60, h: "open" }, armN: { u: 150, f: 200, h: "open" }, legF: { t: 44, s: 6, f: 94 }, legN: { t: -34, s: -36, f: 66 } }),
+        strike: over(st, { torso: add(12), mood: "shout", armF: { u: 92, f: 92, h: "open", ha: 70 }, armN: { u: -30, f: 10 }, legF: { t: 58, s: 10, f: 95 }, legN: { t: -46, s: -52, f: 62 } }),
+        proj: { kind: "dark", v: 220, dmg: 55, r: 30, hits: 2, iv: 12, x: 72, y: 112 } },
+      { cmd: "623", btn: "P", name: "めいおう のぼり", desc: "やみの ほのおを まとって つきあげる（むてき）",
+        su: 4, ac: 14, inv: 8, dmg: 125, kd: true, launch: 640, hits: 1, iv: 6, landDur: 20, trail: true,
+        box: { x: 38, y: 130, r: 38 },
+        jump: { at: 4, vy: 900, vx: 70 }, spin: { a: TAU, t0: 4, t1: 22 },
+        windup: over(cr, { torso: add(8), armF: { u: 40, f: 80, h: "open" } }),
+        strike: over(st, { torso: -6, head: -16, mood: "shout", armF: { u: 168, f: 180, h: "open", ha: 186 }, armN: { u: -20, f: 10 }, legF: { t: 70, s: 10, f: 110 }, legN: { t: -6, s: -30, f: 120 } }) },
+      { cmd: "214", btn: "K", name: "かげ わたり", desc: "かげに きえて うしろに あらわれ、けりこむ",
+        su: 18, ac: 6, rec: 20, dmg: 100, kd: true, trail: true, warp: { at: 9 },
+        limb: "legF", joint: "ankle", r: 22,
+        windup: over(cr, { torso: add(16), head: add(10), armF: { u: 150, f: 200, h: "open" }, armN: { u: -40, f: 0 } }),
+        strike: over(st, { torso: -26, head: -10, mood: "shout", armF: { u: -10, f: 30 }, armN: { u: 40, f: 120 }, legF: { t: 100, s: 96, f: 100 }, legN: { t: -8, s: -12, f: 88 } }) },
+    ];
     // sera
     return [
       { cmd: "236", btn: "K", name: "ライトニング・ティープ", desc: "いなずまの ように ふみこんで まえげり",
@@ -167,6 +185,11 @@
         windup: over(cr, { torso: add(10), armF: { u: 60, f: 70, h: "open" }, armN: { u: 40, f: 60, h: "open" } }),
         strike: over(st, { torso: add(24), head: add(6), mood: "shout", armF: { u: 92, f: 96, h: "open", ha: 90 }, armN: { u: 80, f: 90, h: "open", ha: 90 }, legF: { t: 62, s: 8, f: 94 }, legN: { t: -52, s: -50, f: 60 } }) });
     }
+    if (ch.id === "noxus") return Object.assign(base, { name: "やみの ふういん", desc: "うしろに まわりこみ、やみの れんげきで ふうじこめる（6ヒット）",
+      su: 14, ac: 30, rec: 26, inv: 14, dmg: 62, kd: true, launch: 680, hits: 6, iv: 5, push: 8, warp: { at: 8 },
+      box: { x: 44, y: 110, r: 52 },
+      windup: over(cr, { torso: add(16), head: add(10), armF: { u: 150, f: 200, h: "open" }, armN: { u: 150, f: 190, h: "open" } }),
+      strike: over(ch.special, {}) });
     return Object.assign(base, { name: "らいじん れんげき", desc: "いなずまの れんぞく ひざげり",
       su: 6, ac: 30, rec: 22, inv: 12, dmg: 58, kd: true, launch: 640, hits: 5, iv: 6, push: 16,
       limb: "legN", joint: "knee", r: 28,
@@ -201,6 +224,7 @@
       jump: d.jump && { at: f(d.jump.at), vy: d.jump.vy * s.vy, vx: d.jump.vx * s.v },
       spin: d.spin && { a: d.spin.a, t0: f(d.spin.t0), t1: f(d.spin.t1) },
       grab: d.grab || null,
+      warp: d.warp ? { at: f(d.warp.at) } : null,
     };
     if (d.proj) {
       const P = d.proj;
