@@ -1,0 +1,172 @@
+/* かくとう でんせつ — ひっさつわざ（STEP4）
+ *  コマンド（みぎむき の とき）: 236 = ↓↘→ ／ 623 = →↓↘ ／ 214 = ↓↙←  ＋ ボタン
+ *  FighterSpecials.list(ch)               … わざ いちらん（ひょうじ よう）
+ *  FighterSpecials.detect(ch, hist, now, btn) … コマンドが はいって いれば "236" など
+ *  FighterSpecials.get(ch, cmd, str)       … わざの データ（じかんは びょう）
+ *  ボタンの つよさ: L = はやい けど よわい ／ H = おそい けど つよい・とおく まで
+ */
+(function () {
+  "use strict";
+  const M = window.FighterMotion, MV = window.FighterMoves;
+  const over = MV.over, add = MV.add;
+  const f = (n) => n / 60;
+  const TAU = Math.PI * 2;
+
+  const CMD = {
+    "236": { arrows: "↓↘→", seq: [[2], [3], [6]] },
+    "623": { arrows: "→↓↘", seq: [[6], [2, 1], [3]] },
+    "214": { arrows: "↓↙←", seq: [[2], [1], [4]] },
+  };
+  const SCALE = {
+    L: { v: 0.86, vy: 0.9, dmg: 0.88, inv: 0.5, hits: -1 },
+    M: { v: 1, vy: 1, dmg: 1, inv: 1, hits: 0 },
+    H: { v: 1.14, vy: 1.07, dmg: 1.12, inv: 1.5, hits: 1 },
+  };
+
+  // ---------- キャラ ごとの わざ（フレームで かく） ----------
+  function defs(ch) {
+    const lib = M.library(ch);
+    const st = lib.stance, cr = lib.crouch;
+    if (ch.id === "kaito") return [
+      { cmd: "236", btn: "P", name: "ほむらだん", desc: "ほのおの たまを とばす",
+        su: 13, ac: 2, rec: 30,
+        windup: over(st, { torso: add(-8), head: add(4), armF: { u: -30, f: 40 }, armN: { u: -40, f: 30 }, legF: { t: 48, s: 6, f: 94 }, legN: { t: -38, s: -40, f: 64 } }),
+        strike: over(st, { torso: add(14), head: add(4), mood: "shout", armF: { u: 88, f: 92, h: "open", ha: 70 }, armN: { u: 84, f: 84, h: "open", ha: 100 }, legF: { t: 60, s: 12, f: 95 }, legN: { t: -48, s: -58, f: 60 } }),
+        proj: { kind: "fire", v: 380, dmg: 70, r: 20, hits: 1, iv: 0, x: 70, y: 118 } },
+      { cmd: "623", btn: "P", name: "ぐれん しょうりゅう", desc: "ほのおの アッパーで とびあがる（むてき）",
+        su: 3, ac: 12, inv: 7, dmg: 120, kd: true, launch: 600, hits: 1, iv: 6, landDur: 20, trail: true,
+        box: { x: 40, y: 130, r: 34 },
+        jump: { at: 3, vy: 880, vx: 90 },
+        windup: over(cr, { torso: add(8), armN: { u: -20, f: 20 }, armF: { u: 60, f: 120 } }),
+        strike: over(st, { torso: -8, head: -18, mood: "shout", armN: { u: 172, f: 178 }, armF: { u: 40, f: 110 }, legF: { t: 70, s: 10, f: 110 }, legN: { t: -6, s: -30, f: 120 } }) },
+      { cmd: "214", btn: "K", name: "ほうおう れっきゃく", desc: "とびこんで ほのおの れんぞく げり",
+        su: 9, ac: 18, dmg: 50, hits: 2, iv: 6, landDur: 12, trail: true,
+        limb: "legN", joint: "ankle", r: 22,
+        jump: { at: 6, vy: 420, vx: 280 },
+        windup: over(st, { torso: add(-6), legN: { t: 60, s: -40, f: 110 }, armF: { u: 80, f: 150 } }),
+        strike: over(st, { torso: -24, head: -10, mood: "shout", armF: { u: -30, f: 0 }, armN: { u: 40, f: 130 }, legN: { t: 96, s: 92, f: 100 }, legF: { t: 10, s: -30, f: 100 } }) },
+    ];
+    if (ch.id === "zain") return [
+      { cmd: "236", btn: "P", name: "トルネード", desc: "たつまきを おくる（2かい あたる）",
+        su: 15, ac: 2, rec: 32,
+        windup: over(st, { torso: add(-16), head: add(6), armF: { u: 150, f: 200, h: "open" }, armN: { u: 120, f: 180, h: "open" } }),
+        strike: over(st, { torso: add(10), mood: "shout", armF: { u: 95, f: 95, h: "open", ha: 60 }, armN: { u: 40, f: 110, h: "open" }, legF: { t: 58, s: 8, f: 94 }, legN: { t: -48, s: -54, f: 62 } }),
+        proj: { kind: "wind", v: 250, dmg: 45, r: 26, hits: 2, iv: 12, x: 60, y: 70, tall: true } },
+      { cmd: "623", btn: "K", name: "メイア・ルーア・アルタ", desc: "まわりながら とびあがる けり（むてき）",
+        su: 5, ac: 16, inv: 6, dmg: 55, kd: true, launch: 540, hits: 2, iv: 7, landDur: 20, trail: true,
+        box: { x: 40, y: 120, r: 44 },
+        jump: { at: 4, vy: 860, vx: 60 }, spin: { a: -TAU, t0: 4, t1: 24 },
+        windup: over(cr, { torso: add(-10), legN: { t: 40, s: -50, f: 90 } }),
+        strike: over(ch.special, {}) },
+      { cmd: "214", btn: "K", name: "ガンガ・スライド", desc: "ひくく すべりこむ（しゃがみ ガード）",
+        su: 8, ac: 18, rec: 18, dmg: 90, kd: true, lv: "low", trail: true,
+        limb: "legF", joint: "ankle", r: 20,
+        dash: { v: 560, t0: 6, t1: 26 },
+        windup: over(cr, { torso: add(10) }),
+        strike: over(st, { torso: -50, head: -30, mood: "shout", armF: { u: -60, f: -90 }, armN: { u: -90, f: -110 }, legF: { t: 92, s: 90, f: 100 }, legN: { t: 50, s: -10, f: 100 } }) },
+    ];
+    if (ch.id === "suiren") return [
+      { cmd: "236", btn: "P", name: "ひょうか しょう", desc: "こおりの やいばを とばす",
+        su: 12, ac: 2, rec: 28,
+        windup: over(st, { torso: add(-8), armF: { u: 20, f: 150, h: "open" }, armN: { u: -40, f: 40, h: "open" } }),
+        strike: over(st, { torso: add(10), mood: "fierce", armF: { u: 92, f: 92, h: "open", ha: 60 }, armN: { u: -60, f: -90, h: "open" }, legF: { t: 56, s: 14, f: 96 }, legN: { t: -40, s: -52, f: 64 } }),
+        proj: { kind: "ice", v: 420, dmg: 65, r: 18, hits: 1, iv: 0, x: 70, y: 125 } },
+      { cmd: "623", btn: "P", name: "げっか ひょうりん", desc: "こおりの はなびらと まいあがる（むてき）",
+        su: 4, ac: 18, inv: 6, dmg: 38, kd: true, launch: 560, hits: 3, iv: 5, landDur: 20, trail: true,
+        box: { x: 30, y: 140, r: 42 },
+        jump: { at: 4, vy: 820, vx: 40 }, spin: { a: TAU, t0: 4, t1: 24 },
+        windup: over(cr, { armF: { u: 30, f: 60, h: "open" } }),
+        strike: over(st, { torso: -4, head: -14, mood: "shout", armF: { u: 170, f: 178, h: "open", ha: 180 }, armN: { u: 150, f: 170, h: "open", ha: 170 }, legF: { t: 40, s: -10, f: 120 }, legN: { t: -4, s: -20, f: 130 } }) },
+      { cmd: "214", btn: "K", name: "つきかげ げり", desc: "ちゅうがえり かかとおとし（たって ガード）",
+        su: 24, ac: 14, dmg: 100, lv: "high", landDur: 10, trail: true,
+        box: { x: 52, y: 70, r: 34 },
+        jump: { at: 5, vy: 600, vx: 160 }, spin: { a: TAU, t0: 5, t1: 24 },
+        airPose: over(lib.tuck, {}),
+        windup: over(st, { torso: add(10), legF: { t: 60, s: -6, f: 92 }, legN: { t: 4, s: -52, f: 70 } }),
+        strike: over(st, { torso: -10, head: -6, mood: "shout", armF: { u: -40, f: -20, h: "open" }, armN: { u: 40, f: 90, h: "open" }, legN: { t: 150, s: 150, f: 160 }, legF: { t: 10, s: -20, f: 100 } }),
+        after: over(st, { legN: { t: 70, s: 70, f: 100 }, legF: { t: 20, s: -10, f: 100 } }) },
+    ];
+    // sera
+    return [
+      { cmd: "236", btn: "K", name: "ライトニング・ティープ", desc: "いなずまの ように ふみこんで まえげり",
+        su: 14, ac: 5, rec: 20, dmg: 95, push: 220, trail: true,
+        limb: "legF", joint: "ankle", r: 18,
+        dash: { v: 620, t0: 2, t1: 19 },
+        windup: over(lib.dash, {}),
+        strike: over(st, { torso: -18, head: -4, mood: "shout", armF: { u: 40, f: 150 }, armN: { u: -20, f: 60 }, legF: { t: 96, s: 92, f: 96 }, legN: { t: -6, s: -10, f: 90 } }) },
+      { cmd: "623", btn: "K", name: "いかずち ひざ", desc: "とびひざげりで つきあげる（むてき）",
+        su: 4, ac: 14, inv: 6, dmg: 115, kd: true, launch: 560, hits: 1, iv: 6, landDur: 18, trail: true,
+        limb: "legN", joint: "knee", r: 22,
+        jump: { at: 3, vy: 780, vx: 210 },
+        windup: over(cr, {}),
+        strike: over(st, { torso: 6, head: -6, mood: "shout", armF: { u: 120, f: 150 }, armN: { u: 110, f: 140 }, legN: { t: 130, s: -10, f: 140 }, legF: { t: -10, s: -30, f: 100 } }) },
+      { cmd: "214", btn: "P", name: "ボルト・ナックル", desc: "ダッシュして かみなり パンチ",
+        su: 16, ac: 5, rec: 22, dmg: 100, push: 200, trail: true,
+        limb: "armN", joint: "wrist", r: 18,
+        dash: { v: 600, t0: 4, t1: 20 },
+        windup: over(st, { torso: add(16), armN: { u: -60, f: 20 }, armF: { u: 60, f: 160 }, legF: { t: 50, s: 4, f: 94 }, legN: { t: -46, s: -40, f: 62 } }),
+        strike: over(st, { torso: add(26), head: add(6), mood: "shout", armN: { u: 90, f: 90 }, armF: { u: 20, f: 140 }, legF: { t: 62, s: 10, f: 94 }, legN: { t: -54, s: -56, f: 60 } }) },
+    ];
+  }
+
+  // ---------- データを つくる（つよさ ごと） ----------
+  const cache = new Map();
+  function table(ch) {
+    if (!cache.has(ch.id)) cache.set(ch.id, { defs: defs(ch), built: {} });
+    return cache.get(ch.id);
+  }
+  function get(ch, cmd, str) {
+    const T = table(ch), key = cmd + str;
+    if (T.built[key]) return T.built[key];
+    const d = T.defs.find((x) => x.cmd === cmd);
+    if (!d) return null;
+    const s = SCALE[str];
+    const m = {
+      sp: true, cmd, str: "H", btnStr: str, key: "sp." + cmd, name: d.name, desc: d.desc, btn: d.btn,
+      su: f(d.su), ac: f(d.ac), rec: f(d.rec || 0),
+      dmg: Math.round((d.dmg || 0) * s.dmg), hs: f(26), bs: f(18), push: d.push || 150, stop: 11,
+      lv: d.lv || "mid", kd: !!d.kd, launch: d.launch || 0,
+      hits: Math.max(1, (d.hits || 1) + (d.hits > 1 ? s.hits : 0)), iv: f(d.iv || 6),
+      inv: d.inv ? f(d.inv * s.inv) : 0,
+      landDur: f(d.landDur || 6), trail: !!d.trail,
+      limb: d.limb, joint: d.joint, r: d.r, box: d.box,
+      windup: d.windup, strike: d.strike, after: d.after, airPose: d.airPose,
+      dash: d.dash && { v: d.dash.v * s.v, t0: f(d.dash.t0), t1: f(d.dash.t1) },
+      jump: d.jump && { at: f(d.jump.at), vy: d.jump.vy * s.vy, vx: d.jump.vx * s.v },
+      spin: d.spin && { a: d.spin.a, t0: f(d.spin.t0), t1: f(d.spin.t1) },
+    };
+    if (d.proj) {
+      const P = d.proj;
+      m.proj = { kind: P.kind, v: P.v * s.v, r: P.r, hits: P.hits, iv: f(P.iv || 10), x: P.x, y: P.y, tall: !!P.tall };
+      m.projHit = { sp: true, str: "H", dmg: Math.round(P.dmg * s.dmg), hs: f(22), bs: f(16), push: 120, stop: 9, lv: "mid", kd: false, hits: P.hits };
+    }
+    T.built[key] = m;
+    return m;
+  }
+
+  // ---------- コマンド はんてい ----------
+  // hist: [{ d: すうじ ほうこう（6 = まえ）, t: じこく }]
+  function match(hist, seq, now, win) {
+    let i = hist.length - 1;
+    while (i >= 0 && hist[i].d === 5 && now - hist[i].t < 0.1) i--; // ボタンと どうじに はなした
+    if (i < 0 || !seq[seq.length - 1].includes(hist[i].d)) return false;
+    let s = seq.length - 2, leftT = hist[i].t;
+    for (let j = i - 1; j >= 0 && s >= 0; j--) {
+      if (seq[s].includes(hist[j].d)) { leftT = hist[j + 1].t; s--; }
+    }
+    return s < 0 && now - leftT <= win;
+  }
+  function detect(ch, hist, now, btnType) {
+    const ds = table(ch).defs;
+    for (const cmd of ["623", "236", "214"]) {
+      const d = ds.find((x) => x.cmd === cmd && x.btn === btnType);
+      if (d && match(hist, CMD[cmd].seq, now, 0.45)) return cmd;
+    }
+    return null;
+  }
+  function list(ch) {
+    return table(ch).defs.map((d) => ({ cmd: d.cmd, btn: d.btn, name: d.name, desc: d.desc, arrows: CMD[d.cmd].arrows }));
+  }
+
+  window.FighterSpecials = { get, detect, list, CMD };
+})();

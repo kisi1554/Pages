@@ -131,5 +131,5 @@
   }
   const ORDER = { L: 0, M: 1, H: 2 };
 
-  window.FighterMoves = { get, ORDER, BTNS: ["LP", "MP", "HP", "LK", "MK", "HK"] };
+  window.FighterMoves = { get, ORDER, over, add, BTNS: ["LP", "MP", "HP", "LK", "MK", "HK"] };
 })();
