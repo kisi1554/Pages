@@ -75,6 +75,11 @@
   #down { display: none; }
   body.fly #down { display: inline-flex; }
 
+  #side {
+    position: fixed; left: calc(8px + env(safe-area-inset-left)); top: calc(76px + env(safe-area-inset-top));
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #side .pill.off { opacity: .55; }
   #toast {
     position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     padding: 8px 18px; border-radius: 99px; background: rgba(255,255,255,.92); font-size: 20px; font-weight: bold;
@@ -181,6 +186,11 @@
   <button class="pill" id="newBtn" aria-label="あたらしい せかい">🌱</button>
 </div>
 
+<div id="side">
+  <button class="pill" id="camBtn" aria-label="みかた">🎥</button>
+  <button class="pill" id="selfBtn" aria-label="じぶんの すがた">👤</button>
+  <button class="pill" id="timeBtn" aria-label="ひるとよる">☀️</button>
+</div>
 <div id="joy"><div id="knob"></div></div>
 <div id="rb">
   <button class="pill" id="flyBtn">🕊️ とぶ</button>
@@ -203,8 +213,11 @@
       <li>🪜 かいだんは あるくだけで のぼれる。はしごは かべに つけて、まえに すすむと のぼれる</li>
       <li>⬇️ したの ならびから ブロックを えらぶ</li>
       <li>🕊️「とぶ」で そらを とべる</li>
+      <li>🎥 みかたを かえる（じぶんの め／うしろから／とおくから）</li>
+      <li>👤 じぶんの すがたを みせる・かくす</li>
+      <li>☀️🌙 ひると よるが かわる。よるは 💡ランプで あかるく しよう</li>
     </ul>
-    <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）</p>
+    <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）／V で みかた／N で ひる・よる</p>
     <p class="pc">つくったものは じどうで セーブされるよ。</p>
     <button class="big" id="start">はじめる！</button>
   </div>
@@ -240,7 +253,7 @@ function get(x, y, z) {
 }
 
 /* ===== ブロックの しゅるい ===== */
-const DOOR = 20, DOOR_TOP = 21, STAIR_W = 22, STAIR_S = 23, LADDER = 24;
+const DOOR = 20, DOOR_TOP = 21, STAIR_W = 22, STAIR_S = 23, LADDER = 24, LAMP = 15;
 const isStair = id => id === STAIR_W || id === STAIR_S;
 const B = {
   1:  { n: "かたい いし", t: [15, 15, 15], hard: true },
@@ -257,12 +270,13 @@ const B = {
   12: { n: "あか",   t: [12, 12, 12] },
   13: { n: "あお",   t: [13, 13, 13] },
   14: { n: "きいろ", t: [14, 14, 14] },
+  15: { n: "ランプ", t: [20, 20, 20], glow: true },
   20: { n: "ドア" }, 21: { n: "ドア" },
   22: { n: "いたの かいだん", t: [8, 8, 8] },
   23: { n: "いしの かいだん", t: [3, 3, 3] },
   24: { n: "はしご", t: [19, 19, 19] }
 };
-const HOTBAR = [2, 3, 4, 8, 6, 9, 10, DOOR, STAIR_W, STAIR_S, LADDER, 5, 7, 11, 12, 13, 14];
+const HOTBAR = [2, 3, 4, 8, 6, 9, 10, DOOR, STAIR_W, STAIR_S, LADDER, LAMP, 5, 7, 11, 12, 13, 14];
 const isOpaque = id => id !== 0 && id !== OUT && id < DOOR && !B[id].cut;
 
 /* ===== テクスチャ（ぜんぶ その場で かく） ===== */
@@ -355,6 +369,50 @@ tile(19, (x, y) => {
 });
 const LINE_TILE = 18;
 
+// ランプ
+tile(20, (x, y) => {
+  if (x === 0 || y === 0 || x === 15 || y === 15) return [70, 66, 72];
+  if (x === 7 || x === 8 || y === 7 || y === 8) return [96, 88, 92];
+  const d = Math.min(Math.hypot(x - 3.5, y - 3.5), Math.hypot(x - 11.5, y - 3.5), Math.hypot(x - 3.5, y - 11.5), Math.hypot(x - 11.5, y - 11.5));
+  return d < 1.6 ? [255, 250, 220] : d < 2.8 ? [255, 222, 120] : [250, 186, 70];
+});
+// おひさま
+tile(21, (x, y) => {
+  const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+  if (d > 7) return null;
+  return d < 4 ? [255, 252, 220] : d < 6 ? [255, 230, 120] : [255, 196, 80];
+});
+// おつきさま（まるい つきに クレーター）
+tile(22, (x, y) => {
+  const d = Math.hypot(x - 7.5, y - 7.5);
+  if (d > 7.3) return null;
+  const cr = Math.hypot(x - 5, y - 5) < 1.8 || Math.hypot(x - 10, y - 9) < 2.2 || Math.hypot(x - 6, y - 11) < 1.2;
+  return cr ? [196, 204, 220] : d > 6.3 ? [226, 232, 244] : [244, 246, 236];
+});
+// ほし
+tile(23, (x, y) => {
+  const dx = Math.abs(x - 7.5), dy = Math.abs(y - 7.5);
+  return (dx < 1 && dy < 6) || (dy < 1 && dx < 6) || (dx < 2.5 && dy < 2.5) ? [255, 250, 210] : null;
+});
+// じぶん（おにんぎょう）
+const SKIN = [246, 204, 166], HAIR = [92, 58, 36];
+tile(24, (x, y) => {
+  if (y < 4) return k(HAIR, .95 + rnd() * .1);
+  if ((x === 4 || x === 11) && (y === 7 || y === 8)) return [40, 40, 60];
+  if (y === 11 && x >= 6 && x <= 9) return [190, 90, 80];
+  if ((x === 3 || x === 12) && y === 10) return [250, 170, 160];
+  return SKIN;
+});
+tile(25, (x, y) => y < 6 ? k(HAIR, .95 + rnd() * .1) : SKIN);
+tile(26, (x, y) => {
+  if (y === 15 || y === 0) return [210, 96, 30];
+  if (x >= 6 && x <= 9 && y >= 5 && y <= 8) return [255, 236, 120];
+  return k([246, 132, 52], .95 + rnd() * .08);
+});
+tile(27, (x, y) => y > 12 ? [80, 60, 50] : k([60, 104, 196], .92 + rnd() * .1));
+tile(28, () => k(HAIR, .9 + rnd() * .15));
+tile(29, () => SKIN);
+
 /* ===== WebGL ===== */
 const cv = document.getElementById("c");
 const gl = cv.getContext("webgl", { antialias: false, alpha: false });
@@ -367,17 +425,23 @@ function sh(type, src) {
 }
 const prog = gl.createProgram();
 gl.attachShader(prog, sh(gl.VERTEX_SHADER,
-  "attribute vec3 p;attribute vec2 u;attribute float l;uniform mat4 m;varying vec2 vu;varying float vl;varying float fd;" +
-  "void main(){gl_Position=m*vec4(p,1.);vu=u;vl=l;fd=gl_Position.w;}"));
+  "attribute vec3 p;attribute vec2 u;attribute float l;attribute float s;attribute float b;uniform mat4 m;" +
+  "varying vec2 vu;varying float vl;varying float vs;varying float vb;varying float fd;" +
+  "void main(){gl_Position=m*vec4(p,1.);vu=u;vl=l;vs=s;vb=b;fd=gl_Position.w;}"));
 gl.attachShader(prog, sh(gl.FRAGMENT_SHADER,
-  "precision mediump float;uniform sampler2D t;uniform vec3 fc;varying vec2 vu;varying float vl;varying float fd;" +
-  "void main(){vec4 c=texture2D(t,vu);if(c.a<.5)discard;float f=clamp((fd-28.)/34.,0.,1.);gl_FragColor=vec4(mix(c.rgb*vl,fc,f),1.);}"));
+  "precision mediump float;uniform sampler2D t;uniform vec3 fc;uniform vec3 sl;uniform float em;uniform float fo;" +
+  "varying vec2 vu;varying float vl;varying float vs;varying float vb;varying float fd;" +
+  "void main(){vec4 c=texture2D(t,vu);if(c.a<.5)discard;" +
+  "vec3 li=max(max(sl*vs,vec3(1.35,1.1,.78)*vb),vec3(.05));vec3 col=c.rgb*vl*li;" +
+  "if(em>0.)col=mix(fc,c.rgb,em);" +
+  "float f=clamp((fd-28.)/34.,0.,1.)*fo;gl_FragColor=vec4(mix(col,fc,f),1.);}"));
 gl.linkProgram(prog);
 gl.useProgram(prog);
 const aP = gl.getAttribLocation(prog, "p"), aU = gl.getAttribLocation(prog, "u"), aL = gl.getAttribLocation(prog, "l");
-const uM = gl.getUniformLocation(prog, "m");
-gl.uniform3f(gl.getUniformLocation(prog, "fc"), 159 / 255, 216 / 255, 1);
-gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aU); gl.enableVertexAttribArray(aL);
+const aS = gl.getAttribLocation(prog, "s"), aB = gl.getAttribLocation(prog, "b");
+const uM = gl.getUniformLocation(prog, "m"), uFC = gl.getUniformLocation(prog, "fc"), uSL = gl.getUniformLocation(prog, "sl");
+const uEM = gl.getUniformLocation(prog, "em"), uFO = gl.getUniformLocation(prog, "fo");
+for (const a of [aP, aU, aL, aS, aB]) gl.enableVertexAttribArray(a);
 
 const tex = gl.createTexture();
 gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -413,9 +477,51 @@ function uvOf(F, lp, t) {
 }
 const occ = (x, y, z) => isOpaque(get(x, y, z)) ? 1 : 0;
 
-function pushV(o, x, y, z, uv, l) { o.push(x, y, z, uv[0], uv[1], l); }
+function pushV(o, x, y, z, uv, l, ls, lb) { o.push(x, y, z, uv[0], uv[1], l, ls === undefined ? 1 : ls, lb || 0); }
 
-function cubeFace(o, x, y, z, F, t) {
+/* ===== あかり（そらの ひかり と ランプの ひかり。0〜15 で ひろがる） ===== */
+const N = W * H * D;
+const skyL = new Uint8Array(N), blkL = new Uint8Array(N);
+const LB = [], LBB = [];
+for (let l = 0; l <= 15; l++) { LB[l] = l ? Math.pow(.8, 15 - l) : 0; LBB[l] = l ? Math.pow(.86, 15 - l) : 0; }
+let lightDirty = true;
+const passes = id => id === 0 || !isOpaque(id);
+const lq = new Int32Array(N);
+function spread(arr) {
+  let h = 0, t = 0;
+  for (let i = 0; i < N; i++) if (arr[i] > 1) lq[t++] = i;
+  const WD = W * D;
+  while (h < t) {
+    const i = lq[h++], l = arr[i] - 1;
+    if (l < 1) continue;
+    const x = i % W, z = ((i / W) | 0) % D, y = (i / WD) | 0;
+    const nb = [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, z > 0 ? i - W : -1, z < D - 1 ? i + W : -1, y > 0 ? i - WD : -1, y < H - 1 ? i + WD : -1];
+    for (const j of nb) {
+      if (j < 0 || arr[j] >= l || !passes(world[j])) continue;
+      arr[j] = l; if (t < N) lq[t++] = j;
+    }
+  }
+}
+function computeLight() {
+  lightDirty = false;
+  const ns = new Uint8Array(N), nb = new Uint8Array(N);
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++)
+    for (let y = H - 1; y >= 0; y--) { const i = idx(x, y, z); if (!passes(world[i])) break; ns[i] = 15; }
+  for (let i = 0; i < N; i++) if (world[i] === LAMP) nb[i] = 15;
+  spread(ns); spread(nb);
+  for (let i = 0; i < N; i++) {
+    if (ns[i] !== skyL[i] || nb[i] !== blkL[i]) { const x = i % W, z = ((i / W) | 0) % D; markDirty(x, z); }
+  }
+  skyL.set(ns); blkL.set(nb);
+}
+function lightAt(x, y, z) {
+  if (x < 0 || z < 0 || x >= W || z >= D || y >= H) return [1, 0];
+  if (y < 0) return [0, 0];
+  const i = idx(x, y, z);
+  return [LB[skyL[i]], LBB[blkL[i]]];
+}
+
+function cubeFace(o, x, y, z, F, t, id) {
   const vs = [];
   const bx = x + F.n[0], by = y + F.n[1], bz = z + F.n[2];
   for (const c of CORN) {
@@ -427,10 +533,19 @@ function cubeFace(o, x, y, z, F, t) {
     const s2 = occ(bx + eb[0], by + eb[1], bz + eb[2]);
     const cc = occ(bx + ea[0] + eb[0], by + ea[1] + eb[1], bz + ea[2] + eb[2]);
     const ao = (s1 && s2) ? 0 : 3 - (s1 + s2 + cc);
-    vs.push({ p: [x + lp[0], y + lp[1], z + lp[2]], uv: uvOf(F, lp, t), l: F.sh * (.5 + ao / 6), ao });
+    // まわりの ひかりを ならす（なめらかな かげ）
+    let ls = 0, lb = 0, n = 0;
+    const smp = [[0, 0, 0]];
+    if (!s1) smp.push(ea);
+    if (!s2) smp.push(eb);
+    if (!(s1 && s2) && !cc) smp.push([ea[0] + eb[0], ea[1] + eb[1], ea[2] + eb[2]]);
+    for (const q of smp) { const L2 = lightAt(bx + q[0], by + q[1], bz + q[2]); ls += L2[0]; lb += L2[1]; n++; }
+    ls /= n; lb /= n;
+    const glow = B[id].glow;
+    vs.push({ p: [x + lp[0], y + lp[1], z + lp[2]], uv: uvOf(F, lp, t), l: glow ? 1 : F.sh * (.5 + ao / 6), ao, ls, lb: glow ? 1 : lb });
   }
   const ord = (vs[0].ao + vs[2].ao < vs[1].ao + vs[3].ao) ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
-  for (const i of ord) pushV(o, vs[i].p[0], vs[i].p[1], vs[i].p[2], vs[i].uv, vs[i].l);
+  for (const i of ord) pushV(o, vs[i].p[0], vs[i].p[1], vs[i].p[2], vs[i].uv, vs[i].l, vs[i].ls, vs[i].lb);
 }
 
 const T = 0.1875;
@@ -455,7 +570,8 @@ function worldBoxes(x, y, z) {
     min: [x + b.min[0], y + b.min[1], z + b.min[2]], max: [x + b.max[0], y + b.max[1], z + b.max[2]]
   }));
 }
-function boxFaces(o, x, y, z, bx, tileOf, lightMul) {
+function boxFaces(o, x, y, z, bx, tileOf, lightMul, lt) {
+  const L2 = lt || lightAt(Math.floor(x), Math.floor(y), Math.floor(z));
   for (const F of FACES) {
     const t = tileOf(F);
     const vs = [];
@@ -466,7 +582,7 @@ function boxFaces(o, x, y, z, bx, tileOf, lightMul) {
       lp[F.b] = c[1] ? bx.max[F.b] : bx.min[F.b];
       vs.push([x + lp[0], y + lp[1], z + lp[2], uvOf(F, lp, t)]);
     }
-    for (const i of [0, 1, 2, 0, 2, 3]) pushV(o, vs[i][0], vs[i][1], vs[i][2], vs[i][3], F.sh * lightMul);
+    for (const i of [0, 1, 2, 0, 2, 3]) pushV(o, vs[i][0], vs[i][1], vs[i][2], vs[i][3], F.sh * lightMul, L2[0], L2[1]);
   }
 }
 
@@ -491,13 +607,13 @@ function buildChunk(ci) {
     for (const F of FACES) {
       const nb = get(x + F.n[0], y + F.n[1], z + F.n[2]);
       if (isOpaque(nb) || (nb === id && b.cut)) continue;
-      cubeFace(o, x, y, z, F, b.t[F.slot]);
+      cubeFace(o, x, y, z, F, b.t[F.slot], id);
     }
   }
   const c = chunks[ci];
   gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW);
-  c.n = o.length / 6; c.dirty = false;
+  c.n = o.length / 8; c.dirty = false;
 }
 function markDirty(x, z) {
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -509,7 +625,7 @@ function markDirty(x, z) {
 function setB(x, y, z, id, m) {
   if (x < 0 || z < 0 || x >= W || z >= D || y < 0 || y >= H) return;
   world[idx(x, y, z)] = id; meta[idx(x, y, z)] = m || 0;
-  markDirty(x, z);
+  markDirty(x, z); lightDirty = true;
 }
 
 /* ===== ちけい ===== */
@@ -576,6 +692,7 @@ function generate(seed) {
   world[idx(x0 + 2, g + 1, z0)] = DOOR; world[idx(x0 + 2, g + 2, z0)] = DOOR_TOP;
   meta[idx(x0 + 2, g + 1, z0)] = 0; meta[idx(x0 + 2, g + 2, z0)] = 0;
   for (const c of chunks) c.dirty = true;
+  lightDirty = true;
 }
 
 /* ===== プレイヤー ===== */
@@ -639,6 +756,8 @@ window.addEventListener("keydown", e => {
   if (/^Digit[1-9]$/.test(e.code)) select(+e.code.slice(5) - 1);
   if (e.code === "Digit0") select(9);
   if (e.code === "KeyQ") setMode(mode === "put" ? "break" : "put");
+  if (e.code === "KeyV") cycleCam();
+  if (e.code === "KeyN") toggleTime();
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
 });
 window.addEventListener("keyup", e => {
@@ -686,6 +805,18 @@ function toggleFly() {
   saveSoon();
 }
 
+const camBtn = document.getElementById("camBtn"), selfBtn = document.getElementById("selfBtn");
+function updViewBtns() {
+  camBtn.textContent = ["👀", "🎥", "🔭"][camMode];
+  selfBtn.classList.toggle("off", !showSelf);
+}
+function cycleCam() { camMode = (camMode + 1) % 3; updViewBtns(); toast(CAM_NAME[camMode]); sfx.pop(480); saveSoon(); }
+camBtn.addEventListener("click", cycleCam);
+selfBtn.addEventListener("click", () => {
+  showSelf = !showSelf; updViewBtns();
+  toast(showSelf ? (camMode ? "👤 じぶんを みせるよ" : "👤 🎥で うしろから みると みえるよ") : "👻 じぶんを かくしたよ");
+  sfx.pop(showSelf ? 560 : 360); saveSoon();
+});
 const mPut = document.getElementById("mPut"), mBreak = document.getElementById("mBreak");
 function setMode(m) {
   mode = m;
@@ -733,13 +864,29 @@ cv.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hover 
 
 /* ===== カメラ・レイ ===== */
 const FOV = 70 * Math.PI / 180;
+const CAM_D = [0, 3.5, 7];
+const CAM_NAME = ["👀 じぶんの め", "🎥 うしろから", "🔭 とおくから"];
+let camMode = 1, showSelf = true;
 function camBasis() {
   const cp = Math.cos(P.pitch);
   const f = [Math.sin(P.yaw) * cp, Math.sin(P.pitch), Math.cos(P.yaw) * cp];
   let r = [-f[2], 0, f[0]];
   const rl = Math.hypot(r[0], r[2]) || 1; r = [r[0] / rl, 0, r[2] / rl];
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-  return { f, r, u, e: [P.x, P.y + EYE, P.z] };
+  const head = [P.x, P.y + EYE, P.z];
+  let e = head, dist = CAM_D[camMode];
+  if (dist) {
+    // うしろの カメラが かべに めりこまないように ちかづける
+    let dd = .3;
+    for (; dd < dist; dd += .1) {
+      const id = get(Math.floor(head[0] - f[0] * dd), Math.floor(head[1] - f[1] * dd + .0), Math.floor(head[2] - f[2] * dd));
+      if (id !== 0 && id !== OUT && id !== LADDER && !B[id].cut) { dd -= .25; break; }
+    }
+    dd = Math.max(.3, Math.min(dist, dd));
+    e = [head[0] - f[0] * dd, head[1] - f[1] * dd, head[2] - f[2] * dd];
+    dist = dd;
+  }
+  return { f, r, u, e, dist };
 }
 function pick(cx, cy) {
   const rect = cv.getBoundingClientRect();
@@ -748,7 +895,7 @@ function pick(cx, cy) {
   const d = [0, 0, 0];
   for (let i = 0; i < 3; i++) d[i] = c.f[i] + c.r[i] * nx * th * asp + c.u[i] * ny * th;
   const L = Math.hypot(d[0], d[1], d[2]);
-  return raycast(c.e, [d[0] / L, d[1] / L, d[2] / L], 8);
+  return raycast(c.e, [d[0] / L, d[1] / L, d[2] / L], 8 + (c.dist || 0));
 }
 function rayBox(o, d, b) {
   let t0 = 0, t1 = Infinity, n = null;
@@ -977,7 +1124,7 @@ function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify({
       s: [W, H, D], w: rle(world), m: rle(meta),
-      p: [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +P.yaw.toFixed(3), +P.pitch.toFixed(3), P.fly ? 1 : 0, sel]
+      p: [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +P.yaw.toFixed(3), +P.pitch.toFixed(3), P.fly ? 1 : 0, sel, +tod.toFixed(4), camMode, showSelf ? 1 : 0]
     }));
   } catch (e) {}
 }
@@ -990,6 +1137,9 @@ function load() {
     P.x = s.p[0]; P.y = s.p[1]; P.z = s.p[2]; P.yaw = s.p[3]; P.pitch = s.p[4];
     if (s.p[5]) toggleFlyQuiet();
     sel = s.p[6] || 0;
+    if (typeof s.p[7] === "number") tod = s.p[7];
+    if (typeof s.p[8] === "number") camMode = s.p[8] % 3;
+    if (s.p[9] === 0) showSelf = false;
     for (const c of chunks) c.dirty = true;
     return true;
   } catch (e) { return false; }
@@ -1057,9 +1207,11 @@ function drawHover(h) {
   gl.drawArrays(gl.LINES, 0, 24);
 }
 function attribs() {
-  gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 24, 0);
-  gl.vertexAttribPointer(aU, 2, gl.FLOAT, false, 24, 12);
-  gl.vertexAttribPointer(aL, 1, gl.FLOAT, false, 24, 20);
+  gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 32, 0);
+  gl.vertexAttribPointer(aU, 2, gl.FLOAT, false, 32, 12);
+  gl.vertexAttribPointer(aL, 1, gl.FLOAT, false, 32, 20);
+  gl.vertexAttribPointer(aS, 1, gl.FLOAT, false, 32, 24);
+  gl.vertexAttribPointer(aB, 1, gl.FLOAT, false, 32, 28);
 }
 
 // はんぶんの だん（かいだん）は そのまま あるいて のぼる
@@ -1109,14 +1261,129 @@ function update(dt) {
   // かべに ぶつかったら じどうで ジャンプ（1だんなら のぼれる）
   if ((hx || hz) && P.on && !P.fly && !ladder && L > .2) P.vy = JUMP;
   if (P.y < -8) { spawn(); toast("スタートに もどったよ"); }
+  const moving = Math.hypot(P.vx, P.vz) > .5 && (P.on || ladder);
+  walkAmt += ((moving ? 1 : 0) - walkAmt) * Math.min(1, dt * 10);
+  if (moving) walkPh += dt * 9;
+}
+
+/* ===== ひると よる ===== */
+const DAY_LEN = 480;           // 1にち = 8ぷん
+let tod = .12;                 // 0:あさ 0.25:おひる 0.5:ゆうがた 0.75:まよなか
+const lerp = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function sky() {
+  const th = tod * Math.PI * 2, sy = Math.sin(th);
+  const day = smooth(-.18, .22, sy);
+  let col = mix3([12, 20, 46], [159, 216, 255], day);
+  const dusk = Math.exp(-Math.pow(sy / .16, 2));
+  col = mix3(col, [250, 150, 110], dusk * .55);
+  const sun = [Math.cos(th), sy, .3], L = Math.hypot(sun[0], sun[1], sun[2]);
+  return { day, col: col.map(v => v / 255), sun: sun.map(v => v / L), sl: mix3([.2, .25, .42], [1, 1, 1], day) };
+}
+const timeBtn = document.getElementById("timeBtn");
+let wasDay = null;
+function updTimeBtn(day) {
+  const d = day > .5;
+  if (d !== wasDay) { timeBtn.textContent = d ? "☀️" : "🌙"; wasDay = d; }
+}
+function toggleTime() {
+  const d = sky().day > .5;
+  tod = d ? .6 : .02;
+  toast(d ? "🌙 よるに なったよ" : "☀️ あさに なったよ");
+  sfx.pop(d ? 300 : 620); saveSoon();
+}
+timeBtn.addEventListener("click", toggleTime);
+const STARS = [];
+for (let i = 0; i < 90; i++) {
+  const a = hash(i, 5, 9) * Math.PI * 2, y = .12 + hash(i, 6, 9) * .88, r = Math.sqrt(1 - y * y);
+  STARS.push([Math.cos(a) * r, y, Math.sin(a) * r, .5 + hash(i, 7, 9) * .7]);
+}
+const skyBuf = gl.createBuffer(), selfBuf = gl.createBuffer();
+function billboard(o, c, dir, size, t) {
+  let r = [dir[2], 0, -dir[0]]; const rl = Math.hypot(r[0], r[2]) || 1; r = [r[0] / rl, 0, r[2] / rl];
+  const u = [r[1] * dir[2] - r[2] * dir[1], r[2] * dir[0] - r[0] * dir[2], r[0] * dir[1] - r[1] * dir[0]];
+  const D2 = 120, cx = c[0] + dir[0] * D2, cy = c[1] + dir[1] * D2, cz = c[2] + dir[2] * D2;
+  const cs = [[-1, -1, 0, 1], [1, -1, 1, 1], [1, 1, 1, 0], [-1, 1, 0, 0]];
+  for (const i of [0, 1, 2, 0, 2, 3]) {
+    const q = cs[i];
+    pushV(o, cx + (r[0] * q[0] + u[0] * q[1]) * size, cy + (r[1] * q[0] + u[1] * q[1]) * size, cz + (r[2] * q[0] + u[2] * q[1]) * size,
+      [((t % 8) + .01 + q[2] * .98) / 8, ((t >> 3) + .01 + q[3] * .98) / 4], 1, 1, 0);
+  }
+}
+function drawSky(c, S) {
+  gl.depthMask(false); gl.uniform1f(uFO, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+  const night = 1 - S.day;
+  if (night > .05) {
+    const o = [];
+    for (const st of STARS) billboard(o, c.e, st, st[3], 23);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW); attribs();
+    gl.uniform1f(uEM, night * .95); gl.drawArrays(gl.TRIANGLES, 0, o.length / 8);
+  }
+  const m = [-S.sun[0], -S.sun[1], -S.sun[2]];
+  for (const [dir, t, size] of [[S.sun, 21, 9], [m, 22, 7]]) {
+    if (dir[1] < -.15) continue;
+    const o = []; billboard(o, c.e, dir, size, t);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW); attribs();
+    gl.uniform1f(uEM, Math.max(.05, Math.min(1, dir[1] * 5 + .7)));
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+  gl.uniform1f(uEM, 0); gl.uniform1f(uFO, 1); gl.depthMask(true);
+}
+
+/* ===== じぶんの すがた ===== */
+let walkPh = 0, walkAmt = 0;
+function part(o, lt, piv, size, swing, tiles) {
+  const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw), ca = Math.cos(swing), sa = Math.sin(swing);
+  const tr = (lx, ly, lz) => {
+    const y2 = ly * ca - lz * sa, z2 = ly * sa + lz * ca;
+    const px = piv[0] + lx, py = piv[1] + y2, pz = piv[2] + z2;
+    return [P.x + px * cy + pz * sy, P.y + py, P.z - px * sy + pz * cy];
+  };
+  const mn = [-size[0] / 2, -size[1], -size[2] / 2], mx = [size[0] / 2, 0, size[2] / 2];
+  for (const F of FACES) {
+    const t = F.d === 1 ? (F.s > 0 ? tiles[3] : tiles[4]) : F.d === 2 ? (F.s > 0 ? tiles[0] : tiles[1]) : tiles[2];
+    const vs = [];
+    for (const c of CORN) {
+      const lp = [0, 0, 0];
+      lp[F.d] = F.s > 0 ? 1 : 0; lp[F.a] = c[0]; lp[F.b] = c[1];
+      const q = tr(mn[0] + (mx[0] - mn[0]) * lp[0], mn[1] + (mx[1] - mn[1]) * lp[1], mn[2] + (mx[2] - mn[2]) * lp[2]);
+      vs.push([q, uvOf(F, lp, t)]);
+    }
+    for (const i of [0, 1, 2, 0, 2, 3]) pushV(o, vs[i][0][0], vs[i][0][1], vs[i][0][2], vs[i][1], F.sh * .95 + .05, lt[0], lt[1]);
+  }
+}
+function drawSelf() {
+  const lt = lightAt(Math.floor(P.x), Math.floor(P.y + 1), Math.floor(P.z));
+  const sw = Math.sin(walkPh) * .7 * walkAmt;
+  const o = [];
+  // [まえ, うしろ, よこ, うえ, した]
+  part(o, lt, [-.12, .72, 0], [.22, .72, .24], sw, [27, 27, 27, 27, 27]);
+  part(o, lt, [.12, .72, 0], [.22, .72, .24], -sw, [27, 27, 27, 27, 27]);
+  part(o, lt, [0, 1.32, 0], [.5, .6, .28], 0, [26, 26, 26, 26, 26]);
+  part(o, lt, [-.34, 1.3, 0], [.18, .6, .2], -sw, [26, 26, 26, 26, 29]);
+  part(o, lt, [.34, 1.3, 0], [.18, .6, .2], sw, [26, 26, 26, 26, 29]);
+  part(o, lt, [0, 1.74, 0], [.42, .42, .42], 0, [24, 28, 25, 28, 29]);
+  gl.bindBuffer(gl.ARRAY_BUFFER, selfBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW); attribs();
+  gl.drawArrays(gl.TRIANGLES, 0, o.length / 8);
 }
 
 function render() {
+  if (lightDirty) computeLight();
   for (let i = 0; i < chunks.length; i++) if (chunks[i].dirty) buildChunk(i);
+  const S = sky();
+  updTimeBtn(S.day);
+  gl.clearColor(S.col[0], S.col[1], S.col[2], 1);
+  gl.uniform3f(uFC, S.col[0], S.col[1], S.col[2]);
+  gl.uniform3f(uSL, S.sl[0], S.sl[1], S.sl[2]);
   gl.viewport(0, 0, cv.width, cv.height);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const c = camBasis();
   gl.uniformMatrix4fv(uM, false, new Float32Array(mul(persp(FOV, cv.width / cv.height, .05, 200), viewMat(c))));
+  drawSky(c, S);
+  if (camMode && showSelf && c.dist > .8) drawSelf();
   for (const ch of chunks) {
     if (!ch.n) continue;
     gl.bindBuffer(gl.ARRAY_BUFFER, ch.buf); attribs();
@@ -1128,12 +1395,14 @@ function render() {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  update(dt); render();
+  update(dt);
+  if (!help.classList.contains("show")) tod = (tod + dt / DAY_LEN) % 1;
+  render();
   requestAnimationFrame(frame);
 }
 
 if (!load()) { generate(2024); spawn(); }
-select(sel); toastEl.classList.remove("show");
+select(sel); updViewBtns(); toastEl.classList.remove("show");
 requestAnimationFrame(frame);
 })();
 </script>
