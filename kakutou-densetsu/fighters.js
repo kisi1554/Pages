@@ -1,0 +1,972 @@
+/* かくとう でんせつ — キャラクター と 2D ボーン描画（リグ）
+ * ここは ゲームの だんかいが すすんでも つかいまわす 土台。
+ *  - FighterRig.skeleton(char, pose)  … ポーズ（ぜったい角度）から ほねの いちを けいさん
+ *  - FighterRig.draw(ctx, char, pose, opt) … ほねに そって からだ・ふく・かみを かく
+ * 角度: 0 = した、+90 = まえ（右）、-90 = うしろ、180 = うえ。キャラは 右むき が きほん。
+ * 単位: おとこ の せたけ ≒ 200。じめん = y0、うえ が マイナス。
+ */
+(function () {
+  "use strict";
+  const D = Math.PI / 180;
+  const V = (x, y) => ({ x, y });
+  const add = (a, b) => V(a.x + b.x, a.y + b.y);
+  const sub = (a, b) => V(a.x - b.x, a.y - b.y);
+  const mul = (a, k) => V(a.x * k, a.y * k);
+  const len = (a) => Math.hypot(a.x, a.y);
+  const nrm = (a) => { const l = len(a) || 1; return V(a.x / l, a.y / l); };
+  const lerp = (a, b, t) => V(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+  const dirv = (deg) => V(Math.sin(deg * D), Math.cos(deg * D));
+
+  // ---------- いろ ----------
+  function hex(c) {
+    if (c[0] !== "#") return c.match(/\d+/g).slice(0, 3).map(Number);
+    c = c.replace("#", "");
+    if (c.length === 3) c = c.split("").map((s) => s + s).join("");
+    const n = parseInt(c, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgb(a, al) {
+    const r = a.map((v) => Math.max(0, Math.min(255, Math.round(v))));
+    return al == null ? `rgb(${r[0]},${r[1]},${r[2]})` : `rgba(${r[0]},${r[1]},${r[2]},${al})`;
+  }
+  function mix(c1, c2, t) { const a = hex(c1), b = hex(c2); return rgb(a.map((v, i) => v + (b[i] - v) * t)); }
+  const lighten = (c, t) => mix(c, "#ffffff", t);
+  const darken = (c, t) => mix(c, "#000000", t);
+  function toHex(c) { // rgb(...) → #rrggbb
+    if (c[0] === "#") return c;
+    const m = c.match(/\d+/g).map(Number);
+    return "#" + m.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("");
+  }
+  const alpha = (c, a) => rgb(hex(toHex(c)), a);
+
+  // ---------- パス ----------
+  // Catmull-Rom を ベジェに して なめらかに つなぐ
+  function smooth(ctx, pts, closed, k) {
+    k = k == null ? 1 / 6 : k;
+    const n = pts.length;
+    if (n < 2) return;
+    ctx.moveTo(pts[0].x, pts[0].y);
+    const last = closed ? n : n - 1;
+    for (let i = 0; i < last; i++) {
+      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+      const q0 = !closed && i === 0 ? p1 : p0;
+      const q3 = !closed && i === n - 2 ? p2 : p3;
+      ctx.bezierCurveTo(
+        p1.x + (p2.x - q0.x) * k, p1.y + (p2.y - q0.y) * k,
+        p2.x - (q3.x - p1.x) * k, p2.y - (q3.y - p1.y) * k,
+        p2.x, p2.y);
+    }
+    if (closed) ctx.closePath();
+  }
+
+  const LIGHT = nrm(V(-0.55, -0.85)); // ひかりの くる ほうこう（ひだりうえ）
+
+  // かげ つきの ぬり（ひかり側 → ベース → かげ → リムライト）
+  function shadeFill(ctx, from, to, base, rim, o) {
+    o = o || {};
+    const g = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+    g.addColorStop(0, lighten(base, o.hi == null ? 0.28 : o.hi));
+    g.addColorStop(0.3, base);
+    g.addColorStop(0.62, darken(base, 0.18));
+    g.addColorStop(0.86, darken(base, o.lo == null ? 0.42 : o.lo));
+    g.addColorStop(1, rim ? mix(darken(base, 0.2), rim, 0.75) : darken(base, 0.45));
+    return g;
+  }
+
+  // テーパーの ついた てあし（2つの かんせつの あいだ）
+  function limbPath(ctx, a, b, wa, wb, bulge) {
+    const d = nrm(sub(b, a)), n = V(-d.y, d.x), L = len(sub(b, a));
+    const bg = bulge || [0, 0, 0, 0];
+    const p = (base, along, side) => add(add(base, mul(d, along)), mul(n, side));
+    const ang = Math.atan2(n.y, n.x);
+    ctx.moveTo(a.x + n.x * wa, a.y + n.y * wa);
+    let c1 = p(a, L * 0.3, wa + bg[0]), c2 = p(a, L * 0.68, wb + bg[1]);
+    ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, b.x + n.x * wb, b.y + n.y * wb);
+    ctx.arc(b.x, b.y, wb, ang, ang - Math.PI, true);
+    c1 = p(a, L * 0.68, -(wb + bg[3])); c2 = p(a, L * 0.3, -(wa + bg[2]));
+    ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, a.x - n.x * wa, a.y - n.y * wa);
+    ctx.arc(a.x, a.y, wa, ang - Math.PI, ang - 2 * Math.PI, true);
+    ctx.closePath();
+  }
+  // つながった てあし: さきに ぜんぶの ふちどり、あとで ぬり → かんせつに つなぎめが でない
+  function chain(ctx, segs, line) {
+    for (const g of segs) {
+      ctx.beginPath(); limbPath(ctx, g[0], g[1], g[2], g[3], g[6]);
+      ctx.lineWidth = (line || 1.3) * 2; ctx.strokeStyle = darken(g[4], 0.74); ctx.stroke();
+    }
+    for (const g of segs) limb(ctx, g[0], g[1], g[2], g[3], g[4], g[5], g[6], 0);
+  }
+  function limb(ctx, a, b, wa, wb, base, rim, bulge, line) {
+    const d = nrm(sub(b, a));
+    let n = V(-d.y, d.x);
+    if (n.x * LIGHT.x + n.y * LIGHT.y < 0) n = mul(n, -1);
+    const w = Math.max(wa, wb) + 2;
+    const m = lerp(a, b, 0.5);
+    ctx.beginPath();
+    limbPath(ctx, a, b, wa, wb, bulge);
+    ctx.fillStyle = shadeFill(ctx, add(m, mul(n, w)), sub(m, mul(n, w)), base, rim);
+    ctx.fill();
+    if (line === 0) return;
+    ctx.lineWidth = line || 1.3;
+    ctx.strokeStyle = darken(base, 0.72);
+    ctx.stroke();
+  }
+
+  // ---------- ほね ----------
+  const BODY = {
+    m: { spine: 50, neck: 9, head: 29.5, uArm: 33, fArm: 29, thigh: 47, shin: 45, foot: 19, shW: 48, hipW: 30, scale: 1 },
+    f: { spine: 45, neck: 9, head: 28, uArm: 30, fArm: 26.5, thigh: 45, shin: 43, foot: 17, shW: 37, hipW: 31, scale: 1 },
+  };
+
+  function skeleton(ch, pose) {
+    const B = BODY[ch.sex];
+    const t = pose.torso || 0;
+    const u = V(Math.sin(t * D), -Math.cos(t * D)); // うえ
+    const r = V(Math.cos(t * D), Math.sin(t * D));  // まえ
+    const pelvis = V(pose.px || 0, 0);
+    const hr = V(Math.cos(t * 0.4 * D), Math.sin(t * 0.4 * D));
+    const hipF = add(pelvis, add(mul(hr, B.hipW * 0.26), V(0, 1)));
+    const hipN = add(pelvis, add(mul(hr, -B.hipW * 0.2), V(0, 3)));
+    const leg = (hip, L) => {
+      const knee = add(hip, mul(dirv(L.t), B.thigh));
+      const ankle = add(knee, mul(dirv(L.s), B.shin));
+      const toe = add(ankle, mul(dirv(L.f == null ? 90 : L.f), B.foot));
+      return { hip, knee, ankle, toe, f: L.f == null ? 90 : L.f };
+    };
+    const legF = leg(hipF, pose.legF), legN = leg(hipN, pose.legN);
+    const chest = add(pelvis, mul(u, B.spine));
+    const tp = (x, y) => add(add(pelvis, mul(r, x)), mul(u, y));
+    const shF = tp(B.shW * 0.36, B.spine - 3);
+    const shN = tp(-B.shW * 0.4, B.spine - 5);
+    const arm = (sh, A) => {
+      const elbow = add(sh, mul(dirv(A.u), B.uArm));
+      const wrist = add(elbow, mul(dirv(A.f), B.fArm));
+      return { sh, elbow, wrist, fa: A.f, hand: A.h || "fist", ha: A.ha == null ? A.f : A.ha };
+    };
+    const armF = arm(shF, pose.armF), armN = arm(shN, pose.armN);
+    const ha = (pose.head || 0) + t * 0.5;
+    const hu = V(Math.sin(ha * D), -Math.cos(ha * D));
+    const neckBase = add(chest, mul(u, 3));
+    const headC = add(neckBase, mul(hu, B.neck + B.head * 0.42));
+    // じめんに あわせる
+    let dy = 0;
+    if (!pose.air) {
+      const low = Math.max(legF.ankle.y, legN.ankle.y, legF.toe.y - 3, legN.toe.y - 3);
+      dy = -(low + 6);
+    } else dy = pose.air;
+    const S = { B, t, u, r, pelvis, hipF, hipN, legF, legN, chest, shF, shN, armF, armN, neckBase, headC, headAng: ha, tp };
+    shiftAll(S, dy);
+    return S;
+  }
+  function shiftAll(S, dy) {
+    const seen = new Set();
+    const walk = (o) => {
+      if (!o || typeof o !== "object" || seen.has(o)) return;
+      seen.add(o);
+      if (typeof o.x === "number" && typeof o.y === "number" && Object.keys(o).length === 2) { o.y += dy; return; }
+      for (const k in o) if (k !== "B" && k !== "u" && k !== "r") walk(o[k]);
+    };
+    walk(S); // tp は pelvis を さんしょう しているので そのままで よい
+  }
+
+  // ---------- てあしの パーツ ----------
+  function drawFist(ctx, w, base, rim, open, glove) {
+    const d = dirv(w.ha);
+    const n = V(-d.y, d.x);
+    const c = add(w.wrist, mul(d, open ? 6.5 : 5));
+    const ang = Math.atan2(d.y, d.x);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(ang);
+    const col = glove || base;
+    const g = ctx.createLinearGradient(0, -7, 0, 7);
+    g.addColorStop(0, lighten(col, 0.3)); g.addColorStop(0.5, col); g.addColorStop(1, rim ? mix(darken(col, 0.35), rim, 0.5) : darken(col, 0.4));
+    ctx.beginPath();
+    if (open) {
+      // ひらいた て（てのひら）
+      smooth(ctx, [V(-5, -4.6), V(3, -5), V(10, -3.2), V(12.5, -0.5), V(10.5, 2.6), V(3, 4.2), V(-4, 4.6)], true);
+    } else {
+      smooth(ctx, [V(-4.5, -5.4), V(2.5, -6.4), V(7.2, -4.2), V(7.8, 0.6), V(6.4, 5), V(0, 6), V(-5, 4.4)], true);
+    }
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = darken(col, 0.72); ctx.stroke();
+    ctx.strokeStyle = alpha(darken(col, 0.6), 0.7); ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    if (open) { ctx.moveTo(4, -2.4); ctx.lineTo(10, -1.4); ctx.moveTo(4, 0.6); ctx.lineTo(10, 0.8); ctx.moveTo(-1, 3.6); ctx.quadraticCurveTo(3, 1, 4, -4.6); }
+    else { ctx.moveTo(5.2, -4.4); ctx.quadraticCurveTo(6.2, 0, 5, 4.4); ctx.moveTo(-1, 4.8); ctx.quadraticCurveTo(2.4, 1.4, 1.2, -3); }
+    ctx.stroke();
+    ctx.restore();
+    void n;
+  }
+
+  function drawFoot(ctx, L, skin, rim, boot) {
+    const d = nrm(sub(L.toe, L.ankle));
+    const ang = Math.atan2(d.y, d.x);
+    const fl = len(sub(L.toe, L.ankle));
+    ctx.save();
+    ctx.translate(L.ankle.x, L.ankle.y);
+    ctx.rotate(ang);
+    const col = boot || skin;
+    const g = ctx.createLinearGradient(0, -6, 0, 6);
+    g.addColorStop(0, lighten(col, 0.25)); g.addColorStop(0.55, col); g.addColorStop(1, rim ? mix(darken(col, 0.4), rim, 0.45) : darken(col, 0.4));
+    ctx.beginPath();
+    if (boot) smooth(ctx, [V(-7, -5.5), V(3, -5.5), V(fl * 0.75, -2.6), V(fl + 3, 1), V(fl + 1.5, 5.4), V(-5, 6), V(-8.5, 2)], true);
+    else smooth(ctx, [V(-6, -4.6), V(2, -4.8), V(fl * 0.7, -2.2), V(fl + 1.5, 0.6), V(fl, 4.2), V(-3.5, 5), V(-7.2, 1.6)], true);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = darken(col, 0.72); ctx.stroke();
+    if (boot) {
+      ctx.fillStyle = darken(col, 0.55);
+      ctx.beginPath(); ctx.moveTo(-8, 4.4); ctx.lineTo(fl + 2, 3.2); ctx.lineTo(fl + 1, 5.6); ctx.lineTo(-5, 6.3); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ひもや まきぬの（てくび・あしくび）
+  function wrap(ctx, a, b, at, w, col, rows) {
+    const d = nrm(sub(b, a)), n = V(-d.y, d.x);
+    for (let i = 0; i < rows; i++) {
+      const c = lerp(a, b, at + i * 0.07);
+      const p1 = add(c, mul(n, w)), p2 = sub(c, mul(n, w));
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(c.x + d.x * 2.4, c.y + d.y * 2.4, p2.x, p2.y);
+      ctx.lineWidth = 2.6; ctx.strokeStyle = darken(col, 0.45); ctx.stroke();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = col; ctx.stroke();
+    }
+  }
+
+  // ---------- かお ----------
+  function drawHead(ctx, ch, S, st) {
+    const B = S.B;
+    const H = B.head;
+    const c = S.headC;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(S.headAng * D);
+    ctx.scale(H, H);
+    const lw = 1 / H;
+    const skin = ch.skin;
+
+    if (ch.hairBack) ch.hairBack(ctx, st, lw, ch);
+
+    // くび は べつに かいてある。ここは あたま
+    const fem = ch.sex === "f";
+    const pts = fem
+      ? [V(-0.42, -0.2), V(-0.3, -0.46), V(0.0, -0.55), V(0.3, -0.47), V(0.43, -0.27), V(0.45, -0.07), V(0.43, 0.08), V(0.38, 0.2), V(0.28, 0.34), V(0.16, 0.43), V(0.04, 0.39), V(-0.12, 0.26), V(-0.26, 0.13), V(-0.39, 0.02)]
+      : [V(-0.42, -0.2), V(-0.3, -0.46), V(0.0, -0.56), V(0.31, -0.48), V(0.45, -0.28), V(0.47, -0.08), V(0.45, 0.07), V(0.42, 0.19), V(0.35, 0.35), V(0.21, 0.46), V(0.05, 0.43), V(-0.12, 0.3), V(-0.26, 0.15), V(-0.39, 0.02)];
+    ctx.beginPath(); smooth(ctx, pts, true);
+    const g = ctx.createLinearGradient(0.5, -0.4, -0.45, 0.3);
+    g.addColorStop(0, lighten(skin, 0.22)); g.addColorStop(0.45, skin); g.addColorStop(0.85, darken(skin, 0.25)); g.addColorStop(1, mix(darken(skin, 0.3), ch.aura, 0.5));
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = lw * 1.3; ctx.strokeStyle = darken(skin, 0.7); ctx.stroke();
+    // あごの したの かげ
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = alpha(darken(skin, 0.5), 0.35);
+    ctx.beginPath(); smooth(ctx, [V(-0.2, 0.05), V(0.0, 0.3), V(0.22, 0.42), V(0.05, 0.6), V(-0.3, 0.4)], true); ctx.fill();
+    // ほおの あかみ
+    ctx.fillStyle = alpha("#ff6a6a", fem ? 0.16 : 0.07);
+    ctx.beginPath(); ctx.ellipse(0.2, 0.14, 0.1, 0.05, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // みみ
+    ctx.beginPath(); ctx.ellipse(-0.17, 0.02, 0.065, 0.11, -0.15, 0, Math.PI * 2);
+    ctx.fillStyle = darken(skin, 0.08); ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = darken(skin, 0.6); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-0.17, 0.02, 0.035, -1.2, 1.6); ctx.strokeStyle = darken(skin, 0.45); ctx.stroke();
+
+    drawFace(ctx, ch, st, lw, fem);
+    if (ch.hairFront) ch.hairFront(ctx, st, lw, ch);
+    ctx.restore();
+  }
+
+  function drawFace(ctx, ch, st, lw, fem) {
+    const skin = ch.skin;
+    const mood = st.mood || "fierce";
+    // め
+    const eye = (cx, w, far) => {
+      const h = fem ? (far ? 0.1 : 0.105) : 0.072;
+      ctx.save();
+      // しろめ
+      ctx.beginPath();
+      ctx.moveTo(cx - w * 0.5, 0);
+      ctx.quadraticCurveTo(cx, -h * 1.25, cx + w * 0.55, -h * 0.55);
+      ctx.quadraticCurveTo(cx + w * 0.1, h * 0.8, cx - w * 0.5, 0);
+      ctx.fillStyle = "#fbf8f4"; ctx.fill();
+      ctx.clip();
+      // ひとみ
+      const ix = cx + w * (far ? 0.12 : 0.15), iy = -h * 0.2;
+      const ig = ctx.createLinearGradient(ix, iy - h, ix, iy + h);
+      ig.addColorStop(0, darken(ch.eye, 0.55)); ig.addColorStop(0.6, ch.eye); ig.addColorStop(1, lighten(ch.eye, 0.5));
+      ctx.beginPath(); ctx.ellipse(ix, iy, w * (far ? 0.22 : 0.27), h * 1.05, 0, 0, Math.PI * 2);
+      ctx.fillStyle = ig; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(ix + w * 0.02, iy, w * 0.1, h * 0.55, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#120a0a"; ctx.fill();
+      ctx.beginPath(); ctx.arc(ix - w * 0.07, iy - h * 0.4, h * 0.26, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.fill();
+      ctx.restore();
+      // うわまぶた（つよい せん）
+      ctx.beginPath();
+      ctx.moveTo(cx - w * 0.58, h * 0.12);
+      ctx.quadraticCurveTo(cx - w * 0.05, -h * 1.45, cx + w * 0.62, -h * 0.72);
+      ctx.lineWidth = lw * (fem ? 2.2 : 2.1); ctx.lineCap = "round"; ctx.strokeStyle = "#1a1012"; ctx.stroke();
+      if (fem) { // まつげ
+        ctx.beginPath(); ctx.moveTo(cx + w * 0.5, -h * 0.78); ctx.lineTo(cx + w * 0.78, -h * 1.15);
+        ctx.moveTo(cx + w * 0.38, -h * 0.95); ctx.lineTo(cx + w * 0.58, -h * 1.4);
+        ctx.lineWidth = lw * 1.4; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(cx - w * 0.35, h * 0.5); ctx.quadraticCurveTo(cx + w * 0.1, h * 0.85, cx + w * 0.45, h * 0.1);
+      ctx.lineWidth = lw * 0.8; ctx.strokeStyle = alpha(darken(skin, 0.6), 0.7); ctx.stroke();
+    };
+    eye(0.15, fem ? 0.22 : 0.2, false);
+    eye(0.4, fem ? 0.11 : 0.1, true);
+    // まゆ
+    ctx.lineCap = "round";
+    const browCol = ch.brow || darken(ch.hair, 0.3);
+    ctx.fillStyle = browCol;
+    const angry = mood === "fierce" ? 0.05 : mood === "smile" ? -0.03 : 0.02;
+    ctx.beginPath();
+    ctx.moveTo(0.04, (fem ? -0.17 : -0.15) - angry); ctx.quadraticCurveTo(0.15, -0.2 - angry * 0.3, 0.28, -0.14 + angry);
+    ctx.lineTo(0.27, -0.14 + angry + (fem ? -0.01 : 0.025)); ctx.quadraticCurveTo(0.15, fem ? -0.18 : -0.16, 0.05, (fem ? -0.14 : -0.12) - angry);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0.35, -0.13 + angry); ctx.quadraticCurveTo(0.41, -0.16, 0.46, -0.13 - angry * 0.4);
+    ctx.lineWidth = lw * 1.8; ctx.strokeStyle = browCol; ctx.stroke();
+    // はな
+    ctx.beginPath(); ctx.moveTo(0.47, 0.03); ctx.quadraticCurveTo(0.51, 0.1, 0.48, 0.13); ctx.lineTo(0.44, 0.13);
+    ctx.lineWidth = lw * 1.1; ctx.strokeStyle = darken(skin, 0.5); ctx.stroke();
+    // くち
+    ctx.beginPath();
+    if (mood === "smile") {
+      ctx.moveTo(0.24, 0.24); ctx.quadraticCurveTo(0.33, 0.31, 0.41, 0.22);
+      ctx.lineWidth = lw * 1.4; ctx.strokeStyle = darken(skin, 0.6); ctx.stroke();
+    } else if (mood === "shout") {
+      smooth(ctx, [V(0.26, 0.22), V(0.38, 0.2), V(0.4, 0.29), V(0.31, 0.33)], true);
+      ctx.fillStyle = "#4a1414"; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0.27, 0.225); ctx.lineTo(0.385, 0.21); ctx.lineWidth = lw * 1.6; ctx.strokeStyle = "#fff"; ctx.stroke();
+    } else {
+      ctx.moveTo(0.26, 0.25); ctx.quadraticCurveTo(0.33, 0.24, 0.4, 0.245);
+      ctx.lineWidth = lw * 1.3; ctx.strokeStyle = darken(skin, 0.6); ctx.stroke();
+    }
+    if (fem) {
+      ctx.beginPath(); ctx.moveTo(0.29, 0.28); ctx.quadraticCurveTo(0.33, 0.295, 0.37, 0.28);
+      ctx.lineWidth = lw * 1; ctx.strokeStyle = alpha("#c0504d", 0.7); ctx.stroke();
+    }
+  }
+
+  // かみの け を ぬる（ハイライトの おびつき）
+  function hairFill(ctx, pts, base, lw, aura, shineArc) {
+    ctx.beginPath(); smooth(ctx, pts, true, 0.14);
+    const g = ctx.createLinearGradient(0, -0.7, 0, 0.6);
+    g.addColorStop(0, lighten(base, 0.25)); g.addColorStop(0.45, base); g.addColorStop(1, mix(darken(base, 0.45), aura, 0.25));
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = lw * 1.3; ctx.strokeStyle = darken(base, 0.7); ctx.lineJoin = "round"; ctx.stroke();
+    if (shineArc) {
+      ctx.save(); ctx.clip();
+      ctx.beginPath();
+      ctx.arc(shineArc[0], shineArc[1], shineArc[2], shineArc[3], shineArc[4]);
+      ctx.lineWidth = shineArc[5] || 0.07; ctx.strokeStyle = alpha(lighten(base, 0.7), 0.55); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // とげとげ を つくる（ちゅうしん から ほうしゃ）
+  function spikes(cx, cy, r0, r1, a0, a1, n, jit, phase) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const a = (a0 + (a1 - a0) * t) * D;
+      const tipA = a + (i < n ? ((a1 - a0) / n) * 0.5 * D : 0);
+      pts.push(V(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0));
+      if (i < n) {
+        const rr = r1 * (1 + Math.sin(i * 2.3 + (phase || 0)) * jit);
+        pts.push(V(cx + Math.cos(tipA + 0.18) * rr, cy + Math.sin(tipA + 0.18) * rr));
+      }
+    }
+    return pts;
+  }
+  function polyFill(ctx, pts, fill, stroke, lw) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.lineJoin = "round"; ctx.stroke(); }
+  }
+  // なびく リボン・ひも
+  function ribbon(ctx, root, dir, length, w0, w1, col, time, amp, lw, seg) {
+    seg = seg || 10;
+    const side1 = [], side2 = [];
+    let p = root, a = Math.atan2(dir.y, dir.x);
+    const step = length / seg;
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg;
+      const w = w0 + (w1 - w0) * t;
+      const wav = Math.sin(time * 6 - i * 0.7) * amp * t;
+      const d = V(Math.cos(a + wav), Math.sin(a + wav));
+      const n = V(-d.y, d.x);
+      side1.push(add(p, mul(n, w))); side2.push(sub(p, mul(n, w)));
+      p = add(p, mul(d, step));
+    }
+    const pts = side1.concat(side2.reverse());
+    ctx.beginPath(); smooth(ctx, pts, true);
+    const g = ctx.createLinearGradient(root.x, root.y, p.x, p.y);
+    g.addColorStop(0, lighten(col, 0.15)); g.addColorStop(1, darken(col, 0.35));
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = lw; ctx.strokeStyle = darken(col, 0.65); ctx.stroke();
+  }
+
+  // ---------- キャラクター ----------
+  const CHARS = [
+    {
+      id: "kaito", name: "カイト", full: "カイト・ホムラ", sex: "m", age: 24, from: "にっぽん",
+      title: "ほむらの けんし", style: "焔流空手", styleRuby: "ほむらりゅう からて",
+      element: "ほのお", elemIcon: "🔥",
+      aura: "#ff5a1f", aura2: "#ffd23f", bg: ["#2a0606", "#7a1408", "#ff6a1a"],
+      skin: "#e9b48c", eye: "#ffb020", hair: "#18131a", brow: "#120c10",
+      stats: { power: 5, speed: 3, tech: 3, guard: 4 },
+      move: "ぐれん ほうおう けん", moveDesc: "ほのおの こぶしを まっすぐ うちだす",
+      bio: "ちいさな まちの どうじょうで そだった わかもの。こころの ほのおを こぶしに やどし、まだ みぬ つよい あいてを さがして せかいを たびする。",
+      stance: {
+        torso: 10, head: -4,
+        armF: { u: 48, f: 128 }, armN: { u: 22, f: 162 },
+        legF: { t: 34, s: 6, f: 92 }, legN: { t: -30, s: -14, f: 80 },
+      },
+      victory: {
+        torso: -2, head: -12, mood: "smile",
+        armF: { u: 8, f: 4 }, armN: { u: 168, f: 176 },
+        legF: { t: 14, s: 4 }, legN: { t: -12, s: -6, f: 86 },
+      },
+      special: {
+        torso: 18, head: 4, mood: "shout",
+        armF: { u: 90, f: 90 }, armN: { u: -55, f: 30 },
+        legF: { t: 62, s: 12, f: 95 }, legN: { t: -48, s: -58, f: 60 },
+      },
+      draw: drawKaito,
+    },
+    {
+      id: "zain", name: "ザイン", full: "ザイン・ラモス", sex: "m", age: 27, from: "ブラジル",
+      title: "みどりの かぜ", style: "旋風カポエイラ", styleRuby: "せんぷう カポエイラ",
+      element: "かぜ", elemIcon: "🌪️",
+      aura: "#2ee6a8", aura2: "#c6ff6b", bg: ["#04211b", "#0b5c48", "#38e0a8"],
+      skin: "#8a5536", eye: "#3fe0a0", hair: "#1b120d", brow: "#140c08",
+      stats: { power: 4, speed: 4, tech: 4, guard: 3 },
+      move: "トルネード・メイア・ルーア", moveDesc: "かぜを まとった まわしげりで ふきとばす",
+      bio: "うみべの まちで おどるように たたかう カポエイラの たつじん。いつも わらっているが、けりは あらしのように はやい。",
+      stance: {
+        torso: 14, head: -6,
+        armF: { u: 62, f: 118 }, armN: { u: 4, f: 146 },
+        legF: { t: 42, s: 2, f: 94 }, legN: { t: -40, s: -24, f: 76 },
+      },
+      victory: {
+        torso: -4, head: -6, mood: "smile",
+        armF: { u: 150, f: 210 }, armN: { u: 96, f: 172 },
+        legF: { t: 18, s: 6 }, legN: { t: -14, s: -8, f: 84 },
+      },
+      special: {
+        torso: -24, head: -10, mood: "shout",
+        armF: { u: -40, f: -10 }, armN: { u: 30, f: 150 },
+        legF: { t: 118, s: 100, f: 120 }, legN: { t: -6, s: -4, f: 88 },
+      },
+      draw: drawZain,
+    },
+    {
+      id: "suiren", name: "スイレン", full: "スイレン・ツキシロ", sex: "f", age: 22, from: "にっぽん",
+      title: "つきの ひょうか", style: "月影氷華拳", styleRuby: "つきかげ ひょうか けん",
+      element: "こおり", elemIcon: "❄️",
+      aura: "#5fd4ff", aura2: "#e6f8ff", bg: ["#040a24", "#14306e", "#7fd8ff"],
+      skin: "#f6d6c4", eye: "#59c8ff", hair: "#e8eef8", brow: "#9aa8c0",
+      stats: { power: 3, speed: 4, tech: 5, guard: 3 },
+      move: "げっか ひょうりん", moveDesc: "こおりの はなびらを まいちらす てのひら",
+      bio: "つきの よるに だけ ひらく こおりの はなの ように しずかで うつくしい。ながれる ような うごきで あいての ちからを うけながす。",
+      stance: {
+        torso: 5, head: -2,
+        armF: { u: 72, f: 96, h: "open", ha: 70 }, armN: { u: -18, f: 116, h: "open", ha: 150 },
+        legF: { t: 26, s: 8, f: 112 }, legN: { t: -18, s: -10, f: 84 },
+      },
+      victory: {
+        torso: -3, head: 6, mood: "smile",
+        armF: { u: -14, f: -6, h: "open" }, armN: { u: 40, f: 128, h: "open", ha: 170 },
+        legF: { t: 8, s: -4, f: 100 }, legN: { t: -6, s: -2, f: 86 },
+      },
+      special: {
+        torso: 14, head: 0, mood: "fierce",
+        armF: { u: 92, f: 92, h: "open", ha: 60 }, armN: { u: -70, f: -96, h: "open" },
+        legF: { t: 56, s: 14, f: 96 }, legN: { t: -40, s: -52, f: 64 },
+      },
+      draw: drawSuiren,
+    },
+    {
+      id: "sera", name: "セラ", full: "セラ・ヴォルコワ", sex: "f", age: 25, from: "ロシア",
+      title: "いかずちの とら", style: "雷撃ムエタイ", styleRuby: "らいげき ムエタイ",
+      element: "いかずち", elemIcon: "⚡",
+      aura: "#b26bff", aura2: "#ffe14a", bg: ["#12051f", "#3d1366", "#c27bff"],
+      skin: "#f1c7a6", eye: "#c58bff", hair: "#d9263a", brow: "#8a1220",
+      stats: { power: 4, speed: 5, tech: 3, guard: 3 },
+      move: "ライトニング・ティープ", moveDesc: "かみなりの ひざと けりの れんぞく こうげき",
+      bio: "さむい くにの ジムで きたえた スピードの おう。かみなりの ような ひざげりは だれにも みきれない。まけずぎらいで ねっけつ。",
+      stance: {
+        torso: 2, head: -3,
+        armF: { u: 34, f: 166 }, armN: { u: 14, f: 172 },
+        legF: { t: 16, s: 2, f: 94 }, legN: { t: -18, s: -12, f: 62 },
+      },
+      victory: {
+        torso: 2, head: -4, mood: "smile",
+        armF: { u: 92, f: 96 }, armN: { u: -30, f: 40 },
+        legF: { t: 10, s: 2 }, legN: { t: -10, s: -6, f: 86 },
+      },
+      special: {
+        torso: -26, head: -8, mood: "shout",
+        armF: { u: 20, f: 168 }, armN: { u: -40, f: -20 },
+        legF: { t: -4, s: -6, f: 90 }, legN: { t: 96, s: 92, f: 100 },
+      },
+      draw: drawSera,
+    },
+  ];
+
+  // ---------- カイト ----------
+  CHARS[0].hairBack = function (ctx, st, lw, ch) {
+    // はちまきの ひも（うしろに なびく）
+    ribbon(ctx, V(-0.42, -0.22), V(-1, 0.25), 1.55, 0.07, 0.035, "#d11a20", st.time, 0.35, lw * 1.1);
+    ribbon(ctx, V(-0.42, -0.2), V(-1, 0.5), 1.25, 0.06, 0.03, "#b0121a", st.time + 0.6, 0.4, lw * 1.1);
+    const w = Math.sin(st.time * 2) * 0.015;
+    const pts = [V(0.44, -0.4), V(0.36, -0.74 + w), V(0.16, -0.58), V(0.0, -0.9 + w), V(-0.1, -0.62), V(-0.42, -0.84 + w), V(-0.34, -0.54), V(-0.78, -0.6 + w), V(-0.48, -0.34), V(-0.84, -0.22 + w), V(-0.5, -0.12), V(-0.66, 0.1 + w), V(-0.38, 0.04), V(-0.2, 0.06), V(0.05, -0.3)];
+    ctx.beginPath(); smooth(ctx, pts, true, 0.06);
+    const g = ctx.createLinearGradient(0.2, -0.9, -0.6, 0.1);
+    g.addColorStop(0, "#3b2f44"); g.addColorStop(0.45, ch.hair); g.addColorStop(0.85, "#120a10"); g.addColorStop(1, "#c42a10");
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = lw * 1.3; ctx.strokeStyle = "#050305"; ctx.stroke();
+    // あかい けさき
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = "rgba(220,50,20,.55)";
+    for (const t of [V(-0.78, -0.6), V(-0.84, -0.22), V(-0.66, 0.1), V(-0.42, -0.84)]) { ctx.beginPath(); ctx.arc(t.x, t.y, 0.16, 0, 7); ctx.fill(); }
+    ctx.beginPath(); ctx.moveTo(-0.5, -0.5); ctx.quadraticCurveTo(-0.1, -0.7, 0.2, -0.6);
+    ctx.lineWidth = 0.05; ctx.strokeStyle = "rgba(160,140,200,.35)"; ctx.stroke();
+    ctx.restore();
+  };
+  CHARS[0].hairFront = function (ctx, st, lw, ch) {
+    // まえがみ
+    const pts = [V(-0.36, -0.36), V(-0.12, -0.62), V(0.26, -0.6), V(0.5, -0.4), V(0.54, -0.16), V(0.44, -0.28), V(0.4, -0.12), V(0.3, -0.28), V(0.2, -0.14), V(0.14, -0.3), V(0.0, -0.14), V(-0.02, -0.3), V(-0.18, -0.22), V(-0.2, -0.05), V(-0.3, -0.18), V(-0.38, 0.06)];
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts) ctx.lineTo(p.x, p.y);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, -0.6, 0, 0.05);
+    g.addColorStop(0, "#3a2c3c"); g.addColorStop(0.6, ch.hair); g.addColorStop(1, "#8a1408");
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = "#050305"; ctx.lineJoin = "round"; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-0.15, -0.5); ctx.quadraticCurveTo(0.12, -0.58, 0.34, -0.48);
+    ctx.lineWidth = 0.05; ctx.strokeStyle = "rgba(170,150,200,.35)"; ctx.stroke();
+    // はちまき
+    ctx.beginPath();
+    ctx.moveTo(-0.44, -0.3); ctx.quadraticCurveTo(0.05, -0.44, 0.49, -0.34);
+    ctx.lineTo(0.49, -0.22); ctx.quadraticCurveTo(0.05, -0.32, -0.44, -0.16); ctx.closePath();
+    const hg = ctx.createLinearGradient(0, -0.42, 0, -0.18);
+    hg.addColorStop(0, "#ff4a4a"); hg.addColorStop(1, "#8a0a10");
+    ctx.fillStyle = hg; ctx.fill(); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = "#3a0206"; ctx.stroke();
+    // むすびめ
+    ctx.beginPath(); ctx.ellipse(-0.44, -0.23, 0.07, 0.09, 0.3, 0, Math.PI * 2); ctx.fillStyle = "#c0141a"; ctx.fill(); ctx.stroke();
+    // はちまきの もん
+    ctx.fillStyle = "#ffd23f";
+    ctx.beginPath(); ctx.arc(0.25, -0.31, 0.04, 0, Math.PI * 2); ctx.fill();
+  };
+
+  function torsoShape(S, pts) { return pts.map((p) => S.tp(p[0], p[1])); }
+  function torsoGrad(ctx, S, base, rim) {
+    const a = S.tp(-S.B.shW * 0.5, S.B.spine), b = S.tp(S.B.shW * 0.5, 0);
+    return shadeFill(ctx, a, b, base, rim, { hi: 0.25, lo: 0.4 });
+  }
+  function fillPath(ctx, pts, fill, stroke, lw, k) {
+    ctx.beginPath(); smooth(ctx, pts, true, k); ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.lineWidth = lw || 1.3; ctx.strokeStyle = stroke; ctx.lineJoin = "round"; ctx.stroke(); }
+  }
+  function lines(ctx, S, segs, col, w) {
+    ctx.beginPath();
+    for (const s of segs) {
+      const p = s.map((q) => S.tp(q[0], q[1]));
+      ctx.moveTo(p[0].x, p[0].y);
+      if (p.length === 3) ctx.quadraticCurveTo(p[1].x, p[1].y, p[2].x, p[2].y);
+      else ctx.lineTo(p[1].x, p[1].y);
+    }
+    ctx.lineWidth = w; ctx.strokeStyle = col; ctx.lineCap = "round"; ctx.stroke();
+  }
+
+  // たくましい おとこの どう（はだ）
+  function maleTorso(ctx, S, ch) {
+    const W = S.B.shW, sp = S.B.spine;
+    const pts = torsoShape(S, [
+      [-6, sp + 6], [-W * 0.38, sp + 1], [-W * 0.52, sp - 6], [-W * 0.46, sp - 18], [-W * 0.36, sp - 30],
+      [-13, 16], [-14, 2], [0, -4], [14, 2], [14, 16], [W * 0.33, sp - 30], [W * 0.44, sp - 16], [W * 0.46, sp - 5], [W * 0.32, sp + 1], [6, sp + 6],
+    ]);
+    fillPath(ctx, pts, torsoGrad(ctx, S, ch.skin, ch.aura), darken(ch.skin, 0.72), 1.3);
+    // むね・ふっきん
+    const sh = alpha(darken(ch.skin, 0.55), 0.55);
+    lines(ctx, S, [
+      [[-W * 0.36, sp - 20], [-8, sp - 26], [2, sp - 18]],
+      [[W * 0.32, sp - 18], [12, sp - 25], [2, sp - 18]],
+      [[2, sp - 18], [3, sp - 36], [3, 6]],
+      [[-8, sp - 34], [-2, sp - 33], [3, sp - 35]], [[3, sp - 35], [8, sp - 33], [12, sp - 34]],
+      [[-8, sp - 42], [-2, sp - 41], [3, sp - 43]], [[3, sp - 43], [8, sp - 41], [12, sp - 42]],
+      [[-W * 0.34, sp - 30], [-12, sp - 44], [-6, 6]], [[W * 0.3, sp - 30], [13, sp - 44], [10, 6]],
+    ], sh, 1.1);
+    // さこつ
+    lines(ctx, S, [[[-W * 0.36, sp - 2], [-8, sp - 4], [-1, sp + 1]], [[W * 0.32, sp - 1], [8, sp - 3], [3, sp + 1]]], alpha(darken(ch.skin, 0.5), 0.5), 1);
+  }
+
+  function neck(ctx, S, ch, w) {
+    const a = add(S.neckBase, mul(S.u, -6)), b = add(S.headC, V(-2, 6));
+    limb(ctx, a, b, w || 6.5, (w || 6.5) * 0.9, ch.skin, ch.aura);
+    // くびの かげ
+    ctx.beginPath(); ctx.arc(b.x, b.y - 2, 6, 0.2, Math.PI - 0.2);
+    ctx.fillStyle = alpha(darken(ch.skin, 0.5), 0.35); ctx.fill();
+  }
+
+  // うで（はだ／そで、グローブ、まきぬの）
+  function drawArm(ctx, ch, A, far, o) {
+    const k = far ? 0.12 : 0;
+    const skin = far ? darken(ch.skin, k) : ch.skin;
+    const fem = ch.sex === "f";
+    const s = fem ? 0.8 : 1;
+    const s2 = fem ? 0.78 : 1.12;
+    chain(ctx, [
+      [A.sh, A.elbow, 9 * s2, 6.4 * s2, o.sleeve ? (far ? darken(o.sleeve, k) : o.sleeve) : skin, ch.aura, fem ? [0.6, 0, 0.2, 0] : [2.6, 1.4, 1.4, 0.6]],
+      [A.elbow, A.wrist, 6.6 * s2, 4.5 * s2, o.fore ? (far ? darken(o.fore, k) : o.fore) : skin, ch.aura, fem ? [0.5, 0, 0.3, 0] : [1.8, 0, 1, 0]],
+    ]);
+    if (o.bracer) {
+      const c = far ? darken(o.bracer, k) : o.bracer;
+      const a = lerp(A.elbow, A.wrist, 0.35);
+      limb(ctx, a, A.wrist, 5.4 * s, 5 * s, c, ch.aura);
+      if (o.bracerTrim) { const t = lerp(A.elbow, A.wrist, 0.38); ctx.beginPath(); ctx.arc(t.x, t.y, 1.6, 0, 7); ctx.fillStyle = o.bracerTrim; ctx.fill(); }
+    }
+    if (o.wrap) wrap(ctx, A.elbow, A.wrist, 0.6, 5 * s, far ? darken(o.wrap, k) : o.wrap, 4);
+    if (o.band) { const c = lerp(A.elbow, A.wrist, 0.82); limb(ctx, lerp(A.elbow, A.wrist, 0.74), lerp(A.elbow, A.wrist, 0.9), 5.2 * s, 5 * s, far ? darken(o.band, k) : o.band, ch.aura); void c; }
+    ctx.save();
+    const hs = fem ? 1 : 1.22, wc = A.wrist;
+    ctx.translate(wc.x, wc.y); ctx.scale(hs, hs); ctx.translate(-wc.x, -wc.y);
+    drawFist(ctx, A, skin, ch.aura, A.hand === "open", o.glove ? (far ? darken(o.glove, k) : o.glove) : null);
+    ctx.restore();
+  }
+
+  // あし（ズボン／はだ）
+  function drawLeg(ctx, ch, L, far, o) {
+    const k = far ? 0.14 : 0;
+    const dk = (c) => (far ? darken(c, k) : c);
+    const fem = ch.sex === "f";
+    const s = fem ? 0.86 : 1;
+    if (!o.boot) drawFoot(ctx, L, dk(ch.skin), ch.aura, null);
+    if (o.pants) {
+      const loose = o.loose || 0;
+      chain(ctx, [
+        [L.hip, L.knee, (11.5 + loose) * s, (8.6 + loose * 0.6) * s, dk(o.pants), ch.aura, [loose, loose * 0.5, loose * 0.8, loose * 0.3]],
+        [L.knee, L.ankle, (8.6 + loose * 0.6) * s, (7.4 + loose) * s, dk(o.pants), ch.aura, [loose * 0.5, loose, loose * 0.4, loose]],
+      ]);
+      if (o.folds) {
+        ctx.strokeStyle = alpha(darken(o.pants, 0.6), 0.55); ctx.lineWidth = 1;
+        ctx.beginPath();
+        const k1 = lerp(L.hip, L.knee, 0.85), k2 = lerp(L.knee, L.ankle, 0.25), a1 = lerp(L.knee, L.ankle, 0.7);
+        ctx.moveTo(k1.x - 4, k1.y); ctx.quadraticCurveTo(L.knee.x + 3, L.knee.y + 2, k2.x - 3, k2.y);
+        ctx.moveTo(a1.x - 5, a1.y); ctx.quadraticCurveTo(a1.x, a1.y + 4, a1.x + 5, a1.y + 1);
+        ctx.stroke();
+      }
+    } else {
+      const lc = o.tights ? dk(o.tights) : dk(ch.skin);
+      chain(ctx, [
+        [L.hip, L.knee, 11 * s, 7.2 * s, lc, ch.aura, [1.4, 0.4, 1.2, 0.2]],
+        [L.knee, L.ankle, 7.4 * s, 4.4 * s, lc, ch.aura, [2.2, 0, 0.8, -0.4]],
+      ]);
+    }
+    if (o.shorts) {
+      const e = lerp(L.hip, L.knee, o.shortsLen || 0.55);
+      limb(ctx, L.hip, e, 13.5 * s, 11.5 * s, dk(o.shorts), ch.aura, [1, 1, 1, 1]);
+      if (o.shortsTrim) {
+        const d = nrm(sub(L.knee, L.hip)), n = V(-d.y, d.x);
+        ctx.beginPath(); ctx.moveTo(e.x + n.x * 11.5 * s, e.y + n.y * 11.5 * s); ctx.lineTo(e.x - n.x * 11.5 * s, e.y - n.y * 11.5 * s);
+        ctx.lineWidth = 2.4; ctx.strokeStyle = o.shortsTrim; ctx.stroke();
+      }
+    }
+    if (o.boot) {
+      const top = lerp(L.knee, L.ankle, o.bootTop || 0.3);
+      limb(ctx, top, L.ankle, 7.4 * s, 6.2 * s, dk(o.boot), ch.aura, [0.6, 0, 0.6, 0]);
+      if (o.bootTrim) {
+        const d = nrm(sub(L.ankle, L.knee)), n = V(-d.y, d.x);
+        ctx.beginPath(); ctx.moveTo(top.x + n.x * 7.4 * s, top.y + n.y * 7.4 * s); ctx.lineTo(top.x - n.x * 7.4 * s, top.y - n.y * 7.4 * s);
+        ctx.lineWidth = 2.2; ctx.strokeStyle = o.bootTrim; ctx.stroke();
+      }
+    }
+    if (o.ankleWrap) wrap(ctx, L.knee, L.ankle, 0.74, 5 * s, dk(o.ankleWrap), 4);
+    if (o.boot) drawFoot(ctx, L, dk(ch.skin), ch.aura, dk(o.boot));
+  }
+
+  function drawKaito(ctx, S, ch, st) {
+    const gi = "#1e1a22", red = "#c4161c", gold = "#e9b440";
+    const sleeve = null;
+    drawArm(ctx, ch, S.armF, true, { glove: "#a3121a", wrap: "#efe6d8" });
+    const legO = { pants: gi, loose: 2.4, folds: true, ankleWrap: "#e8dfcf" };
+    drawLeg(ctx, ch, S.legF, true, legO);
+    drawLeg(ctx, ch, S.legN, false, legO);
+    // こしまわり（はかま の うえ）
+    const W = S.B.shW, sp = S.B.spine;
+    fillPath(ctx, torsoShape(S, [[-16, 12], [-17, -2], [-12, -14], [6, -16], [18, -6], [17, 12]]), torsoGrad(ctx, S, gi, ch.aura), "#050405", 1.3);
+    neck(ctx, S, ch);
+    maleTorso(ctx, S, ch);
+    // どうぎ（そでなし、まえが ひらいている）
+    const leftPanel = torsoShape(S, [[-W * 0.42, sp + 2], [-W * 0.54, sp - 6], [-W * 0.48, sp - 22], [-W * 0.4, sp - 34], [-16, 14], [-17, -6], [0, -8], [2, 8], [-2, sp - 30], [-6, sp + 4]]);
+    fillPath(ctx, leftPanel, torsoGrad(ctx, S, gi, ch.aura), "#050405", 1.3);
+    const rightPanel = torsoShape(S, [[6, sp + 4], [8, sp - 26], [6, 8], [4, -8], [18, -6], [17, 14], [W * 0.36, sp - 32], [W * 0.46, sp - 18], [W * 0.48, sp - 6], [W * 0.34, sp + 2]]);
+    fillPath(ctx, rightPanel, torsoGrad(ctx, S, darken(gi, 0.05), ch.aura), "#050405", 1.3);
+    // えり の あかい ふち
+    lines(ctx, S, [[[-6, sp + 4], [-3, sp - 16], [2, 8]], [[6, sp + 4], [8, sp - 14], [6, 8]]], red, 2.6);
+    lines(ctx, S, [[[-W * 0.42, sp + 2], [-W * 0.54, sp - 6]], [[W * 0.34, sp + 2], [W * 0.48, sp - 6]]], alpha(gold, 0.9), 1.6);
+    // せなかの もようの ひかり
+    lines(ctx, S, [[[-W * 0.46, sp - 12], [-W * 0.4, sp - 26], [-16, 10]]], alpha(lighten(gi, 0.25), 0.6), 1);
+    // おび
+    belt(ctx, S, red, st, ch, "#7a0a0e");
+    drawHead(ctx, ch, S, st);
+    drawArm(ctx, ch, S.armN, false, { glove: "#c4161c", wrap: "#f4ede2", sleeve });
+  }
+
+  function belt(ctx, S, col, st, ch, dark) {
+    const p = torsoShape(S, [[-17, 16], [19, 16], [19, 9], [-17, 9]]);
+    ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); for (const q of p) ctx.lineTo(q.x, q.y); ctx.closePath();
+    const g = ctx.createLinearGradient(p[0].x, p[0].y, p[3].x, p[3].y);
+    g.addColorStop(0, lighten(col, 0.2)); g.addColorStop(1, dark || darken(col, 0.4));
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = darken(col, 0.7); ctx.stroke();
+    const knot = S.tp(8, 12.5);
+    ribbon(ctx, knot, V(-0.5 + Math.sin(st.time) * 0.1, 1), 26, 3, 2.6, col, st.time, 0.25, 1.1, 8);
+    ribbon(ctx, knot, V(0.1, 1), 22, 3, 2.4, darken(col, 0.1), st.time + 1, 0.3, 1.1, 8);
+    ctx.beginPath(); ctx.ellipse(knot.x, knot.y, 4, 3.4, 0, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = darken(col, 0.7); ctx.stroke();
+    void ch;
+  }
+
+  // ---------- ザイン ----------
+  CHARS[1].hairBack = function (ctx, st, lw, ch) {
+    // うしろに たれる ドレッド
+    for (let i = 0; i < 5; i++) {
+      const root = V(-0.25 - i * 0.03, -0.5 + i * 0.05);
+      ribbon(ctx, root, V(-0.6, 1), 0.9 - i * 0.06, 0.055, 0.045, i % 2 ? "#2a1c12" : "#1b120d", st.time + i * 0.5, 0.18, lw);
+    }
+  };
+  CHARS[1].hairFront = function (ctx, st, lw, ch) {
+    // サイドは みじかく（フェード）
+    ctx.beginPath(); smooth(ctx, [V(-0.4, -0.22), V(-0.28, -0.44), V(0.0, -0.53), V(0.3, -0.45), V(0.42, -0.3), V(0.3, -0.36), V(0.0, -0.32), V(-0.22, -0.18), V(-0.28, 0.02), V(-0.38, -0.02)], true);
+    ctx.fillStyle = alpha("#1b120d", 0.55); ctx.fill();
+    // うえの ドレッド ＋ むすび
+    const tops = [];
+    for (let i = 0; i < 7; i++) tops.push(i);
+    for (const i of tops) {
+      const sx = -0.15 + i * 0.07;
+      ctx.beginPath();
+      ctx.moveTo(sx, -0.42);
+      ctx.quadraticCurveTo(sx - 0.05, -0.6, -0.2, -0.7);
+      ctx.lineWidth = 0.075; ctx.lineCap = "round"; ctx.strokeStyle = "#140c08"; ctx.stroke();
+      ctx.lineWidth = 0.045; ctx.strokeStyle = i % 2 ? "#3a271a" : "#2a1c12"; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(-0.24, -0.72, 0.13, 0.1, -0.4, 0, Math.PI * 2);
+    ctx.fillStyle = "#24180f"; ctx.fill(); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = "#060302"; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-0.16, -0.66, 0.035, 0.05, -0.4, 0, Math.PI * 2); ctx.fillStyle = ch.aura; ctx.fill();
+    // ひげ（あごの ライン）
+    ctx.beginPath(); smooth(ctx, [V(-0.14, 0.24), V(0.05, 0.4), V(0.2, 0.46), V(0.33, 0.36), V(0.38, 0.28), V(0.32, 0.3), V(0.22, 0.36), V(0.05, 0.3), V(-0.12, 0.14)], true);
+    ctx.fillStyle = alpha("#120a06", 0.75); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0.26, 0.205); ctx.quadraticCurveTo(0.34, 0.18, 0.42, 0.205); ctx.lineWidth = 0.03; ctx.strokeStyle = alpha("#120a06", 0.75); ctx.stroke();
+  };
+  function drawZain(ctx, S, ch, st) {
+    const white = "#eef0ea", jade = "#18b885";
+    drawArm(ctx, ch, S.armF, true, { band: jade, wrap: "#d9d2c2" });
+    const legO = { pants: white, loose: 3.4, folds: true };
+    drawLeg(ctx, ch, S.legF, true, legO);
+    drawLeg(ctx, ch, S.legN, false, legO);
+    fillPath(ctx, torsoShape(S, [[-18, 14], [-22, -6], [-15, -22], [10, -22], [23, -8], [19, 14]]), torsoGrad(ctx, S, white, ch.aura), darken(white, 0.65), 1.3);
+    neck(ctx, S, ch, 7.4);
+    maleTorso(ctx, S, ch);
+    // いれずみ（かぜの もよう）
+    const W = S.B.shW, sp = S.B.spine;
+    lines(ctx, S, [[[-W * 0.5, sp - 6], [-W * 0.3, sp - 4], [-W * 0.28, sp - 14]], [[-W * 0.46, sp - 12], [-W * 0.34, sp - 12], [-W * 0.36, sp - 20]]], alpha("#0a4a3a", 0.8), 1.6);
+    // コルダン（おびの ひも）
+    const p = torsoShape(S, [[-18, 14], [20, 14], [20, 9], [-18, 9]]);
+    ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); for (const q of p) ctx.lineTo(q.x, q.y); ctx.closePath();
+    ctx.fillStyle = darken(white, 0.12); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = darken(white, 0.6); ctx.stroke();
+    const knot = S.tp(-12, 11);
+    ribbon(ctx, knot, V(-0.2, 1), 30, 1.8, 1.6, jade, st.time, 0.3, 1, 8);
+    ribbon(ctx, knot, V(0.2, 1), 26, 1.8, 1.6, lighten(jade, 0.15), st.time + 0.8, 0.3, 1, 8);
+    lines(ctx, S, [[[-18, 11.5], [20, 11.5]]], jade, 2.4);
+    drawHead(ctx, ch, S, st);
+    // いれずみ（てまえの うで）
+    drawArm(ctx, ch, S.armN, false, { band: jade, wrap: "#e6dfcf" });
+    const A = S.armN;
+    ctx.beginPath();
+    const m1 = lerp(A.sh, A.elbow, 0.3), m2 = lerp(A.sh, A.elbow, 0.75);
+    ctx.moveTo(m1.x - 4, m1.y); ctx.quadraticCurveTo(m1.x + 5, m1.y + 3, m2.x - 3, m2.y);
+    ctx.moveTo(m1.x - 2, m1.y + 4); ctx.quadraticCurveTo(m2.x + 6, m2.y - 4, m2.x + 2, m2.y + 3);
+    ctx.lineWidth = 1.4; ctx.strokeStyle = alpha("#0a3a2e", 0.8); ctx.stroke();
+  }
+
+  // ---------- スイレン ----------
+  CHARS[2].hairBack = function (ctx, st, lw, ch) {
+    // ながい ポニーテール
+    const root = V(-0.3, -0.46);
+    const seg = 14, side1 = [], side2 = [];
+    let p = root, a = Math.atan2(-0.95, -1);
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg;
+      const w = (0.12 + Math.sin(t * Math.PI * 0.9) * 0.2) * (1 - t * 0.8);
+      const wav = Math.sin(st.time * 3.2 - i * 0.45) * 0.05 * t + 0.17 - t * 0.06;
+      a -= wav;
+      const d = V(Math.cos(a), Math.sin(a)), n = V(-d.y, d.x);
+      side1.push(add(p, mul(n, Math.max(0.02, w)))); side2.push(sub(p, mul(n, Math.max(0.02, w))));
+      p = add(p, mul(d, 0.22));
+    }
+    const pts = side1.concat(side2.reverse());
+    ctx.beginPath(); smooth(ctx, pts, true);
+    const g = ctx.createLinearGradient(root.x, root.y, p.x, p.y);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, ch.hair); g.addColorStop(1, mix("#9fb4d8", ch.aura, 0.4));
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = "#5c6a88"; ctx.stroke();
+    // けの すじ
+    ctx.save(); ctx.clip();
+    ctx.beginPath(); smooth(ctx, side1.map((q, i) => lerp(q, side2[side2.length - 1 - i], 0.45)), false);
+    ctx.lineWidth = lw * 1; ctx.strokeStyle = "rgba(120,140,180,.5)"; ctx.stroke();
+    ctx.restore();
+    // あたまの うしろ
+    hairFill(ctx, [V(-0.46, -0.18), V(-0.4, -0.45), V(-0.1, -0.6), V(0.25, -0.55), V(0.46, -0.3), V(0.3, -0.05), V(-0.1, 0.05), V(-0.44, 0.14)], ch.hair, lw, ch.aura);
+    // ゴム（ひょうけつの わ）
+    ctx.beginPath(); ctx.ellipse(-0.34, -0.45, 0.06, 0.09, 0.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#2a5cff"; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = "#0a1a50"; ctx.stroke();
+  };
+  CHARS[2].hairFront = function (ctx, st, lw, ch) {
+    // まえがみ ＋ よこの ながい かみ
+    const sw = Math.sin(st.time * 2.4) * 0.02;
+    const bang = [V(-0.38, -0.3), V(-0.18, -0.6), V(0.2, -0.62), V(0.48, -0.42), V(0.54, -0.18 + sw), V(0.45, -0.3), V(0.36, -0.16 + sw), V(0.29, -0.32), V(0.2, -0.19), V(0.12, -0.34), V(0.02, -0.22), V(-0.06, -0.36), V(-0.2, -0.22), V(-0.24, 0.1), V(-0.2, 0.45 + sw), V(-0.3, 0.5), V(-0.36, 0.2)];
+    hairFill(ctx, bang, ch.hair, lw, ch.aura, [0.05, 0.1, 0.55, 3.5, 5.6, 0.06]);
+    // かおの よこの ひとふさ
+    ctx.beginPath(); smooth(ctx, [V(0.5, -0.3), V(0.56, 0.05), V(0.52, 0.42 + sw), V(0.47, 0.44), V(0.48, 0.1)], true);
+    ctx.fillStyle = ch.hair; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = "#5c6a88"; ctx.stroke();
+    // こおりの かみかざり
+    ctx.save(); ctx.translate(-0.18, -0.5); ctx.rotate(-0.4);
+    for (let i = 0; i < 3; i++) {
+      ctx.rotate(Math.PI / 3);
+      polyFill(ctx, [V(0, -0.15), V(0.04, 0), V(0, 0.15), V(-0.04, 0)], "#bfefff", "#1d5a9a", lw);
+    }
+    ctx.beginPath(); ctx.arc(0, 0, 0.03, 0, 7); ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.restore();
+  };
+  function drawSuiren(ctx, S, ch, st) {
+    const navy = "#1a2552", ice = "#7fd8ff", silver = "#dfe7f2";
+    const W = S.B.shW, sp = S.B.spine;
+    drawArm(ctx, ch, S.armF, true, { bracer: silver, bracerTrim: ice });
+    // うしろの ぬの（たれ）
+    const backFlap = S.tp(-8, 6);
+    ribbon(ctx, backFlap, V(-0.35, 1), 52, 7, 9, "#24346e", st.time, 0.18, 1.2, 9);
+    const legO = { tights: "#141b3c", boot: silver, bootTop: 0.22, bootTrim: ice };
+    drawLeg(ctx, ch, S.legF, true, legO);
+    drawLeg(ctx, ch, S.legN, false, legO);
+    neck(ctx, S, ch, 4.8);
+    // からだ（チャイナふうの トップス）
+    const body = torsoShape(S, [
+      [-4, sp + 9], [-W * 0.4, sp + 1], [-W * 0.52, sp - 5], [-W * 0.46, sp - 16], [-W * 0.4, sp - 26],
+      [-11, 18], [-15, 4], [-14, -6], [0, -9], [15, -6], [15, 4], [10, 18], [W * 0.38, sp - 26], [W * 0.46, sp - 15], [W * 0.44, sp - 4], [W * 0.3, sp + 1], [5, sp + 9],
+    ]);
+    fillPath(ctx, body, torsoGrad(ctx, S, navy, ch.aura), "#05081c", 1.3);
+    // むねの ライン
+    lines(ctx, S, [[[-W * 0.4, sp - 16], [-4, sp - 24], [2, sp - 17]], [[W * 0.36, sp - 15], [10, sp - 23], [2, sp - 17]]], alpha("#0a1030", 0.8), 1);
+    // えり（スタンドカラー）と ななめの あわせ
+    lines(ctx, S, [[[-5, sp + 8], [0, sp + 10], [5, sp + 8]]], ice, 3);
+    lines(ctx, S, [[[3, sp + 6], [W * 0.18, sp - 10], [W * 0.28, sp - 20]]], ice, 2.2);
+    for (let i = 0; i < 3; i++) {
+      const q = S.tp(W * 0.08 + i * 4.2, sp - 1 - i * 7);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 1.5, 0, 7); ctx.fillStyle = "#e9f6ff"; ctx.fill();
+    }
+    // かたの ふち（そでなし）
+    lines(ctx, S, [[[-W * 0.4, sp + 1], [-W * 0.52, sp - 5]], [[W * 0.3, sp + 1], [W * 0.44, sp - 4]]], silver, 2);
+    // こしの サッシュ
+    const sash = torsoShape(S, [[-15, 18], [16, 18], [16, 10], [-15, 10]]);
+    ctx.beginPath(); ctx.moveTo(sash[0].x, sash[0].y); for (const q of sash) ctx.lineTo(q.x, q.y); ctx.closePath();
+    ctx.fillStyle = silver; ctx.fill(); ctx.lineWidth = 1.1; ctx.strokeStyle = "#5c6a88"; ctx.stroke();
+    // まえの たれぬの
+    const front = S.tp(5, 10);
+    ribbon(ctx, front, V(0.18, 1), 50, 6.5, 8.5, "#2a3c80", st.time + 0.4, 0.15, 1.2, 9);
+    ctx.save();
+    const f2 = S.tp(5, 6);
+    ctx.translate(f2.x, f2.y);
+    polyFill(ctx, [V(0, -4), V(3.6, 0), V(0, 4), V(-3.6, 0)], ice, "#0a2a5a", 1);
+    ctx.restore();
+    drawHead(ctx, ch, S, st);
+    drawArm(ctx, ch, S.armN, false, { bracer: silver, bracerTrim: ice });
+  }
+
+  // ---------- セラ ----------
+  CHARS[3].hairBack = function (ctx, st, lw, ch) {
+    hairFill(ctx, [V(-0.48, -0.1), V(-0.44, -0.44), V(-0.12, -0.62), V(0.22, -0.58), V(0.46, -0.36), V(0.3, -0.1), V(-0.06, 0.14), V(-0.3, 0.3), V(-0.5, 0.22)], ch.hair, lw, ch.aura);
+  };
+  CHARS[3].hairFront = function (ctx, st, lw, ch) {
+    const sw = Math.sin(st.time * 2.6) * 0.02;
+    const bob = [V(-0.42, -0.36), V(-0.14, -0.64), V(0.24, -0.64), V(0.52, -0.42), V(0.6, -0.1), V(0.58, 0.24 + sw), V(0.52, 0.38 + sw), V(0.5, 0.06), V(0.46, -0.24), V(0.36, -0.17), V(0.28, -0.34), V(0.16, -0.2), V(0.06, -0.38), V(-0.1, -0.22), V(-0.18, 0.14), V(-0.26, 0.34), V(-0.42, 0.3), V(-0.46, 0.0)];
+    hairFill(ctx, bob, ch.hair, lw, ch.aura, [0.06, 0.1, 0.56, 3.6, 5.5, 0.07]);
+    // きいろい メッシュ
+    ctx.save();
+    ctx.beginPath(); smooth(ctx, bob, true, 0.14); ctx.clip();
+    ctx.beginPath(); ctx.moveTo(0.0, -0.66); ctx.quadraticCurveTo(0.3, -0.5, 0.38, -0.05);
+    ctx.lineWidth = 0.08; ctx.strokeStyle = "#ffd84a"; ctx.stroke();
+    ctx.lineWidth = 0.03; ctx.strokeStyle = "#fff6c0"; ctx.stroke();
+    ctx.restore();
+    // イヤーカフ
+    ctx.beginPath(); ctx.arc(-0.15, 0.08, 0.03, 0, 7); ctx.fillStyle = "#ffd84a"; ctx.fill();
+  };
+  function drawSera(ctx, S, ch, st) {
+    const black = "#1c1924", violet = "#7a2fd0", gold = "#ffcf3a";
+    const W = S.B.shW, sp = S.B.spine;
+    drawArm(ctx, ch, S.armF, true, { glove: violet, wrap: "#f0ece4" });
+    const legO = { shorts: violet, shortsLen: 0.42, shortsTrim: gold, ankleWrap: "#f0ece4", tights: null };
+    drawLeg(ctx, ch, S.legF, true, legO);
+    drawLeg(ctx, ch, S.legN, false, legO);
+    // ムエタイ パンツの こし
+    fillPath(ctx, torsoShape(S, [[-15, 18], [-17, 2], [-13, -12], [10, -12], [18, 0], [15, 18]]), torsoGrad(ctx, S, violet, ch.aura), "#1a0533", 1.3);
+    lines(ctx, S, [[[-15, 15], [15, 15]]], gold, 3);
+    neck(ctx, S, ch, 4.8);
+    // スポーツトップ（ノースリーブ）
+    const body = torsoShape(S, [
+      [-4, sp + 6], [-W * 0.38, sp + 1], [-W * 0.5, sp - 5], [-W * 0.46, sp - 16], [-W * 0.4, sp - 26],
+      [-11, 20], [-14, 14], [14, 14], [10, 20], [W * 0.38, sp - 26], [W * 0.45, sp - 15], [W * 0.42, sp - 4], [W * 0.28, sp + 1], [5, sp + 6],
+    ]);
+    // はだ（したじ）
+    fillPath(ctx, torsoShape(S, [[-W * 0.3, sp - 20], [-11, 20], [-14, 12], [14, 12], [10, 20], [W * 0.3, sp - 20]]), torsoGrad(ctx, S, ch.skin, ch.aura), darken(ch.skin, 0.7), 1.2);
+    fillPath(ctx, body, torsoGrad(ctx, S, black, ch.aura), "#050407", 1.3);
+    lines(ctx, S, [[[-W * 0.4, sp - 16], [-4, sp - 24], [2, sp - 17]], [[W * 0.36, sp - 15], [10, sp - 23], [2, sp - 17]]], alpha("#000", 0.6), 1);
+    // いなずまの ライン
+    const z = [[-W * 0.46, sp - 10], [-W * 0.18, sp - 16], [-W * 0.24, sp - 22], [W * 0.1, sp - 30], [W * 0.02, sp - 26], [W * 0.38, sp - 32]].map((q) => S.tp(q[0], q[1]));
+    ctx.beginPath(); ctx.moveTo(z[0].x, z[0].y); for (const q of z) ctx.lineTo(q.x, q.y);
+    ctx.lineWidth = 2.4; ctx.strokeStyle = gold; ctx.lineJoin = "miter"; ctx.stroke();
+    lines(ctx, S, [[[-5, sp + 6], [0, sp + 3], [5, sp + 6]]], gold, 1.6);
+    // こしの ぬのの ひも
+    const knot = S.tp(-13, 16);
+    ribbon(ctx, knot, V(-0.4, 1), 18, 2, 1.6, gold, st.time, 0.3, 1, 6);
+    drawHead(ctx, ch, S, st);
+    drawArm(ctx, ch, S.armN, false, { glove: violet, wrap: "#f6f2ea" });
+    // グローブの いなずま マーク
+    const w = S.armN.wrist;
+    ctx.beginPath(); ctx.arc(w.x, w.y, 1.6, 0, 7); ctx.fillStyle = gold; ctx.fill();
+  }
+
+  // ---------- ポーズの ゆらぎ ----------
+  function animate(base, kind, time, ch) {
+    const p = JSON.parse(JSON.stringify(base));
+    const b = Math.sin(time * (kind === "stance" ? 2.6 : 1.8));
+    const b2 = Math.sin(time * 2.6 + 1.2);
+    const amp = kind === "stance" ? 1 : 0.5;
+    const bounce = ch.id === "zain" ? 1.8 : ch.id === "sera" ? 1.4 : 1;
+    p.torso += b * 1.4 * amp;
+    p.head += -b * 1 * amp;
+    p.armF.u += b2 * 3 * amp; p.armF.f += b2 * 3 * amp;
+    p.armN.u -= b2 * 2 * amp; p.armN.f -= b * 3 * amp;
+    if (kind === "stance") {
+      p.legF.t += b * 2 * bounce; p.legF.s -= b * 2 * bounce;
+      p.legN.t -= b * 2 * bounce; p.legN.s += b * 1.6 * bounce;
+    }
+    if (ch.id === "zain" && kind === "stance") p.px = Math.sin(time * 1.3) * 3;
+    return p;
+  }
+
+  function draw(ctx, ch, pose, opt) {
+    opt = opt || {};
+    const S = skeleton(ch, pose);
+    const st = { time: opt.time || 0, mood: pose.mood || "fierce" };
+    ctx.save();
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ch.draw(ctx, S, ch, st);
+    ctx.restore();
+    return S;
+  }
+
+  window.FighterRig = { CHARS, BODY, skeleton, draw, animate, util: { V, add, sub, mul, lerp, nrm, dirv, mix, lighten, darken, alpha, smooth } };
+})();
