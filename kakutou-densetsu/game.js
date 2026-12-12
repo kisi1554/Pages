@@ -6,6 +6,7 @@
  *  STEP5: たいせん（Training.start(p1, p2, { mode: "vs", level })）: ラウンド・タイマー・K.O.・CPU の あたま
  *  STEP6: スーパーわざ（ゲージ MAX で ↓↘→↓↘→＋ボタン / SA）と なげ（ちかくで TH = じゃくP＋じゃくK）
  *  STEP7: ステージ（stages.js）、アーケード（3にん かちぬき）、ふたりで たいせん（キーボード・タッチ・ゲームパッド）
+ *  STEP8: ストーリー（アーケードの かいわ・エンディング: story.js）、おだい（わざの ミッション: trials.js）
  */
 (function () {
   "use strict";
@@ -544,6 +545,7 @@
       g.spark(sx, sy, "block", m.str);
       SFX.blip(1400, 0.05, "square", 0.06, 0.8); SFX.noise(0.06, 3000, 2000, 2, 0.15);
       g.popup(def, chip ? "ガード！ -" + chip : "ガード！", "#9fdcff");
+      g.ev("block", { att, def, m });
       if (!m.sup) att.sg = Math.min(SG_MAX, att.sg + Math.round(m.dmg * 0.25));
       def.sg = Math.min(SG_MAX, def.sg + 8);
     } else {
@@ -555,6 +557,7 @@
       def.comboDmg = (def.comboDmg || 0) + dmg;
       def.lastHitT = g.T;
       att.combo = def.combo; att.comboDmg = def.comboDmg; att.comboT = g.T;
+      g.ev("hit", { att, def, m, combo: def.combo });
       if (!m.sup) att.sg = Math.min(SG_MAX, att.sg + Math.round(m.dmg * 0.55));
       def.sg = Math.min(SG_MAX, def.sg + Math.round(dmg * 0.35));
       const kd = m.sp ? kdNow : m.kd;
@@ -821,6 +824,11 @@
       <div class="tr-banner p1"></div><div class="tr-banner p2"></div>
       <div class="tr-cutin"></div><div class="tr-call"></div><div class="tr-vs"></div><div class="tr-result"></div>
       <div class="tr-combo"></div>
+      <div class="tr-trial"><div class="hd"><button class="prev" aria-label="まえの おだい">◀</button><b class="no"></b><button class="next" aria-label="つぎの おだい">▶</button></div>
+        <div class="tx"></div><div class="how"></div><small class="tip"></small><div class="dots"></div></div>
+      <div class="tr-talk"><canvas class="pa" width="360" height="360"></canvas><canvas class="pb" width="360" height="360"></canvas>
+        <div class="bub"><small></small><p></p><i>タップ で つぎへ ▶</i></div></div>
+      <div class="tr-end"><canvas class="ec"></canvas><div class="et"><small>ENDING</small><p></p><i>タップ で つぎへ ▶</i></div></div>
       ${[0, 1].map((p) => `
       <div class="tr-pad pl${p + 1}" data-p="${p}" aria-label="${p + 1}P じゅうじキー"><div class="knob"></div>
         <span class="ar u">▲</span><span class="ar d">▼</span><span class="ar l">◀</span><span class="ar r">▶</span><em>${p + 1}P</em></div>
@@ -856,6 +864,10 @@
       const off = () => b.classList.remove("on");
       b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("pointerleave", off);
     });
+    root.querySelector(".tr-talk").addEventListener("pointerdown", (e) => { e.preventDefault(); if (game) talkNext(game); });
+    root.querySelector(".tr-end").addEventListener("pointerdown", (e) => { e.preventDefault(); if (game) talkNext(game); });
+    root.querySelector(".tr-trial .prev").onclick = () => { if (game && game.trial) { trialGo(game, (game.trial.idx + game.trial.list.length - 1) % game.trial.list.length); SFX.blip(520, 0.05); } };
+    root.querySelector(".tr-trial .next").onclick = () => { if (game && game.trial) { trialGo(game, (game.trial.idx + 1) % game.trial.list.length); SFX.blip(620, 0.05); } };
     root.querySelector(".tr-box").onclick = (e) => { game.showBox = !game.showBox; e.currentTarget.classList.toggle("on", game.showBox); };
     window.addEventListener("resize", resize);
   }
@@ -912,6 +924,7 @@
       }
     });
     if (e.type === "keydown" && k === "Escape") Training.stop();
+    if (e.type === "keydown" && !e.repeat && k === "Enter" && game.vs && (game.vs.phase === "talk" || game.ending)) { e.preventDefault(); talkNext(game); }
   }
 
   function swapOpponent() {
@@ -1363,6 +1376,9 @@
     const go = (ph) => { v.phase = ph; v.pt = 0; };
     const once = (k) => (v.said[k] ? false : (v.said[k] = true));
     switch (v.phase) {
+      case "talk":
+        if (once("talk")) startTalk(g);
+        break;
       case "vs":
         if (once("vs")) { showVs(true); SFX.noise(0.5, 300, 2400, 1, 0.3); }
         if (v.pt > 2.3) { showVs(false); go("intro"); }
@@ -1415,6 +1431,165 @@
       }
     }
   }
+  // ---------- ストーリー: かいわ ----------
+  function portrait(cv, ch, flip) {
+    const c = cv.getContext("2d");
+    c.clearRect(0, 0, cv.width, cv.height);
+    const S = R.skeleton(ch, ch.stance);
+    c.save(); c.translate(cv.width / 2, cv.height * 0.42);
+    if (flip) c.scale(-1, 1);
+    c.scale(3, 3); c.translate(-S.headC.x + 4, -S.headC.y - 6);
+    R.draw(c, ch, ch.stance, { time: 0.4 });
+    c.restore();
+  }
+  function startTalk(g) {
+    const last = g.arc && g.arc.idx === g.arc.order.length - 1;
+    g.talk = { lines: FighterStory.talk(g.p1.ch.id, g.p2.ch.id, last), i: 0 };
+    if (!g.talk.lines.length) { g.talk = null; g.vs.phase = "vs"; g.vs.pt = 0; return; }
+    const t = root.querySelector(".tr-talk");
+    portrait(t.querySelector(".pa"), g.p1.ch, false);
+    portrait(t.querySelector(".pb"), g.p2.ch, true);
+    t.style.setProperty("--ca", g.p1.ch.aura); t.style.setProperty("--cb", g.p2.ch.aura);
+    t.classList.add("show");
+    showLine(g);
+  }
+  function showLine(g) {
+    const t = root.querySelector(".tr-talk"), L = g.talk.lines[g.talk.i], f = L.who ? g.p2 : g.p1;
+    t.dataset.who = L.who;
+    const bub = t.querySelector(".bub");
+    bub.querySelector("small").textContent = (L.tag ? L.tag + " ・ " : "") + f.ch.name;
+    bub.querySelector("p").textContent = L.text;
+    bub.classList.remove("in"); void bub.offsetWidth; bub.classList.add("in");
+    SFX.blip(L.who ? 520 : 660, 0.05, "triangle", 0.06);
+  }
+  function talkNext(g) {
+    if (g.ending) { endNext(g); return; }
+    if (!g.talk || g.vs.phase !== "talk") return;
+    if (performance.now() - (g.talk.lastT || 0) < 250) return; // れんだ で とばしすぎない
+    g.talk.lastT = performance.now();
+    g.talk.i++;
+    if (g.talk.i < g.talk.lines.length) { showLine(g); return; }
+    root.querySelector(".tr-talk").classList.remove("show");
+    g.talk = null; g.vs.phase = "vs"; g.vs.pt = 0;
+  }
+  // ---------- ストーリー: エンディング ----------
+  function startEnding(g, done) {
+    g.ending = { lines: FighterStory.ending(g.p1.ch.id), i: 0, done, t0: g.T, lastT: performance.now() };
+    const e = root.querySelector(".tr-end");
+    e.style.setProperty("--c", g.p1.ch.aura); e.style.setProperty("--c2", g.p1.ch.aura2);
+    e.classList.add("show");
+    endLine(g);
+    [392, 523, 659, 784].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.3, "triangle", 0.07), i * 180));
+  }
+  function endLine(g) {
+    const p = root.querySelector(".tr-end .et p");
+    p.textContent = g.ending.lines[g.ending.i];
+    p.classList.remove("in"); void p.offsetWidth; p.classList.add("in");
+  }
+  function endNext(g) {
+    const E = g.ending;
+    if (performance.now() - E.lastT < 350) return;
+    E.lastT = performance.now();
+    E.i++;
+    SFX.blip(700, 0.05, "triangle", 0.05);
+    if (E.i < E.lines.length) { endLine(g); return; }
+    g.ending = null;
+    root.querySelector(".tr-end").classList.remove("show");
+    E.done();
+  }
+  function drawEnding(g) {
+    const cv = root.querySelector(".tr-end .ec"), E = g.ending;
+    const w = Math.round(W * DPR), h = Math.round(H * DPR);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const c = cv.getContext("2d"), ch = g.p1.ch, T = g.T;
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const bg = c.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, ch.bg[2]); bg.addColorStop(0.55, ch.bg[1]); bg.addColorStop(1, ch.bg[0]);
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    // ひかりの すじ
+    c.save(); c.translate(W / 2, H * 0.45); c.rotate(T * 0.08);
+    for (let i = 0; i < 16; i++) {
+      c.rotate(TAU / 16);
+      c.fillStyle = R.util.alpha(i % 2 ? ch.aura : ch.aura2, 0.1);
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.max(W, H), -60); c.lineTo(Math.max(W, H), 60); c.fill();
+    }
+    c.restore();
+    // きらきら
+    c.save(); c.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 97.3 + Math.sin(i) * 50) % W, y = H - ((T * (30 + (i % 7) * 12) + i * 53) % (H + 40));
+      c.fillStyle = R.util.alpha(i % 3 ? ch.aura2 : "#ffffff", 0.6);
+      c.beginPath(); c.arc(x, y, 1.5 + (i % 4), 0, TAU); c.fill();
+    }
+    c.restore();
+    // かち ポーズ
+    const land = W >= H, s = Math.min(H * (land ? 0.62 : 0.5) / 230, W * 0.9 / 200);
+    const gx = land ? W * 0.3 : W / 2, gy = land ? H * 0.86 : H * 0.6;
+    const pose = R.animate(ch.victory, "victory", T, ch);
+    c.fillStyle = "rgba(0,0,0,.35)"; c.beginPath(); c.ellipse(gx, gy, 70 * s, 10 * s, 0, 0, TAU); c.fill();
+    c.save(); c.translate(gx, gy); c.scale(s, s);
+    R.draw(c, ch, pose, { time: T });
+    c.restore();
+    c.save(); c.font = `900 italic ${Math.round(Math.min(W, H) * 0.09)}px system-ui, sans-serif`; c.textAlign = land ? "left" : "center";
+    c.fillStyle = "rgba(255,255,255,.9)"; c.shadowColor = ch.aura; c.shadowBlur = 24;
+    c.fillText(ch.name, land ? W * 0.55 : W / 2, land ? H * 0.28 : H * 0.13);
+    c.restore();
+  }
+
+  // ---------- おだい ----------
+  function trialDone(id) { return load("trial", {})[id] || []; }
+  function firstUndone(g) {
+    const d = trialDone(g.p1.ch.id), i = g.trial.list.findIndex((t) => !d.includes(t.id));
+    return i < 0 ? 0 : i;
+  }
+  function trialGo(g, i) {
+    const T = g.trial; T.idx = i; T.cnt = 0; T.clearT = -1;
+    const t = T.list[i];
+    g.cpuMode = t.cpu; g.p2.cpu = null;
+    // ばしょを もとに もどす
+    const s1 = g.p1.sg;
+    const gap = (t.gap || 260) / 2;
+    g.p1 = new Fighter(g.p1.ch, -gap, 1); g.p2 = new Fighter(g.p2.ch, gap, -1);
+    g.p1.sg = t.id === "super" ? SG_MAX : s1; g.projs = []; g.camX = 0; g.ps1 = "idle";
+    renderTrial(g);
+  }
+  function renderTrial(g) {
+    const T = g.trial, t = T.list[T.idx], d = trialDone(g.p1.ch.id);
+    const el = root.querySelector(".tr-trial");
+    el.querySelector(".no").innerHTML = `おだい ${T.idx + 1} / ${T.list.length}${d.includes(t.id) ? " ✅" : ""}`;
+    el.querySelector(".tx").textContent = t.text + (t.n > 1 ? `（${T.cnt} / ${t.n}）` : "");
+    el.querySelector(".how").textContent = t.how;
+    el.querySelector(".tip").textContent = "コツ: " + t.tip;
+    el.querySelector(".dots").innerHTML = T.list.map((x, k) => `<i class="${d.includes(x.id) ? "ok" : ""} ${k === T.idx ? "now" : ""}"></i>`).join("");
+    el.classList.toggle("clear", T.clearT >= 0);
+  }
+  function trialEv(g, type, d) {
+    const T = g.trial; if (T.clearT >= 0) return;
+    const t = T.list[T.idx];
+    const e = { type, me: (d.att || d.f) === g.p1, m: d.m || {}, combo: d.combo || 0, s: d.s };
+    if (!t.check(e)) return;
+    T.cnt++;
+    if (T.cnt < (t.n || 1)) { renderTrial(g); SFX.blip(880, 0.06, "triangle", 0.07); return; }
+    T.clearT = g.T;
+    const all = load("trial", {}), id = g.p1.ch.id, dn = all[id] || [];
+    const was = T.list.every((x) => dn.includes(x.id));
+    if (!dn.includes(t.id)) { dn.push(t.id); all[id] = dn; store("trial", all); }
+    const now = T.list.every((x) => dn.includes(x.id));
+    call(now && !was ? "ぜんぶ クリア！🎖" : "クリア！", "win");
+    [784, 988, 1175, 1568].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.14, "triangle", 0.09), i * 80));
+    renderTrial(g);
+  }
+  function trialStep(g) {
+    const T = g.trial;
+    if (T.clearT >= 0 && g.T - T.clearT > 1.8) {
+      const d = trialDone(g.p1.ch.id);
+      let j = T.list.findIndex((x, k) => k > T.idx && !d.includes(x.id));
+      if (j < 0) j = T.list.findIndex((x) => !d.includes(x.id));
+      if (j < 0) j = (T.idx + 1) % T.list.length;
+      trialGo(g, j);
+    }
+  }
+
   function arcLevel(a) { return a.idx === a.order.length - 1 ? Math.min(2, a.base + 1) : a.base; }
   const STARS = ["よわい", "ふつう", "つよい"];
   function resultBox(cls, head, sub, small, buttons, extra) {
@@ -1444,6 +1619,11 @@
     if (g.arc) {
       const a = g.arc, last = a.idx === a.order.length - 1;
       const road = `<div class="road">${a.order.map((j, k) => `<i class="${k < a.idx || (k === a.idx && win) ? "done" : k === a.idx ? "now" : ""}" style="--c:${CH[j].aura}">${k < a.idx || (k === a.idx && win) ? "✔ " : ""}${CH[j].name}</i>`).join("<em>▶</em>")}</div>`;
+      if (win && last && !g.endShown && window.FighterStory && FighterStory.ending(g.p1.ch.id).length) {
+        g.endShown = true; root.querySelector(".tr-result").classList.remove("show");
+        startEnding(g, () => showResult(g));
+        return;
+      }
       if (win && last) {
         const cl = load("arcade", {}); const id = g.p1.ch.id, prev = cl[id] || 0;
         cl[id] = Math.max(prev, a.base + 1); store("arcade", cl);
@@ -1467,7 +1647,7 @@
       }
       const on = resultBox("l", "コンティニュー？", draw ? "ひきわけ… もういちど！" : "まけちゃった… でも あきらめない！", `${score} ・ おなじ あいて と もういちど たたかえるよ`,
         [["again", "▶ コンティニュー"], ["sel", "やめる"]], road);
-      on("again", () => { a.conts++; rematch(g.i1, g.i2, { arc: a }); });
+      on("again", () => { a.conts++; rematch(g.i1, g.i2, { arc: a, noTalk: true }); });
       on("sel", () => Training.stop());
       SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
       return;
@@ -1499,6 +1679,10 @@
     const vs = game.mode === "vs";
     root.classList.toggle("vs", vs);
     root.classList.toggle("duo", !!game.duo);
+    root.classList.toggle("trial", !!game.trial);
+    root.querySelector(".tr-talk").classList.remove("show");
+    root.querySelector(".tr-end").classList.remove("show");
+    if (game.trial) { trialGo(game, firstUndone(game)); }
     root.querySelector(".tr-result").classList.remove("show");
     root.querySelector(".tr-vs").classList.remove("show");
     root.querySelector(".tr-call").classList.remove("show");
@@ -1516,7 +1700,9 @@
     const live = !vsOn || g.vs.phase === "fight"; // たいせん では ファイト！ の あいだ だけ うごかせる
     pollPads();
     const in1 = live ? readInput(0) : { x: 0, y: 0 };
-    let b1 = takeBtn(0); if (!live) b1 = null;
+    let b1 = takeBtn(0);
+    if (vsOn && b1 && (g.vs.phase === "talk" || g.ending)) talkNext(g);
+    if (!live) b1 = null;
     let b2 = g.duo ? takeBtn(1) : null; if (!live) b2 = null;
     if (g.freeze || g.stop > 0) {
       if (g.freeze) {
@@ -1536,6 +1722,10 @@
     }
     if (g.flash) g.flash.t += dt;
     g.dtv = dt;
+    if (g.trial) {
+      if (g.p1.state !== g.ps1) { g.ps1 = g.p1.state; g.ev("state", { f: g.p1, s: g.p1.state }); }
+      trialStep(g);
+    }
     if (vsOn) vsStep(g, dtr);
     // れんしゅう なので たいりょくは すこし たつと もどる
     for (const f of [g.p1, g.p2]) {
@@ -1603,6 +1793,7 @@
     if (g.duo) drawTags(g);
     if (g.showBox) drawBoxes(g);
     if (g.confetti) drawConfetti(g, dtr);
+    if (g.ending) drawEnding(g);
     updateHud(g);
     raf = requestAnimationFrame(frame);
   }
@@ -1618,7 +1809,8 @@
       p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1), i1, i2,
       mode: opts.mode || "training", level: opts.level || 0, slow: 1,
       duo: !!opts.duo, arc: opts.arc || null, stage: opts.stage || (opts.mode === "vs" ? CH[i2].id : null),
-      vs: opts.mode === "vs" ? { round: 1, wins: [0, 0], timer: 99, phase: "vs", pt: 0, said: {} } : null,
+      vs: opts.mode === "vs" ? { round: 1, wins: [0, 0], timer: 99, phase: opts.arc && !opts.noTalk && window.FighterStory ? "talk" : "vs", pt: 0, said: {} } : null,
+      trial: opts.mode === "trial" ? { list: window.FighterTrials.list(CH[i1]), idx: 0, cnt: 0, clearT: -1 } : null,
       camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
       sparks: [], stop: 0, btnLog: [], showBox: false, projs: [], glow: [], flash: null, dtv: 0, freeze: null, dim: 0,
       cpuMode: CPU_MODES.some((m) => m[0] === load("cpu", "stand")) ? load("cpu", "stand") : "stand",
@@ -1678,6 +1870,7 @@
         def.hp = Math.max(this.mode === "vs" ? 0 : 1, def.hp - dmg);
         def.comboDmg = (def.comboDmg || 0) + dmg; def.lastHitT = this.T;
         att.combo = def.combo; att.comboDmg = def.comboDmg; att.comboT = this.T;
+        this.ev("throw", { att, def });
         att.sg = Math.min(SG_MAX, att.sg + 80); def.sg = Math.min(SG_MAX, def.sg + 50);
         def.heldBy = null; def.setState("knock"); def.atk = null; def.rot = 0; def.pv = 0;
         if (back) { def.x = att.x - att.face * 60; def.face = att.face; def.vx = -att.face * 260; }
@@ -1698,6 +1891,7 @@
         this.popup(def, "なげぬけ！", "#ffd84a");
         SFX.blip(1200, 0.08, "square", 0.07); SFX.noise(0.12, 3000, 1500, 1.5, 0.2);
       },
+      ev(type, d) { if (this.trial) trialEv(this, type, d); },
       burst(p, n) { for (let i = 0; i < n; i++) { this.emit(p.x, p.y + (p.tall ? 20 : 0), p.kind, (Math.random() - 0.5) * 400); } },
     };
   }
@@ -1749,6 +1943,7 @@
     },
     // テスト・デバッグよう
     _game: () => game,
+    _trialGo: (i) => { if (game && game.trial) trialGo(game, i); },
   };
   function onResize() { if (game) { resize(); layout(game); } }
   window.addEventListener("blur", () => { for (const I of IN) I.keys.clear(); });

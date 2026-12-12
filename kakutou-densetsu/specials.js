@@ -168,7 +168,7 @@
     if (d.proj) {
       const P = d.proj;
       m.proj = { kind: P.kind, v: P.v * s.v, r: P.r, hits: P.hits, iv: f(P.iv || 10), x: P.x, y: P.y, tall: !!P.tall, big: !!P.big };
-      m.projHit = { sp: true, sup: !!d.sup, str: "H", dmg: Math.round(P.dmg * s.dmg), hs: f(22), bs: f(16), push: P.push || 120, stop: 9, lv: "mid", kd: false, kdLast: !!d.sup, hits: P.hits };
+      m.projHit = { sp: true, sup: !!d.sup, cmd, name: d.name, str: "H", dmg: Math.round(P.dmg * s.dmg), hs: f(22), bs: f(16), push: P.push || 120, stop: 9, lv: "mid", kd: false, kdLast: !!d.sup, hits: P.hits };
     }
     T.built[key] = m;
     return m;
