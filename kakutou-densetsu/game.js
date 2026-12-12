@@ -1,0 +1,513 @@
+/* かくとう でんせつ — れんしゅう モード（STEP2: うごき）
+ *  Training.start(p1, p2) / Training.stop()
+ *  あるく・ジャンプ（たて／まえ／うしろ）・しゃがみ・ガード・ダッシュ・バックダッシュ
+ */
+(function () {
+  "use strict";
+  const R = window.FighterRig, M = window.FighterMotion, SFX = window.SFX;
+  const CH = R.CHARS;
+
+  // ---------- せってい（たんい: せたけ ≒ 200） ----------
+  const STAGE = 420;           // ステージの はし（±）
+  const VIEW = 680;            // がめんに うつる はば
+  const GRAV = 2100;
+  const JUMP_V = 720;
+  const PUSH = 74;             // からだの はば（かさならない）
+  const CPU_MODES = [["stand", "たってる"], ["walk", "うろうろ"], ["jump", "ぴょんぴょん"], ["mimic", "まねっこ"]];
+
+  // ---------- にゅうりょく ----------
+  const keys = new Set();
+  const pad = { x: 0, y: 0 };  // タッチの じゅうじキー
+  function readInput() {
+    let x = 0, y = 0;
+    if (keys.has("ArrowLeft") || keys.has("a")) x -= 1;
+    if (keys.has("ArrowRight") || keys.has("d")) x += 1;
+    if (keys.has("ArrowUp") || keys.has("w") || keys.has(" ")) y -= 1;
+    if (keys.has("ArrowDown") || keys.has("s")) y += 1;
+    if (pad.x || pad.y) { x = pad.x; y = pad.y; }
+    return { x: Math.sign(x), y: Math.sign(y) };
+  }
+
+  // ---------- ファイター ----------
+  class Fighter {
+    constructor(ch, x, face) {
+      this.ch = ch;
+      this.lib = M.library(ch);
+      this.x = x; this.y = 0; this.vx = 0; this.vy = 0;
+      this.face = face;
+      this.state = "idle"; this.t = 0;
+      this.pose = M.clone(this.lib.stance);
+      this.walkPh = 0; this.walkDir = 0;
+      this.guard = false;
+      this.jumpDir = 0; this.rot = 0;
+      this.lastIn = { x: 0, y: 0 };
+      this.tap = { dir: 0, t: -1, released: true };
+      const sp = ch.stats.speed;
+      this.walkF = 118 + sp * 12; this.walkB = 92 + sp * 9;
+      this.jumpX = 170 + sp * 10;
+      this.label = "";
+    }
+    setState(s) { this.state = s; this.t = 0; }
+    grounded() { return ["idle", "walk", "crouch"].includes(this.state); }
+
+    // inp は がめんの むき（x: -1 ひだり / 1 みぎ）
+    update(dt, inp, opp, game) {
+      this.t += dt;
+      const fwd = inp.x * this.face; // 1 = まえ（あいての ほう）、-1 = うしろ
+      // ダッシュの 2かい おし
+      let dashTrig = 0;
+      if (inp.x !== 0 && this.lastIn.x !== inp.x && inp.y === 0) {
+        if (this.tap.dir === inp.x && this.tap.released && performance.now() - this.tap.t < 260) dashTrig = inp.x * this.face;
+        this.tap = { dir: inp.x, t: performance.now(), released: false };
+      }
+      if (inp.x === 0 && this.lastIn.x !== 0) this.tap.released = true;
+      this.lastIn = inp;
+
+      if (this.grounded()) {
+        if (opp && Math.abs(opp.x - this.x) > 2 && opp.y < 40) this.face = Math.sign(opp.x - this.x);
+        const near = opp && Math.abs(opp.x - this.x) < 200;
+        if (inp.y < 0) {
+          this.jumpDir = fwd; this.setState("squat"); this.vx = 0;
+        } else if (inp.y > 0) {
+          if (this.state !== "crouch") this.setState("crouch");
+          this.guard = fwd < 0; this.vx = 0;
+        } else if (dashTrig) {
+          this.setState(dashTrig > 0 ? "dash" : "bdash");
+          game.dust(this.x, 0, dashTrig > 0 ? -this.face : this.face, 6);
+          SFX.dash();
+        } else if (fwd !== 0) {
+          if (this.state !== "walk") this.setState("walk");
+          this.walkDir = fwd;
+          this.vx = fwd > 0 ? this.walkF * this.face : -this.walkB * this.face;
+          this.guard = fwd < 0 && near;
+        } else {
+          if (this.state !== "idle") this.setState("idle");
+          this.vx = 0; this.guard = false;
+        }
+      }
+
+      switch (this.state) {
+        case "squat":
+          if (this.t > 0.07) {
+            this.setState("air"); this.vy = JUMP_V; this.vx = this.jumpDir * this.jumpX * this.face;
+            game.dust(this.x, 0, 0, 5); SFX.jump();
+          }
+          break;
+        case "air": {
+          this.vy -= GRAV * dt;
+          this.y += this.vy * dt;
+          const T = (2 * JUMP_V) / GRAV;
+          if (this.jumpDir !== 0) {
+            const k = Math.max(0, Math.min(1, (this.t - 0.1) / (T - 0.28)));
+            const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+            this.rot = this.jumpDir * e * Math.PI * 2;
+          } else this.rot = 0;
+          if (this.y <= 0) {
+            this.y = 0; this.vy = 0; this.vx = 0; this.rot = 0;
+            this.setState("land"); game.dust(this.x, 0, 0, 8); SFX.land(); game.shake(3);
+          }
+          break;
+        }
+        case "land":
+          if (this.t > 0.09) this.setState("idle");
+          break;
+        case "dash": {
+          const T = 0.28, k = this.t / T;
+          this.vx = this.face * 520 * Math.max(0, 1 - k * k);
+          if (this.t > T) { this.vx = 0; this.setState("idle"); }
+          break;
+        }
+        case "bdash": {
+          const T = 0.32, k = this.t / T;
+          this.vx = -this.face * 420 * Math.max(0, 1 - k);
+          this.y = Math.sin(Math.min(1, k) * Math.PI) * 22;
+          if (this.t > T) { this.vx = 0; this.y = 0; this.setState("idle"); game.dust(this.x, 0, 0, 3); }
+          break;
+        }
+        case "walk":
+          this.walkPh += dt * (this.walkDir > 0 ? 9.5 : 8) * this.walkDir;
+          if (Math.floor(this.walkPh / Math.PI) !== Math.floor((this.walkPh - dt * 9 * this.walkDir) / Math.PI)) SFX.step();
+          break;
+      }
+      this.x += this.vx * dt;
+      this.x = Math.max(-STAGE, Math.min(STAGE, this.x));
+      this.animate(dt, game.T, opp);
+    }
+
+    animate(dt, T, opp) {
+      const lib = this.lib;
+      let tgt, rate = 20;
+      const near = opp && Math.abs(opp.x - this.x) < 200;
+      switch (this.state) {
+        case "idle": tgt = R.animate(lib.stance, "stance", T, this.ch); this.label = "かまえ"; break;
+        case "walk":
+          if (this.guard && near) { tgt = lib.guardS; this.label = "ガード"; }
+          else { tgt = M.walk(this.ch, this.walkPh, this.walkDir, T); this.label = this.walkDir > 0 ? "まえに あるく" : "うしろに さがる"; }
+          rate = 26; break;
+        case "crouch": tgt = this.guard ? lib.guardC : lib.crouch; this.label = this.guard ? "しゃがみ ガード" : "しゃがみ"; rate = 28; break;
+        case "squat": case "land": tgt = lib.squat; rate = 40; this.label = this.state === "land" ? "ちゃくち" : "ジャンプ"; break;
+        case "air":
+          tgt = this.jumpDir !== 0 ? lib.tuck : this.vy > 120 ? lib.rise : this.vy > -200 ? lib.tuck : lib.fall;
+          this.label = this.jumpDir > 0 ? "まえ ジャンプ" : this.jumpDir < 0 ? "うしろ ジャンプ" : "たて ジャンプ";
+          rate = 16; break;
+        case "dash": tgt = lib.dash; rate = 30; this.label = "ダッシュ"; break;
+        case "bdash": tgt = lib.bdash; rate = 30; this.label = "バック ダッシュ"; break;
+        default: tgt = lib.stance;
+      }
+      M.blend(this.pose, tgt, 1 - Math.exp(-dt * rate));
+    }
+  }
+
+  // ---------- CPU（あいて） ----------
+  function cpuInput(mode, me, p1, p1in, dt) {
+    const c = me.cpu || (me.cpu = { t: 0, x: 0, y: 0 });
+    c.t -= dt;
+    if (mode === "stand") return { x: 0, y: 0 };
+    if (mode === "mimic") return { x: -p1in.x, y: p1in.y };
+    if (c.t <= 0) {
+      if (mode === "walk") {
+        const r = Math.random();
+        c.x = r < 0.4 ? 1 : r < 0.8 ? -1 : 0; c.y = Math.random() < 0.15 ? 1 : 0;
+        c.t = 0.4 + Math.random() * 0.9;
+        const d = p1.x - me.x;
+        if (Math.abs(d) < 90 && c.x === Math.sign(d)) c.x = -c.x; // ちかすぎ
+      } else {
+        c.x = [-1, 0, 1][Math.floor(Math.random() * 3)]; c.y = -1; c.t = 0.1;
+        c.rest = 0.5 + Math.random() * 0.6;
+      }
+    }
+    if (mode === "jump" && c.y === -1 && c.t <= 0.05) { c.y = 0; c.x = 0; c.t = c.rest; }
+    return { x: c.x, y: c.y };
+  }
+
+  // ---------- にゅうりょく の きろく（すうじ ほうこう: 6 = まえ） ----------
+  const ARROW = { 1: "↙", 2: "↓", 3: "↘", 4: "←", 5: "・", 6: "→", 7: "↖", 8: "↑", 9: "↗" };
+  function numpad(inp, face) {
+    const fx = inp.x * face;
+    return 5 + fx + (inp.y < 0 ? 3 : inp.y > 0 ? -3 : 0);
+  }
+
+  // ---------- DOM ----------
+  let root, cv, ctx, W, H, DPR;
+  let game = null, raf = 0;
+
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+  function buildDom() {
+    root = el("div", "tr");
+    root.innerHTML = `
+      <canvas class="tr-cv"></canvas>
+      <div class="tr-hud">
+        <div class="tr-bar p1"><div class="nm"></div><div class="hp"><i></i></div></div>
+        <div class="tr-time">∞<small>TRAINING</small></div>
+        <div class="tr-bar p2"><div class="nm"></div><div class="hp"><i></i></div></div>
+      </div>
+      <div class="tr-top">
+        <button class="tr-back">← もどる</button>
+        <div class="tr-opts">
+          <label>あいて の うごき</label>
+          <div class="tr-seg"></div>
+          <button class="tr-swap">あいて を かえる 🔄</button>
+        </div>
+      </div>
+      <ol class="tr-log"></ol>
+      <div class="tr-state"></div>
+      <div class="tr-help">
+        <b>そうさ</b>
+        <span>← → あるく</span><span>↑ ジャンプ（↗ ↖ で まえ・うしろ）</span><span>↓ しゃがむ</span>
+        <span>うしろ で ガード</span><span>→→ ダッシュ ／ ←← バックダッシュ</span>
+      </div>
+      <div class="tr-pad" aria-label="じゅうじキー"><div class="knob"></div>
+        <span class="ar u">▲</span><span class="ar d">▼</span><span class="ar l">◀</span><span class="ar r">▶</span></div>
+      <div class="tr-btns"><button disabled>パンチ</button><button disabled>キック</button><small>STEP3 で つかえるよ</small></div>
+      <div class="tr-rot">よこむき に すると あそびやすいよ 📱↻</div>
+    `;
+    document.body.appendChild(root);
+    cv = root.querySelector(".tr-cv"); ctx = cv.getContext("2d");
+    root.querySelector(".tr-back").onclick = () => Training.stop();
+    root.querySelector(".tr-swap").onclick = () => { swapOpponent(); SFX.blip(660, 0.06); };
+    const seg = root.querySelector(".tr-seg");
+    CPU_MODES.forEach(([k, l]) => {
+      const b = el("button", "", l); b.dataset.k = k;
+      b.onclick = () => { game.cpuMode = k; game.p2.cpu = null; syncSeg(); SFX.blip(520, 0.05); store("cpu", k); };
+      seg.appendChild(b);
+    });
+    setupPad(root.querySelector(".tr-pad"));
+    window.addEventListener("resize", resize);
+  }
+  function store(k, v) { try { localStorage.setItem("kakutou-densetsu:" + k, JSON.stringify(v)); } catch (e) { /* むし */ } }
+  function load(k, d) { try { const v = localStorage.getItem("kakutou-densetsu:" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function syncSeg() { root.querySelectorAll(".tr-seg button").forEach((b) => b.classList.toggle("on", b.dataset.k === game.cpuMode)); }
+
+  function setupPad(padEl) {
+    const knob = padEl.querySelector(".knob");
+    let id = null;
+    const setFrom = (e) => {
+      const r = padEl.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const dz = r.width * 0.14;
+      const a = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
+      if (d < dz) { pad.x = 0; pad.y = 0; }
+      else {
+        const sec = Math.round(a / (Math.PI / 4)); // 8ほうこう
+        const dirs = { 0: [1, 0], 1: [1, 1], 2: [0, 1], 3: [-1, 1], 4: [-1, 0], "-4": [-1, 0], "-3": [-1, -1], "-2": [0, -1], "-1": [1, -1] };
+        const v = dirs[sec]; pad.x = v[0]; pad.y = v[1];
+      }
+      const m = Math.min(d, r.width * 0.32);
+      knob.style.transform = `translate(${Math.cos(a) * m}px, ${Math.sin(a) * m}px)`;
+      padEl.dataset.dir = `${pad.x},${pad.y}`;
+    };
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null; pad.x = 0; pad.y = 0; knob.style.transform = ""; padEl.dataset.dir = "";
+    };
+    padEl.addEventListener("pointerdown", (e) => { id = e.pointerId; padEl.setPointerCapture(id); setFrom(e); e.preventDefault(); });
+    padEl.addEventListener("pointermove", (e) => { if (e.pointerId === id) setFrom(e); });
+    padEl.addEventListener("pointerup", end);
+    padEl.addEventListener("pointercancel", end);
+  }
+
+  function resize() {
+    if (!root) return;
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  }
+
+  function onKey(e) {
+    if (!game) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "d", "w", "s"].includes(k)) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.type === "keydown") keys.add(k); else keys.delete(k);
+    }
+    if (e.type === "keydown" && k === "Escape") Training.stop();
+  }
+
+  function swapOpponent() {
+    let i = CH.indexOf(game.p2.ch);
+    do { i = (i + 1) % CH.length; } while (CH[i] === game.p1.ch);
+    const old = game.p2;
+    game.p2 = new Fighter(CH[i], old.x, old.face);
+    store("p2", i);
+    setNames();
+  }
+  function setNames() {
+    const b1 = root.querySelector(".tr-bar.p1"), b2 = root.querySelector(".tr-bar.p2");
+    b1.querySelector(".nm").textContent = game.p1.ch.name;
+    b2.querySelector(".nm").textContent = game.p2.ch.name;
+    b1.style.setProperty("--c", game.p1.ch.aura); b2.style.setProperty("--c", game.p2.ch.aura);
+    root.style.setProperty("--c1", game.p1.ch.aura); root.style.setProperty("--c1b", game.p1.ch.aura2);
+  }
+
+  // ---------- えがく ----------
+  function drawStage(g) {
+    const c = g.p1.ch;
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#0b0d1c"); sky.addColorStop(0.55, R.util.mix(c.bg[0], "#141a3a", 0.5)); sky.addColorStop(1, "#05060c");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    const gy = g.groundY, sc = g.sc;
+    // おくの かべ（トレーニングルームの マス目）
+    const cam = g.camX;
+    ctx.save();
+    ctx.strokeStyle = R.util.alpha(c.aura, 0.16); ctx.lineWidth = 1;
+    const cell = 60 * sc * 0.6;
+    const ox = (-cam * sc * 0.6) % cell;
+    for (let x = ox - cell; x < W + cell; x += cell) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, gy - 40 * sc); ctx.stroke(); }
+    for (let y = gy - 40 * sc; y > 0; y -= cell) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    // かべの ひかり
+    const glow = ctx.createRadialGradient(W / 2, gy - 120 * sc, 10, W / 2, gy - 120 * sc, W * 0.6);
+    glow.addColorStop(0, R.util.alpha(c.aura, 0.22)); glow.addColorStop(1, R.util.alpha(c.aura, 0));
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, gy);
+    // ゆか（パース つきの マス目）
+    const fl = ctx.createLinearGradient(0, gy - 40 * sc, 0, H);
+    fl.addColorStop(0, "#1a1d33"); fl.addColorStop(1, "#07080f");
+    ctx.fillStyle = fl; ctx.fillRect(0, gy - 40 * sc, W, H);
+    ctx.strokeStyle = R.util.alpha(c.aura2, 0.18);
+    const vpX = W / 2, horizon = gy - 40 * sc;
+    for (let wx = -STAGE - 600; wx <= STAGE + 600; wx += 60) {
+      const xb = W / 2 + (wx - cam) * sc * 1.25, xt = W / 2 + (wx - cam) * sc * 0.6;
+      ctx.beginPath(); ctx.moveTo(xt, horizon); ctx.lineTo(xb + (xb - vpX) * 0.4, H); ctx.stroke();
+    }
+    for (let i = 0; i < 8; i++) {
+      const y = horizon + (H - horizon) * Math.pow(i / 8, 1.6);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    // ステージの はし
+    for (const sx of [-STAGE - 30, STAGE + 30]) {
+      const x = W / 2 + (sx - cam) * sc;
+      if (x > -20 && x < W + 20) {
+        const g2 = ctx.createLinearGradient(x - 30, 0, x + 30, 0);
+        g2.addColorStop(0, "rgba(255,255,255,0)"); g2.addColorStop(0.5, R.util.alpha(c.aura, 0.35)); g2.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g2; ctx.fillRect(x - 30, 0, 60, gy);
+      }
+    }
+    ctx.restore();
+    // ゆかの いち（メートル）
+    ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.font = `${Math.max(10, 12 * sc)}px system-ui`; ctx.textAlign = "center";
+    for (let wx = -400; wx <= 400; wx += 100) {
+      const x = W / 2 + (wx - cam) * sc;
+      ctx.fillRect(x - 1, gy + 2, 2, 8 * sc);
+    }
+  }
+
+  function drawFighter(f, g) {
+    const sc = g.sc;
+    const sx = W / 2 + (f.x - g.camX) * sc;
+    // かげ
+    const hk = Math.max(0.35, 1 - f.y / 260);
+    ctx.fillStyle = `rgba(0,0,0,${0.45 * hk})`;
+    ctx.beginPath(); ctx.ellipse(sx, g.groundY, 58 * sc * hk, 8 * sc * hk, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.translate(sx, g.groundY - f.y * sc);
+    ctx.scale(sc * f.face, sc);
+    if (f.rot) {
+      const S = R.skeleton(f.ch, f.pose);
+      const py = S.pelvis.y - 18;
+      ctx.translate(S.pelvis.x, py); ctx.rotate(f.rot); ctx.translate(-S.pelvis.x, -py);
+    }
+    const S = R.draw(ctx, f.ch, f.pose, { time: g.T });
+    // ガード ちゅうは うすい たて（シールド）を だす
+    if (f.guard && (f.state === "crouch" || (f.state === "walk" && f.label === "ガード"))) {
+      f.gk = Math.min(1, (f.gk || 0) + 0.15);
+    } else f.gk = Math.max(0, (f.gk || 0) - 0.12);
+    if (f.gk > 0) {
+      const cx = S.chest.x + 34, cy = f.state === "crouch" ? S.chest.y + 6 : S.chest.y - 4;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = f.gk * (0.75 + Math.sin(g.T * 14) * 0.15);
+      const gr = ctx.createRadialGradient(cx - 30, cy, 10, cx - 30, cy, 70);
+      gr.addColorStop(0, "rgba(120,200,255,0)"); gr.addColorStop(0.75, "rgba(120,200,255,.12)"); gr.addColorStop(1, "rgba(180,230,255,.55)");
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(cx, cy, 16, 56, 0, -Math.PI / 2, Math.PI / 2); ctx.fill();
+      ctx.strokeStyle = "rgba(200,240,255,.9)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(cx, cy, 16, 56, 0, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawDust(g) {
+    for (const d of g.fx) {
+      const k = d.t / d.life;
+      const x = W / 2 + (d.x - g.camX) * g.sc, y = g.groundY - d.y * g.sc;
+      ctx.fillStyle = `rgba(220,215,230,${0.35 * (1 - k)})`;
+      ctx.beginPath(); ctx.arc(x, y, (4 + k * 14) * g.sc * d.s, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function updateHud(g) {
+    const st = root.querySelector(".tr-state");
+    if (st.textContent !== g.p1.label) {
+      st.textContent = g.p1.label;
+      st.classList.remove("pop"); void st.offsetWidth; st.classList.add("pop");
+    }
+    const log = root.querySelector(".tr-log");
+    const html = g.log.slice(-14).reverse().map((e) => `<li><b>${ARROW[e.d]}</b><span>${Math.min(99, e.n)}</span></li>`).join("");
+    if (log.dataset.h !== html) { log.innerHTML = html; log.dataset.h = html; }
+  }
+
+  // ---------- ループ ----------
+  function frame(now) {
+    if (!game) return;
+    const g = game;
+    const dt = Math.min(1 / 30, (now - g.last) / 1000); g.last = now;
+    g.T += dt;
+    const in1 = readInput();
+    const in2 = cpuInput(g.cpuMode, g.p2, g.p1, in1, dt);
+    g.p1.update(dt, in1, g.p2, g);
+    g.p2.update(dt, in2, g.p1, g);
+    // おしあい
+    const d = g.p2.x - g.p1.x;
+    if (Math.abs(d) < PUSH && Math.abs(g.p1.y - g.p2.y) < 120) {
+      const push = (PUSH - Math.abs(d)) / 2 * (d >= 0 ? 1 : -1);
+      g.p1.x -= push; g.p2.x += push;
+      for (const f of [g.p1, g.p2]) f.x = Math.max(-STAGE, Math.min(STAGE, f.x));
+      // かべぎわ: はしに いる ほうは うごけないので、もう ひとりを おしだす
+      const d2 = g.p2.x - g.p1.x;
+      if (Math.abs(d2) < PUSH) {
+        const s = d2 >= 0 ? 1 : -1;
+        if (Math.abs(g.p1.x) >= STAGE) g.p2.x = g.p1.x + s * PUSH; else g.p1.x = g.p2.x - s * PUSH;
+      }
+    }
+    // ふたりの きょりは がめんの はば まで
+    const maxD = VIEW - 90;
+    if (Math.abs(g.p2.x - g.p1.x) > maxD) {
+      const mid = (g.p1.x + g.p2.x) / 2, s = Math.sign(g.p2.x - g.p1.x);
+      g.p1.x = mid - s * maxD / 2; g.p2.x = mid + s * maxD / 2;
+    }
+    // カメラ
+    const half = W / g.sc / 2;
+    const target = Math.max(-STAGE - 40 + half, Math.min(STAGE + 40 - half, (g.p1.x + g.p2.x) / 2));
+    g.camX += (target - g.camX) * (1 - Math.exp(-dt * 8));
+    // にゅうりょく の きろく
+    const n = numpad(in1, g.p1.face);
+    const lastE = g.log[g.log.length - 1];
+    if (lastE && lastE.d === n) lastE.n++; else { g.log.push({ d: n, n: 1 }); if (g.log.length > 40) g.log.shift(); }
+    // エフェクト
+    g.fx = g.fx.filter((p) => (p.t += dt) < p.life);
+    for (const p of g.fx) { p.x += p.vx * dt; p.y += p.vy * dt; }
+    g.shakeA *= Math.exp(-dt * 14);
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const sh = g.shakeA;
+    ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+    drawStage(g);
+    drawDust(g);
+    // うしろに いる ほうを さきに
+    const order = g.p1.state === "air" || g.p2.state !== "air" ? [g.p2, g.p1] : [g.p1, g.p2];
+    for (const f of order) drawFighter(f, g);
+    updateHud(g);
+    raf = requestAnimationFrame(frame);
+  }
+
+  function layout(g) {
+    const land = W >= H;
+    g.sc = land ? Math.min(W / VIEW, H * 0.47 / 200) : Math.min(W / (VIEW * 0.62), H * 0.32 / 200);
+    g.groundY = land ? H * 0.82 : H * 0.62;
+  }
+
+  const Training = {
+    active: false,
+    start(i1, i2) {
+      if (!root) buildDom();
+      root.style.display = "block";
+      document.body.classList.add("training");
+      resize();
+      if (i2 == null || i2 === i1) { i2 = load("p2", (i1 + 1) % CH.length); if (i2 === i1) i2 = (i1 + 1) % CH.length; }
+      game = {
+        p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1),
+        camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
+        cpuMode: load("cpu", "stand"),
+        dust(x, y, dir, n) {
+          for (let i = 0; i < n; i++) this.fx.push({ x: x + (Math.random() - 0.5) * 30, y: y + Math.random() * 6, vx: dir * (60 + Math.random() * 90) + (Math.random() - 0.5) * 60, vy: 20 + Math.random() * 50, t: 0, life: 0.35 + Math.random() * 0.25, s: 0.6 + Math.random() * 0.7 });
+        },
+        shake(a) { this.shakeA = Math.max(this.shakeA, a); },
+      };
+      layout(game);
+      window.addEventListener("resize", onResize);
+      setNames(); syncSeg();
+      window.addEventListener("keydown", onKey, true);
+      window.addEventListener("keyup", onKey, true);
+      this.active = true;
+      SFX.whoosh();
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(frame);
+    },
+    stop() {
+      if (!game) return;
+      game = null; this.active = false;
+      cancelAnimationFrame(raf);
+      keys.clear(); pad.x = pad.y = 0;
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+      window.removeEventListener("resize", onResize);
+      root.style.display = "none";
+      document.body.classList.remove("training");
+      SFX.blip(440, 0.06);
+      if (Training.onExit) Training.onExit();
+    },
+    // テスト・デバッグよう
+    _game: () => game,
+  };
+  function onResize() { if (game) { resize(); layout(game); } }
+  window.addEventListener("blur", () => { keys.clear(); });
+  window.Training = Training;
+})();

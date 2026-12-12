@@ -1,0 +1,63 @@
+/* かくとう でんせつ — こうかおん（WebAudio の ごうせいおん だけ。おんせい ファイルは つかわない） */
+(function () {
+  "use strict";
+  const KEY = "kakutou-densetsu:sound";
+  let on = true, ac = null, unlocked = false;
+  try { const v = localStorage.getItem(KEY); if (v != null) on = JSON.parse(v); } catch (e) { /* むし */ }
+  const listeners = [];
+
+  function actx() {
+    if (!on || !unlocked) return null;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === "suspended") ac.resume();
+    } catch (e) { return null; }
+    return ac;
+  }
+  function blip(f, d, type, vol, slide) {
+    const a = actx(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+    o.type = type || "square"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (slide || 1.5), t + d);
+    g.gain.setValueAtTime(vol || 0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+  }
+  let noiseBuf = null;
+  function noise(d, f0, f1, q, vol, type) {
+    const a = actx(); if (!a) return;
+    const t = a.currentTime;
+    if (!noiseBuf) {
+      noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+      const ch = noiseBuf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    }
+    const s = a.createBufferSource(); s.buffer = noiseBuf;
+    const fl = a.createBiquadFilter(); fl.type = type || "bandpass"; fl.Q.value = q || 1;
+    fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + d);
+    const g = a.createGain(); g.gain.setValueAtTime(vol || 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(fl).connect(g).connect(a.destination); s.start(t, Math.random()); s.stop(t + d + 0.02);
+  }
+  const SFX = {
+    get on() { return on; },
+    set on(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (e) { /* むし */ } listeners.forEach((f) => f(on)); },
+    onChange(f) { listeners.push(f); },
+    unlock() { actx(); },
+    blip, noise,
+    whoosh() { noise(0.25, 600, 2400, 1.5, 0.25); },
+    element(id) {
+      if (id === "kaito") { noise(0.7, 300, 2400, 0.7, 0.4, "lowpass"); blip(110, 0.35, "sawtooth", 0.08); }
+      if (id === "zain") { noise(0.8, 400, 3200, 4, 0.45); noise(0.6, 2600, 500, 3, 0.25); }
+      if (id === "suiren") { [1760, 2349, 2637, 3520].forEach((f, i) => setTimeout(() => blip(f, 0.25, "sine", 0.07), i * 70)); noise(0.4, 6000, 9000, 2, 0.12, "highpass"); }
+      if (id === "sera") { noise(0.12, 4000, 1500, 0.5, 0.55, "highpass"); setTimeout(() => noise(0.6, 900, 80, 0.8, 0.5, "lowpass"), 90); }
+    },
+    // うごきの おと
+    step() { noise(0.05, 900, 500, 1.2, 0.05, "lowpass"); },
+    jump() { noise(0.18, 500, 1800, 1.5, 0.16); },
+    land() { noise(0.12, 300, 80, 0.8, 0.3, "lowpass"); blip(70, 0.08, "sine", 0.12, 0.6); },
+    dash() { noise(0.22, 2200, 500, 1.2, 0.22); },
+  };
+  window.SFX = SFX;
+  // ブラウザの きまりで、さいしょの タップ／キーの あとから おとを だす
+  const unlock = () => { unlocked = true; actx(); };
+  window.addEventListener("pointerdown", unlock, { once: true, capture: true });
+  window.addEventListener("keydown", unlock, { once: true, capture: true });
+})();
