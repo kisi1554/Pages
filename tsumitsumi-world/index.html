@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>つみつみ ワールド</title>
+<meta name="theme-color" content="#7cc8f0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧱</text></svg>">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd8ff; }
+  body {
+    position: fixed; inset: 0;
+    font-family: "Hiragino Maru Gothic ProN", "ヒラギノ丸ゴ ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+    color: #1d2b3a; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  button { font: inherit; cursor: pointer; }
+  .pill {
+    min-width: 52px; min-height: 52px; padding: 6px 12px;
+    border: 3px solid rgba(255,255,255,.9); border-radius: 16px;
+    background: rgba(29,43,58,.55); color: #fff; font-size: 18px; font-weight: bold;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    text-decoration: none; box-shadow: 0 3px 0 rgba(0,0,0,.25);
+  }
+  .pill:active { transform: translateY(2px); box-shadow: none; }
+
+  #top {
+    position: fixed; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none;
+  }
+  #top > * { pointer-events: auto; }
+  #top .sp { flex: 1; pointer-events: none; }
+  #modes { display: inline-flex; border-radius: 18px; overflow: hidden; border: 3px solid rgba(255,255,255,.9); box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+  #modes button {
+    min-height: 52px; padding: 6px 14px; border: 0; background: rgba(29,43,58,.55); color: #fff;
+    font-size: 18px; font-weight: bold;
+  }
+  #modes button.on { background: #ffb703; color: #1d2b3a; }
+
+  #bar {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 16px); display: flex; gap: 6px; padding: 6px;
+    background: rgba(29,43,58,.55); border: 3px solid rgba(255,255,255,.9); border-radius: 18px;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  #bar::-webkit-scrollbar { display: none; }
+  #bar button {
+    flex: 0 0 auto; width: 58px; height: 58px; padding: 0; border-radius: 12px;
+    border: 3px solid transparent; background: rgba(255,255,255,.18);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #bar button.on { border-color: #ffb703; background: rgba(255,183,3,.35); }
+  #bar canvas { width: 46px; height: 46px; image-rendering: pixelated; pointer-events: none; }
+
+  #joy {
+    position: fixed; left: calc(18px + env(safe-area-inset-left)); bottom: calc(96px + env(safe-area-inset-bottom));
+    width: 136px; height: 136px; border-radius: 50%;
+    background: rgba(29,43,58,.3); border: 3px solid rgba(255,255,255,.75); touch-action: none;
+  }
+  #knob {
+    position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px;
+    border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 3px 0 rgba(0,0,0,.25);
+    pointer-events: none;
+  }
+  #rb {
+    position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+  }
+  #rb .pill { min-width: 76px; min-height: 64px; font-size: 18px; touch-action: none; }
+  #rb .pill.on { background: #ffb703; color: #1d2b3a; }
+  #down { display: none; }
+  body.fly #down { display: inline-flex; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    padding: 8px 18px; border-radius: 99px; background: rgba(255,255,255,.92); font-size: 20px; font-weight: bold;
+    opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  .ov {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(20,40,60,.55); padding: 16px; z-index: 10;
+  }
+  .ov.show { display: flex; }
+  .card {
+    background: #fffdf5; border-radius: 24px; padding: 22px 22px 20px; max-width: 520px; width: 100%;
+    max-height: 100%; overflow-y: auto; border: 4px solid #ffb703; box-shadow: 0 8px 0 rgba(0,0,0,.2);
+  }
+  .card h1 { margin: 0 0 6px; font-size: clamp(26px, 7vw, 36px); text-align: center; letter-spacing: .05em; }
+  .card p { margin: 6px 0; font-size: 17px; line-height: 1.6; }
+  .card ul { margin: 8px 0; padding-left: 0; list-style: none; font-size: 17px; line-height: 1.7; }
+  .card li { padding-left: 2em; text-indent: -2em; }
+  .card .pc { color: #4a5f75; font-size: 15px; }
+  .big {
+    display: block; width: 100%; margin-top: 14px; min-height: 60px; border: 0; border-radius: 16px;
+    background: #ffb703; color: #1d2b3a; font-size: 24px; font-weight: bold; box-shadow: 0 4px 0 #c98a00;
+  }
+  .big.sub { background: #dfe7ef; box-shadow: 0 4px 0 #a9b6c3; font-size: 20px; }
+  .row { display: flex; gap: 10px; }
+  .row .big { flex: 1; }
+  @media (max-width: 440px) {
+    #top { gap: 6px; }
+    .pill { min-width: 42px; min-height: 48px; padding: 4px 6px; font-size: 17px; }
+    #modes button { min-height: 48px; padding: 4px 7px; font-size: 15px; }
+  }
+  @media (max-height: 520px) {
+    #joy { bottom: calc(84px + env(safe-area-inset-bottom)); width: 116px; height: 116px; }
+    #rb { bottom: calc(84px + env(safe-area-inset-bottom)); gap: 6px; }
+    #rb .pill { min-height: 52px; }
+  }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="top">
+  <a class="pill" href="../" aria-label="メニューへ">🏠</a>
+  <div id="modes">
+    <button id="mPut" class="on">🧱 おく</button>
+    <button id="mBreak">⛏️ こわす</button>
+  </div>
+  <span class="sp"></span>
+  <button class="pill" id="snd" aria-label="おと">🔊</button>
+  <button class="pill" id="helpBtn" aria-label="あそびかた">❓</button>
+  <button class="pill" id="newBtn" aria-label="あたらしい せかい">🌱</button>
+</div>
+
+<div id="joy"><div id="knob"></div></div>
+<div id="rb">
+  <button class="pill" id="flyBtn">🕊️ とぶ</button>
+  <button class="pill" id="up">⬆ ジャンプ</button>
+  <button class="pill" id="down">⬇ おりる</button>
+</div>
+<div id="bar"></div>
+<div id="toast"></div>
+
+<div class="ov show" id="help">
+  <div class="card">
+    <h1>🧱 つみつみ ワールド</h1>
+    <p>ブロックを つんで、すきな いえや おしろを つくろう！ ドアも つけられるよ。</p>
+    <ul>
+      <li>🕹️ ひだりの まるを うごかすと あるく</li>
+      <li>👆 がめんを なぞると まわりを みる</li>
+      <li>🧱「おく」で タップ → ブロックを おく</li>
+      <li>⛏️「こわす」で タップ → ブロックを こわす</li>
+      <li>🚪 ドアを タップ → あく・しまる</li>
+      <li>⬇️ したの ならびから ブロックを えらぶ</li>
+      <li>🕊️「とぶ」で そらを とべる</li>
+    </ul>
+    <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）</p>
+    <p class="pc">つくったものは じどうで セーブされるよ。</p>
+    <button class="big" id="start">はじめる！</button>
+  </div>
+</div>
+
+<div class="ov" id="confirm">
+  <div class="card">
+    <h1>🌱 あたらしい せかい</h1>
+    <p>いまの せかいは きえちゃうよ。ほんとうに あたらしく する？</p>
+    <div class="row">
+      <button class="big sub" id="no">やめる</button>
+      <button class="big" id="yes">つくる！</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+"use strict";
+
+/* ===== せかいの おおきさ ===== */
+const W = 48, D = 48, H = 32, CS = 16;
+const NCX = W / CS, NCZ = D / CS;
+const OUT = 255;
+const world = new Uint8Array(W * H * D);
+const meta = new Uint8Array(W * H * D);   // ドア: bit0-1 むき, bit2 あいてる
+const idx = (x, y, z) => (y * D + z) * W + x;
+function get(x, y, z) {
+  if (x < 0 || z < 0 || x >= W || z >= D) return OUT;
+  if (y < 0) return 1;
+  if (y >= H) return 0;
+  return world[idx(x, y, z)];
+}
+
+/* ===== ブロックの しゅるい ===== */
+const DOOR = 20, DOOR_TOP = 21;
+const B = {
+  1:  { n: "かたい いし", t: [15, 15, 15], hard: true },
+  2:  { n: "くさ",   t: [0, 1, 2] },
+  3:  { n: "つち",   t: [2, 2, 2] },
+  4:  { n: "いし",   t: [3, 3, 3] },
+  5:  { n: "すな",   t: [4, 4, 4] },
+  6:  { n: "まるた", t: [6, 5, 6] },
+  7:  { n: "はっぱ", t: [7, 7, 7], cut: true },
+  8:  { n: "いた",   t: [8, 8, 8] },
+  9:  { n: "れんが", t: [9, 9, 9] },
+  10: { n: "ガラス", t: [10, 10, 10], cut: true },
+  11: { n: "しろ",   t: [11, 11, 11] },
+  12: { n: "あか",   t: [12, 12, 12] },
+  13: { n: "あお",   t: [13, 13, 13] },
+  14: { n: "きいろ", t: [14, 14, 14] },
+  20: { n: "ドア" }, 21: { n: "ドア" }
+};
+const HOTBAR = [2, 3, 4, 8, 6, 9, 10, DOOR, 5, 7, 11, 12, 13, 14];
+const isOpaque = id => id !== 0 && id !== OUT && id < DOOR && !B[id].cut;
+
+/* ===== テクスチャ（ぜんぶ その場で かく） ===== */
+const atlas = document.createElement("canvas");
+atlas.width = 128; atlas.height = 64;
+const ax = atlas.getContext("2d");
+let rs = 12345;
+const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+function tile(t, fn) {
+  const ox = (t % 8) * 16, oy = (t >> 3) * 16;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const c = fn(x, y);
+    if (!c) continue;
+    ax.fillStyle = "rgb(" + Math.min(255, c[0] | 0) + "," + Math.min(255, c[1] | 0) + "," + Math.min(255, c[2] | 0) + ")";
+    ax.fillRect(ox + x, oy + y, 1, 1);
+  }
+}
+const k = (c, f) => [c[0] * f, c[1] * f, c[2] * f];
+const GRASS = [96, 190, 82], DIRT = [150, 104, 66], PLANK = [212, 166, 104], FRAME = [150, 104, 60];
+tile(0, () => rnd() < .05 ? [160, 220, 110] : k(GRASS, .85 + rnd() * .25));
+const grassEdge = [];
+for (let x = 0; x < 16; x++) grassEdge[x] = 3 + (rnd() < .5 ? 1 : 0) + (rnd() < .25 ? 1 : 0);
+tile(1, (x, y) => y < grassEdge[x] ? k(GRASS, .85 + rnd() * .25) : k(DIRT, .8 + rnd() * .3));
+tile(2, () => rnd() < .06 ? [178, 158, 136] : k(DIRT, .8 + rnd() * .3));
+tile(3, (x, y) => {
+  const s = Math.sin(x * 1.3 + y * .7) + Math.sin(y * 1.9 - x * .4);
+  return k([150, 154, 160], (s > 1.2 ? .78 : .92) + rnd() * .16);
+});
+tile(4, () => k([236, 214, 160], .9 + rnd() * .14));
+tile(5, (x) => k([122, 82, 48], x % 4 === 0 ? .72 : .9 + rnd() * .2));
+tile(6, (x, y) => {
+  const d = Math.hypot(x - 7.5, y - 7.5);
+  if (d > 6.8) return k([122, 82, 48], .85 + rnd() * .2);
+  return Math.floor(d * .8) % 2 ? [214, 172, 112] : [192, 146, 92];
+});
+tile(7, () => rnd() < .13 ? null : k([62, 152, 58], .8 + rnd() * .35));
+tile(8, (x, y) => {
+  const row = y >> 2;
+  if (y % 4 === 3) return k(PLANK, .66);
+  if (x === (row % 2 ? 4 : 11)) return k(PLANK, .72);
+  return k(PLANK, .9 + rnd() * .14);
+});
+tile(9, (x, y) => {
+  const row = y >> 2;
+  if (y % 4 === 3 || x === (row % 2 ? 3 : 11)) return [222, 212, 196];
+  return k([196, 84, 62], .85 + rnd() * .2);
+});
+tile(10, (x, y) => {
+  if (x === 0 || y === 0 || x === 15 || y === 15) return [205, 236, 250];
+  if ((x + y === 6 || x + y === 7) && x > 1 && y > 1) return [255, 255, 255];
+  if (x + y === 10 && x > 2 && y > 2) return [235, 248, 255];
+  return null;
+});
+function toy(c) {
+  return (x, y) => {
+    if (x === 0 || y === 0) return k(c, 1.12);
+    if (x === 15 || y === 15) return k(c, .72);
+    if ((x === 3 || x === 12) && y >= 3 && y <= 12 || (y === 3 || y === 12) && x >= 3 && x <= 12) return k(c, .9);
+    return k(c, .97 + rnd() * .05);
+  };
+}
+tile(11, toy([236, 236, 232]));
+tile(12, toy([226, 70, 70]));
+tile(13, toy([58, 120, 222]));
+tile(14, toy([246, 202, 52]));
+tile(15, () => k([72, 74, 80], .6 + rnd() * .6));
+// ドア（した）
+tile(16, (x, y) => {
+  if (x < 2 || x > 13 || y > 13) return k(FRAME, .9 + rnd() * .1);
+  if (x === 11 && (y === 6 || y === 7)) return [248, 206, 64];
+  if ((x === 4 || x === 9) && y >= 2 && y <= 11 || (y === 2 || y === 11) && x >= 4 && x <= 9) return k(FRAME, 1.05);
+  return k(PLANK, .92 + rnd() * .12);
+});
+// ドア（うえ・まど つき）
+tile(17, (x, y) => {
+  if (x < 2 || x > 13 || y < 2) return k(FRAME, .9 + rnd() * .1);
+  if (x >= 4 && x <= 11 && y >= 4 && y <= 12) {
+    if (x === 7 || x === 8 || y === 8) return k(FRAME, 1.05);
+    return (x - y === 1 || x - y === 2) ? [235, 248, 255] : [160, 214, 242];
+  }
+  return k(PLANK, .92 + rnd() * .12);
+});
+tile(18, () => [25, 30, 40]);
+const LINE_TILE = 18;
+
+/* ===== WebGL ===== */
+const cv = document.getElementById("c");
+const gl = cv.getContext("webgl", { antialias: false, alpha: false });
+if (!gl) { document.getElementById("help").querySelector("p").textContent = "この きかいでは うごかないみたい…（WebGL が つかえません）"; return; }
+
+function sh(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER,
+  "attribute vec3 p;attribute vec2 u;attribute float l;uniform mat4 m;varying vec2 vu;varying float vl;varying float fd;" +
+  "void main(){gl_Position=m*vec4(p,1.);vu=u;vl=l;fd=gl_Position.w;}"));
+gl.attachShader(prog, sh(gl.FRAGMENT_SHADER,
+  "precision mediump float;uniform sampler2D t;uniform vec3 fc;varying vec2 vu;varying float vl;varying float fd;" +
+  "void main(){vec4 c=texture2D(t,vu);if(c.a<.5)discard;float f=clamp((fd-28.)/34.,0.,1.);gl_FragColor=vec4(mix(c.rgb*vl,fc,f),1.);}"));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+const aP = gl.getAttribLocation(prog, "p"), aU = gl.getAttribLocation(prog, "u"), aL = gl.getAttribLocation(prog, "l");
+const uM = gl.getUniformLocation(prog, "m");
+gl.uniform3f(gl.getUniformLocation(prog, "fc"), 159 / 255, 216 / 255, 1);
+gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aU); gl.enableVertexAttribArray(aL);
+
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.enable(gl.DEPTH_TEST);
+gl.disable(gl.CULL_FACE);
+gl.clearColor(159 / 255, 216 / 255, 1, 1);
+
+/* ===== メッシュづくり ===== */
+// d: じく, s: むき, a/b: めんの なかの 2つの じく
+const FACES = [
+  { n: [1, 0, 0], d: 0, s: 1, a: 2, b: 1, sh: .8, slot: 1 },
+  { n: [-1, 0, 0], d: 0, s: -1, a: 2, b: 1, sh: .8, slot: 1 },
+  { n: [0, 1, 0], d: 1, s: 1, a: 0, b: 2, sh: 1, slot: 0 },
+  { n: [0, -1, 0], d: 1, s: -1, a: 0, b: 2, sh: .5, slot: 2 },
+  { n: [0, 0, 1], d: 2, s: 1, a: 0, b: 1, sh: .65, slot: 1 },
+  { n: [0, 0, -1], d: 2, s: -1, a: 0, b: 1, sh: .65, slot: 1 }
+];
+const CORN = [[0, 0], [1, 0], [1, 1], [0, 1]];
+const E = 0.002;
+function uvOf(F, lp, t) {
+  let u, v;
+  if (F.d === 1) { u = lp[0]; v = lp[2]; }
+  else if (F.d === 0) { u = F.s > 0 ? 1 - lp[2] : lp[2]; v = 1 - lp[1]; }
+  else { u = F.s > 0 ? lp[0] : 1 - lp[0]; v = 1 - lp[1]; }
+  u = Math.min(1 - E, Math.max(E, u)); v = Math.min(1 - E, Math.max(E, v));
+  return [((t % 8) + u) / 8, ((t >> 3) + v) / 4];
+}
+const occ = (x, y, z) => isOpaque(get(x, y, z)) ? 1 : 0;
+
+function pushV(o, x, y, z, uv, l) { o.push(x, y, z, uv[0], uv[1], l); }
+
+function cubeFace(o, x, y, z, F, t) {
+  const vs = [];
+  const bx = x + F.n[0], by = y + F.n[1], bz = z + F.n[2];
+  for (const c of CORN) {
+    const lp = [0, 0, 0];
+    lp[F.d] = F.s > 0 ? 1 : 0; lp[F.a] = c[0]; lp[F.b] = c[1];
+    const ea = [0, 0, 0], eb = [0, 0, 0];
+    ea[F.a] = c[0] ? 1 : -1; eb[F.b] = c[1] ? 1 : -1;
+    const s1 = occ(bx + ea[0], by + ea[1], bz + ea[2]);
+    const s2 = occ(bx + eb[0], by + eb[1], bz + eb[2]);
+    const cc = occ(bx + ea[0] + eb[0], by + ea[1] + eb[1], bz + ea[2] + eb[2]);
+    const ao = (s1 && s2) ? 0 : 3 - (s1 + s2 + cc);
+    vs.push({ p: [x + lp[0], y + lp[1], z + lp[2]], uv: uvOf(F, lp, t), l: F.sh * (.5 + ao / 6), ao });
+  }
+  const ord = (vs[0].ao + vs[2].ao < vs[1].ao + vs[3].ao) ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
+  for (const i of ord) pushV(o, vs[i].p[0], vs[i].p[1], vs[i].p[2], vs[i].uv, vs[i].l);
+}
+
+const T = 0.1875;
+function doorBox(m) {
+  const f = m & 3, open = m & 4;
+  const r = open ? [0, 0, T, 1] : [0, 0, 1, T];
+  let p1 = [r[0] - .5, r[1] - .5], p2 = [r[2] - .5, r[3] - .5];
+  for (let i = 0; i < f; i++) { p1 = [-p1[1], p1[0]]; p2 = [-p2[1], p2[0]]; }
+  return {
+    min: [Math.min(p1[0], p2[0]) + .5, 0, Math.min(p1[1], p2[1]) + .5],
+    max: [Math.max(p1[0], p2[0]) + .5, 1, Math.max(p1[1], p2[1]) + .5]
+  };
+}
+function doorWorldBox(x, y, z) {
+  const b = doorBox(meta[idx(x, y, z)]);
+  return { min: [x + b.min[0], y, z + b.min[2]], max: [x + b.max[0], y + 1, z + b.max[2]] };
+}
+function boxFaces(o, x, y, z, bx, bigT, lightMul) {
+  const thin = (bx.max[0] - bx.min[0] < .5) ? 0 : 2;
+  for (const F of FACES) {
+    const t = F.d === thin ? bigT : 8;
+    const vs = [];
+    for (const c of CORN) {
+      const lp = [0, 0, 0];
+      lp[F.d] = F.s > 0 ? bx.max[F.d] : bx.min[F.d];
+      lp[F.a] = c[0] ? bx.max[F.a] : bx.min[F.a];
+      lp[F.b] = c[1] ? bx.max[F.b] : bx.min[F.b];
+      vs.push([x + lp[0], y + lp[1], z + lp[2], uvOf(F, lp, t)]);
+    }
+    for (const i of [0, 1, 2, 0, 2, 3]) pushV(o, vs[i][0], vs[i][1], vs[i][2], vs[i][3], F.sh * lightMul);
+  }
+}
+
+const chunks = [];
+for (let i = 0; i < NCX * NCZ; i++) chunks.push({ buf: gl.createBuffer(), n: 0, dirty: true });
+function buildChunk(ci) {
+  const cx = ci % NCX, cz = (ci / NCX) | 0, o = [];
+  for (let y = 0; y < H; y++) for (let z = cz * CS; z < cz * CS + CS; z++) for (let x = cx * CS; x < cx * CS + CS; x++) {
+    const id = world[idx(x, y, z)];
+    if (!id) continue;
+    if (id >= DOOR) {
+      boxFaces(o, x, y, z, doorBox(meta[idx(x, y, z)]), id === DOOR ? 16 : 17, .95);
+      continue;
+    }
+    const b = B[id];
+    for (const F of FACES) {
+      const nb = get(x + F.n[0], y + F.n[1], z + F.n[2]);
+      if (isOpaque(nb) || (nb === id && b.cut)) continue;
+      cubeFace(o, x, y, z, F, b.t[F.slot]);
+    }
+  }
+  const c = chunks[ci];
+  gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW);
+  c.n = o.length / 6; c.dirty = false;
+}
+function markDirty(x, z) {
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const xx = x + dx, zz = z + dz;
+    if (xx < 0 || zz < 0 || xx >= W || zz >= D) continue;
+    chunks[((zz / CS) | 0) * NCX + ((xx / CS) | 0)].dirty = true;
+  }
+}
+function setB(x, y, z, id, m) {
+  if (x < 0 || z < 0 || x >= W || z >= D || y < 0 || y >= H) return;
+  world[idx(x, y, z)] = id; meta[idx(x, y, z)] = m || 0;
+  markDirty(x, z);
+}
+
+/* ===== ちけい ===== */
+function hash(x, z, s) {
+  let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, z, s) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const sx = xf * xf * (3 - 2 * xf), sz = zf * zf * (3 - 2 * zf);
+  const a = hash(xi, zi, s), b = hash(xi + 1, zi, s), c = hash(xi, zi + 1, s), d = hash(xi + 1, zi + 1, s);
+  return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz;
+}
+const SX = 24, SZ = 20, HZ = SZ + 9;   // スタートの ばしょ・こやの ばしょ
+function generate(seed) {
+  world.fill(0); meta.fill(0);
+  const hm = [];
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    let h = 9 + (vnoise(x / 14, z / 14, seed) * 2 - 1) * 4 + (vnoise(x / 6, z / 6, seed + 7) * 2 - 1) * 1.5;
+    // スタートと こやの まわりは なだらかに
+    const dd = Math.hypot(x - SX, z - HZ);
+    if (dd < 13) h = h + (10 - h) * Math.min(1, (13 - dd) / 6);
+    hm[z * W + x] = Math.max(3, Math.min(16, Math.round(h)));
+  }
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const h = hm[z * W + x], sand = h <= 7;
+    for (let y = 0; y <= h; y++) {
+      let id = y === 0 ? 1 : y < h - 3 ? 4 : y < h ? (sand ? 5 : 3) : (sand ? 5 : 2);
+      world[idx(x, y, z)] = id;
+    }
+  }
+  // き
+  let trees = 0;
+  for (let n = 0; n < 400 && trees < 11; n++) {
+    const x = 3 + Math.floor(hash(n, 1, seed) * (W - 6)), z = 3 + Math.floor(hash(n, 2, seed) * (D - 6));
+    if (Math.hypot(x - SX, z - HZ) < 11) continue;
+    const h = hm[z * W + x];
+    if (h <= 7 || h > 14) continue;
+    const th = 4 + (hash(n, 3, seed) < .5 ? 1 : 0);
+    for (let dy = 2; dy <= th + 1; dy++) {
+      const r = dy >= th ? 1 : 2;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (r === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+        const yy = h + dy, xx = x + dx, zz = z + dz;
+        if (yy < H && get(xx, yy, zz) === 0) world[idx(xx, yy, zz)] = 7;
+      }
+    }
+    for (let dy = 1; dy <= th; dy++) world[idx(x, h + dy, z)] = 6;
+    trees++;
+  }
+  // ちいさな こや（ドアの おてほん）
+  const g = 10, x0 = SX - 2, z0 = HZ;
+  for (let z = z0 - 1; z <= z0 + 5; z++) for (let x = x0 - 1; x <= x0 + 5; x++) {
+    for (let y = 1; y < H; y++) world[idx(x, y, z)] = y < g - 3 ? 4 : y < g ? 3 : y === g ? 2 : 0;
+  }
+  for (let y = g + 1; y <= g + 4; y++) for (let z = z0; z <= z0 + 4; z++) for (let x = x0; x <= x0 + 4; x++) {
+    const edge = x === x0 || x === x0 + 4 || z === z0 || z === z0 + 4;
+    if (y === g + 4) world[idx(x, y, z)] = 9;
+    else if (edge) world[idx(x, y, z)] = (x === x0 || x === x0 + 4) && (z === z0 || z === z0 + 4) ? 6 : 8;
+  }
+  world[idx(x0, g + 2, z0 + 2)] = 10; world[idx(x0 + 4, g + 2, z0 + 2)] = 10;
+  world[idx(x0 + 2, g + 2, z0 + 4)] = 10;
+  world[idx(x0 + 2, g + 1, z0)] = DOOR; world[idx(x0 + 2, g + 2, z0)] = DOOR_TOP;
+  meta[idx(x0 + 2, g + 1, z0)] = 0; meta[idx(x0 + 2, g + 2, z0)] = 0;
+  for (const c of chunks) c.dirty = true;
+}
+
+/* ===== プレイヤー ===== */
+const R = .3, HT = 1.7, EYE = 1.55, SPEED = 4.3, G = 24, JUMP = 7.6;
+const P = { x: SX + .5, y: 11, z: SZ + .5, vx: 0, vy: 0, vz: 0, on: false, yaw: 0, pitch: -.15, fly: false };
+function spawn() {
+  P.x = SX + .5; P.z = SZ + .5; P.vx = P.vy = P.vz = 0;
+  let y = H - 1; while (y > 0 && get(SX, y, SZ) === 0) y--;
+  P.y = y + 1; P.yaw = 0; P.pitch = -.15;
+}
+
+function cellBoxes(x, y, z, out) {
+  const id = get(x, y, z);
+  if (id === 0) return;
+  if (id === DOOR || id === DOOR_TOP) out.push(doorWorldBox(x, y, z));
+  else out.push({ min: [x, y, z], max: [x + 1, y + 1, z + 1] });
+}
+function collide(ax, d) {
+  if (!d) return false;
+  const p = [P.x, P.y, P.z];
+  const mn = [p[0] - R, p[1], p[2] - R], mx = [p[0] + R, p[1] + HT, p[2] + R];
+  const lo = mn.slice(), hi = mx.slice();
+  if (d > 0) hi[ax] += d; else lo[ax] += d;
+  const boxes = [];
+  for (let y = Math.floor(lo[1]); y <= Math.floor(hi[1]); y++)
+    for (let z = Math.floor(lo[2]); z <= Math.floor(hi[2]); z++)
+      for (let x = Math.floor(lo[0]); x <= Math.floor(hi[0]); x++) cellBoxes(x, y, z, boxes);
+  let nd = d, hit = false;
+  const eps = 1e-5;
+  for (const b of boxes) {
+    let ok = true;
+    for (let o = 0; o < 3; o++) {
+      if (o === ax) continue;
+      if (!(mn[o] < b.max[o] - eps && mx[o] > b.min[o] + eps)) { ok = false; break; }
+    }
+    if (!ok) continue;
+    if (d > 0 && mx[ax] <= b.min[ax] + eps && mx[ax] + nd > b.min[ax]) { nd = b.min[ax] - mx[ax] - 1e-4; hit = true; }
+    if (d < 0 && mn[ax] >= b.max[ax] - eps && mn[ax] + nd < b.max[ax]) { nd = b.max[ax] - mn[ax] + 1e-4; hit = true; }
+  }
+  if (ax === 0) P.x += nd; else if (ax === 1) P.y += nd; else P.z += nd;
+  return hit;
+}
+function overlapsPlayer(b) {
+  return P.x - R < b.max[0] && P.x + R > b.min[0] && P.y < b.max[1] && P.y + HT > b.min[1] &&
+         P.z - R < b.max[2] && P.z + R > b.min[2];
+}
+
+/* ===== にゅうりょく ===== */
+const keys = {};
+const joy = { x: 0, y: 0, id: null };
+let upHeld = false, downHeld = false;
+let mode = "put", sel = 0;
+
+window.addEventListener("keydown", e => {
+  if (help.classList.contains("show") || confirmOv.classList.contains("show")) return;
+  keys[e.code] = true;
+  if (e.code === "Space") upHeld = true;
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") downHeld = true;
+  if (e.code === "KeyF") toggleFly();
+  if (/^Digit[1-9]$/.test(e.code)) select(+e.code.slice(5) - 1);
+  if (e.code === "Digit0") select(9);
+  if (e.code === "KeyQ") setMode(mode === "put" ? "break" : "put");
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+});
+window.addEventListener("keyup", e => {
+  keys[e.code] = false;
+  if (e.code === "Space") upHeld = false;
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") downHeld = false;
+});
+window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; upHeld = downHeld = false; });
+
+const joyEl = document.getElementById("joy"), knob = document.getElementById("knob");
+function joyMove(e) {
+  const r = joyEl.getBoundingClientRect();
+  let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const max = r.width / 2 - 10, L = Math.hypot(dx, dy);
+  if (L > max) { dx *= max / L; dy *= max / L; }
+  knob.style.transform = "translate(" + dx + "px," + dy + "px)";
+  joy.x = dx / max; joy.y = dy / max;
+}
+function joyEnd(e) {
+  if (e.pointerId !== joy.id) return;
+  joy.id = null; joy.x = joy.y = 0; knob.style.transform = "";
+}
+joyEl.addEventListener("pointerdown", e => { joy.id = e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+joyEl.addEventListener("pointermove", e => { if (e.pointerId === joy.id) joyMove(e); });
+joyEl.addEventListener("pointerup", joyEnd);
+joyEl.addEventListener("pointercancel", joyEnd);
+
+function holdBtn(el, on, off) {
+  el.addEventListener("pointerdown", e => { el.setPointerCapture(e.pointerId); on(); e.preventDefault(); });
+  el.addEventListener("pointerup", off);
+  el.addEventListener("pointercancel", off);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+holdBtn(document.getElementById("up"), () => upHeld = true, () => upHeld = false);
+holdBtn(document.getElementById("down"), () => downHeld = true, () => downHeld = false);
+const flyBtn = document.getElementById("flyBtn");
+flyBtn.addEventListener("click", toggleFly);
+function toggleFly() {
+  P.fly = !P.fly; P.vy = 0;
+  document.body.classList.toggle("fly", P.fly);
+  flyBtn.classList.toggle("on", P.fly);
+  document.getElementById("up").textContent = P.fly ? "⬆ のぼる" : "⬆ ジャンプ";
+  toast(P.fly ? "🕊️ そらを とぶよ" : "🚶 あるくよ");
+  sfx.pop(P.fly ? 700 : 400);
+  saveSoon();
+}
+
+const mPut = document.getElementById("mPut"), mBreak = document.getElementById("mBreak");
+function setMode(m) {
+  mode = m;
+  mPut.classList.toggle("on", m === "put"); mBreak.classList.toggle("on", m === "break");
+}
+mPut.addEventListener("click", () => setMode("put"));
+mBreak.addEventListener("click", () => setMode("break"));
+
+// がめんの タッチ・マウス
+const ptrs = new Map();
+let hover = null;
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, t: performance.now(), btn: e.button });
+  e.preventDefault();
+});
+cv.addEventListener("pointermove", e => {
+  const p = ptrs.get(e.pointerId);
+  if (!p) {
+    if (e.pointerType === "mouse") hover = pick(e.clientX, e.clientY);
+    return;
+  }
+  const dx = e.clientX - p.lx, dy = e.clientY - p.ly;
+  p.lx = e.clientX; p.ly = e.clientY;
+  if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 10) p.moved = true;
+  if (p.moved) {
+    const s = e.pointerType === "mouse" ? .005 : .0065;
+    P.yaw -= dx * s;
+    P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - dy * s));
+  }
+  if (e.pointerType === "mouse") hover = null;
+});
+function ptrEnd(e, cancel) {
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  ptrs.delete(e.pointerId);
+  if (!cancel && !p.moved && performance.now() - p.t < 600) act(e.clientX, e.clientY, p.btn === 2 ? "put" : mode);
+  if (e.pointerType === "mouse") hover = pick(e.clientX, e.clientY);
+  saveSoon();
+}
+cv.addEventListener("pointerup", e => ptrEnd(e, false));
+cv.addEventListener("pointercancel", e => ptrEnd(e, true));
+cv.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hover = null; });
+
+/* ===== カメラ・レイ ===== */
+const FOV = 70 * Math.PI / 180;
+function camBasis() {
+  const cp = Math.cos(P.pitch);
+  const f = [Math.sin(P.yaw) * cp, Math.sin(P.pitch), Math.cos(P.yaw) * cp];
+  let r = [-f[2], 0, f[0]];
+  const rl = Math.hypot(r[0], r[2]) || 1; r = [r[0] / rl, 0, r[2] / rl];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { f, r, u, e: [P.x, P.y + EYE, P.z] };
+}
+function pick(cx, cy) {
+  const rect = cv.getBoundingClientRect();
+  const nx = (cx - rect.left) / rect.width * 2 - 1, ny = 1 - (cy - rect.top) / rect.height * 2;
+  const c = camBasis(), th = Math.tan(FOV / 2), asp = rect.width / rect.height;
+  const d = [0, 0, 0];
+  for (let i = 0; i < 3; i++) d[i] = c.f[i] + c.r[i] * nx * th * asp + c.u[i] * ny * th;
+  const L = Math.hypot(d[0], d[1], d[2]);
+  return raycast(c.e, [d[0] / L, d[1] / L, d[2] / L], 8);
+}
+function rayBox(o, d, b) {
+  let t0 = 0, t1 = Infinity, n = null;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) { if (o[i] < b.min[i] || o[i] > b.max[i]) return null; continue; }
+    let ta = (b.min[i] - o[i]) / d[i], tb = (b.max[i] - o[i]) / d[i], sgn = -1;
+    if (ta > tb) { const tt = ta; ta = tb; tb = tt; sgn = 1; }
+    if (ta > t0) { t0 = ta; n = [0, 0, 0]; n[i] = sgn; }
+    t1 = Math.min(t1, tb);
+    if (t0 > t1) return null;
+  }
+  return { t: t0, n: n || [0, 1, 0] };
+}
+function raycast(o, d, maxD) {
+  let x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
+  const st = [Math.sign(d[0]), Math.sign(d[1]), Math.sign(d[2])];
+  const td = d.map(v => v ? Math.abs(1 / v) : Infinity);
+  const tm = [0, 1, 2].map(i => d[i] > 0 ? (Math.floor(o[i]) + 1 - o[i]) / d[i] : d[i] < 0 ? (o[i] - Math.floor(o[i])) / -d[i] : Infinity);
+  let n = [0, 0, 0], t = 0;
+  for (let i = 0; i < 64; i++) {
+    const id = get(x, y, z);
+    if (id === OUT) return null;
+    if (id) {
+      if (id >= DOOR) {
+        const r = rayBox(o, d, doorWorldBox(x, y, z));
+        if (r && r.t <= maxD) return { x, y, z, id, n: r.n, door: true };
+      } else return { x, y, z, id, n };
+    }
+    let a = tm[0] < tm[1] ? (tm[0] < tm[2] ? 0 : 2) : (tm[1] < tm[2] ? 1 : 2);
+    t = tm[a]; tm[a] += td[a];
+    if (a === 0) x += st[0]; else if (a === 1) y += st[1]; else z += st[2];
+    n = [0, 0, 0]; n[a] = -st[a];
+    if (t > maxD) return null;
+  }
+  return null;
+}
+
+/* ===== おく・こわす ===== */
+function doorBottom(h) { return h.id === DOOR_TOP ? h.y - 1 : h.y; }
+function act(cx, cy, m) {
+  const h = pick(cx, cy);
+  if (!h) return;
+  if (h.door) {
+    const by = doorBottom(h);
+    if (m === "break") {
+      setB(h.x, by, h.z, 0); if (get(h.x, by + 1, h.z) === DOOR_TOP) setB(h.x, by + 1, h.z, 0);
+      sfx.crack(); return;
+    }
+    const nm = meta[idx(h.x, by, h.z)] ^ 4;
+    setB(h.x, by, h.z, DOOR, nm); setB(h.x, by + 1, h.z, DOOR_TOP, nm);
+    sfx.door(nm & 4); return;
+  }
+  if (m === "break") {
+    if (B[h.id].hard) { sfx.buzz(); toast("この いしは こわせないよ"); return; }
+    setB(h.x, h.y, h.z, 0);
+    // うえに ドアが のっていたら いっしょに はずれる
+    if (get(h.x, h.y + 1, h.z) === DOOR) { setB(h.x, h.y + 1, h.z, 0); setB(h.x, h.y + 2, h.z, 0); }
+    sfx.crack(); return;
+  }
+  const tx = h.x + h.n[0], ty = h.y + h.n[1], tz = h.z + h.n[2];
+  const item = HOTBAR[sel];
+  if (get(tx, ty, tz) !== 0 || ty >= H) { sfx.buzz(); return; }
+  if (item === DOOR) {
+    const below = get(tx, ty - 1, tz);
+    if (ty + 1 >= H || get(tx, ty + 1, tz) !== 0 || below === 0 || below >= DOOR) {
+      sfx.buzz(); toast("ドアは じめんの うえに おいてね（たかさ 2つ ぶん いるよ）"); return;
+    }
+    const f = camBasis().f;
+    const face = Math.abs(f[0]) > Math.abs(f[2]) ? (f[0] > 0 ? 3 : 1) : (f[2] > 0 ? 0 : 2);
+    const b = doorBox(face);
+    for (let dy = 0; dy < 2; dy++) {
+      if (overlapsPlayer({ min: [tx + b.min[0], ty + dy, tz + b.min[2]], max: [tx + b.max[0], ty + dy + 1, tz + b.max[2]] })) { sfx.buzz(); return; }
+    }
+    setB(tx, ty, tz, DOOR, face); setB(tx, ty + 1, tz, DOOR_TOP, face);
+    sfx.pop(330); return;
+  }
+  if (overlapsPlayer({ min: [tx, ty, tz], max: [tx + 1, ty + 1, tz + 1] })) { sfx.buzz(); toast("じぶんの いる ところには おけないよ"); return; }
+  setB(tx, ty, tz, item);
+  sfx.pop(260 + (item * 37) % 200);
+}
+
+/* ===== おと（WebAudio の ごうせいおん） ===== */
+let actx = null, soundOn = true;
+try { soundOn = localStorage.getItem("tsumitsumi-sound") !== "off"; } catch (e) {}
+const sndBtn = document.getElementById("snd");
+function updSnd() { sndBtn.textContent = soundOn ? "🔊" : "🔇"; }
+updSnd();
+sndBtn.addEventListener("click", () => {
+  soundOn = !soundOn; updSnd();
+  try { localStorage.setItem("tsumitsumi-sound", soundOn ? "on" : "off"); } catch (e) {}
+  if (soundOn) { ensureAudio(); sfx.pop(520); }
+});
+function ensureAudio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } }
+  if (actx && actx.state === "suspended") actx.resume();
+}
+document.addEventListener("pointerdown", ensureAudio, { passive: true });
+function tone(type, f0, f1, dur, vol, delay) {
+  if (!soundOn || !actx) return;
+  const t = actx.currentTime + (delay || 0);
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + .02);
+}
+function noise(dur, vol, freq, delay) {
+  if (!soundOn || !actx) return;
+  const t = actx.currentTime + (delay || 0);
+  const len = Math.floor(actx.sampleRate * dur), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  s.buffer = buf; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 1.2; g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(actx.destination); s.start(t);
+}
+const sfx = {
+  pop: f => { tone("sine", f * 1.4, f, .12, .35); tone("triangle", f * 2, f * 1.5, .06, .12); },
+  crack: () => { noise(.18, .9, 900); tone("square", 180, 90, .08, .08); },
+  door: open => { tone("triangle", open ? 520 : 380, open ? 700 : 260, .1, .25); noise(.06, .5, 2400, .02); tone("square", 140, 120, .05, .06, .1); },
+  buzz: () => tone("square", 150, 110, .18, .12)
+};
+
+/* ===== したの ならび ===== */
+const bar = document.getElementById("bar");
+function icon(id) {
+  const c = document.createElement("canvas"); c.width = c.height = 96;
+  const g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+  const tsx = t => (t % 8) * 16, tsy = t => (t >> 3) * 16;
+  if (id === DOOR) {
+    g.drawImage(atlas, tsx(17), tsy(17), 16, 16, 28, 6, 40, 42);
+    g.drawImage(atlas, tsx(16), tsy(16), 16, 16, 28, 48, 40, 42);
+    return c;
+  }
+  const t = B[id].t;
+  const faces = [
+    [t[0], [40 / 16, -20 / 16, 40 / 16, 20 / 16, 8, 28], 0],
+    [t[1], [40 / 16, 20 / 16, 0, 44 / 16, 8, 28], .2],
+    [t[1], [40 / 16, -20 / 16, 0, 44 / 16, 48, 48], .38]
+  ];
+  for (const [tt, m, dark] of faces) {
+    g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    g.drawImage(atlas, tsx(tt), tsy(tt), 16, 16, 0, 0, 16, 16);
+    if (dark) { g.fillStyle = "rgba(0,0,0," + dark + ")"; g.globalCompositeOperation = "source-atop"; g.fillRect(0, 0, 16, 16); g.globalCompositeOperation = "source-over"; }
+  }
+  return c;
+}
+const barBtns = HOTBAR.map((id, i) => {
+  const b = document.createElement("button");
+  b.setAttribute("aria-label", B[id].n);
+  b.appendChild(icon(id));
+  b.addEventListener("click", () => select(i));
+  bar.appendChild(b);
+  return b;
+});
+function select(i) {
+  if (i < 0 || i >= HOTBAR.length) return;
+  sel = i;
+  barBtns.forEach((b, j) => b.classList.toggle("on", j === i));
+  barBtns[i].scrollIntoView({ block: "nearest", inline: "nearest" });
+  toast(B[HOTBAR[i]].n);
+  setMode("put");
+}
+
+let toastT = 0;
+const toastEl = document.getElementById("toast");
+function toast(s) {
+  toastEl.textContent = s; toastEl.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 1400);
+}
+
+/* ===== セーブ ===== */
+const KEY = "tsumitsumi-world-v1";
+function rle(a) {
+  const o = []; let v = a[0], n = 1;
+  for (let i = 1; i < a.length; i++) {
+    if (a[i] === v && n < 65535) n++; else { o.push(v, n); v = a[i]; n = 1; }
+  }
+  o.push(v, n); return o;
+}
+function unrle(o, a) {
+  let i = 0;
+  for (let j = 0; j < o.length; j += 2) { a.fill(o[j], i, i + o[j + 1]); i += o[j + 1]; }
+  return i === a.length;
+}
+let saveT = 0;
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({
+      s: [W, H, D], w: rle(world), m: rle(meta),
+      p: [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +P.yaw.toFixed(3), +P.pitch.toFixed(3), P.fly ? 1 : 0, sel]
+    }));
+  } catch (e) {}
+}
+function saveSoon() { clearTimeout(saveT); saveT = setTimeout(save, 700); }
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (!s || !s.s || s.s.join() !== [W, H, D].join()) return false;
+    if (!unrle(s.w, world) || !unrle(s.m, meta)) return false;
+    P.x = s.p[0]; P.y = s.p[1]; P.z = s.p[2]; P.yaw = s.p[3]; P.pitch = s.p[4];
+    if (s.p[5]) toggleFlyQuiet();
+    sel = s.p[6] || 0;
+    for (const c of chunks) c.dirty = true;
+    return true;
+  } catch (e) { return false; }
+}
+function toggleFlyQuiet() {
+  P.fly = true; document.body.classList.add("fly"); flyBtn.classList.add("on");
+  document.getElementById("up").textContent = "⬆ のぼる";
+}
+window.addEventListener("pagehide", save);
+document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
+
+/* ===== がめん ===== */
+const help = document.getElementById("help"), confirmOv = document.getElementById("confirm");
+document.getElementById("start").addEventListener("click", () => { ensureAudio(); help.classList.remove("show"); sfx.pop(520); });
+document.getElementById("helpBtn").addEventListener("click", () => help.classList.add("show"));
+document.getElementById("newBtn").addEventListener("click", () => confirmOv.classList.add("show"));
+document.getElementById("no").addEventListener("click", () => confirmOv.classList.remove("show"));
+document.getElementById("yes").addEventListener("click", () => {
+  confirmOv.classList.remove("show");
+  generate((Math.random() * 100000) | 0); spawn(); save();
+  toast("🌱 あたらしい せかい！"); sfx.pop(600);
+});
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function persp(fovy, a, n, f) {
+  const t = 1 / Math.tan(fovy / 2), nf = 1 / (n - f);
+  return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * nf, -1, 0, 0, 2 * f * n * nf, 0];
+}
+function viewMat(c) {
+  const z = [-c.f[0], -c.f[1], -c.f[2]], x = c.r, y = c.u, e = c.e;
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1];
+}
+function mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0; for (let i = 0; i < 4; i++) s += a[i * 4 + r] * b[c * 4 + i]; o[c * 4 + r] = s;
+  }
+  return o;
+}
+
+const lineBuf = gl.createBuffer();
+function drawHover(h) {
+  let b;
+  if (h.door) {
+    const by = doorBottom(h), bb = doorWorldBox(h.x, by, h.z);
+    b = { min: bb.min, max: [bb.max[0], by + 2, bb.max[2]] };
+  } else b = { min: [h.x, h.y, h.z], max: [h.x + 1, h.y + 1, h.z + 1] };
+  const g = .004, a = b.min.map(v => v - g), c = b.max.map(v => v + g);
+  const P8 = [];
+  for (let i = 0; i < 8; i++) P8.push([i & 1 ? c[0] : a[0], i & 2 ? c[1] : a[1], i & 4 ? c[2] : a[2]]);
+  const E12 = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
+  const uv = [((LINE_TILE % 8) + .5) / 8, ((LINE_TILE >> 3) + .5) / 4], o = [];
+  for (const i of E12) pushV(o, P8[i][0], P8[i][1], P8[i][2], uv, 1);
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW);
+  attribs();
+  gl.drawArrays(gl.LINES, 0, 24);
+}
+function attribs() {
+  gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 24, 0);
+  gl.vertexAttribPointer(aU, 2, gl.FLOAT, false, 24, 12);
+  gl.vertexAttribPointer(aL, 1, gl.FLOAT, false, 24, 20);
+}
+
+function update(dt) {
+  if (help.classList.contains("show") || confirmOv.classList.contains("show")) return;
+  let fw = -joy.y, st = joy.x;
+  if (keys.KeyW || keys.ArrowUp) fw += 1;
+  if (keys.KeyS || keys.ArrowDown) fw -= 1;
+  if (keys.KeyD || keys.ArrowRight) st += 1;
+  if (keys.KeyA || keys.ArrowLeft) st -= 1;
+  const L = Math.hypot(fw, st); if (L > 1) { fw /= L; st /= L; }
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), rx = -fz, rz = fx;
+  const sp = P.fly ? SPEED * 1.6 : SPEED;
+  P.vx = (fx * fw + rx * st) * sp; P.vz = (fz * fw + rz * st) * sp;
+  if (P.fly) P.vy = ((upHeld ? 1 : 0) - (downHeld ? 1 : 0)) * 6;
+  else {
+    if (upHeld && P.on) P.vy = JUMP;
+    P.vy = Math.max(-30, P.vy - G * dt);
+  }
+  const hx = collide(0, P.vx * dt), hz = collide(2, P.vz * dt);
+  const hy = collide(1, P.vy * dt);
+  if (hy) { P.on = P.vy < 0; P.vy = 0; } else P.on = false;
+  if (P.fly && hy) P.on = false;
+  // かべに ぶつかったら じどうで ジャンプ（1だんなら のぼれる）
+  if ((hx || hz) && P.on && !P.fly && L > .2) P.vy = JUMP;
+  if (P.y < -8) { spawn(); toast("スタートに もどったよ"); }
+}
+
+function render() {
+  for (let i = 0; i < chunks.length; i++) if (chunks[i].dirty) buildChunk(i);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const c = camBasis();
+  gl.uniformMatrix4fv(uM, false, new Float32Array(mul(persp(FOV, cv.width / cv.height, .05, 200), viewMat(c))));
+  for (const ch of chunks) {
+    if (!ch.n) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER, ch.buf); attribs();
+    gl.drawArrays(gl.TRIANGLES, 0, ch.n);
+  }
+  if (hover && !ptrs.size) drawHover(hover);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  update(dt); render();
+  requestAnimationFrame(frame);
+}
+
+if (!load()) { generate(2024); spawn(); }
+select(sel); toastEl.classList.remove("show");
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
