@@ -3,6 +3,7 @@
  *  STEP2: あるく・ジャンプ・しゃがみ・ガード・ダッシュ
  *  STEP3: パンチ・キック（じゃく／ちゅう／きょう）、あたり はんてい、ガード、コンボ、ダウン
  *  STEP4: ひっさつわざ（コマンド にゅうりょく）、とびどうぐ、むてき、かんたん ひっさつ（SP）
+ *  STEP5: たいせん（Training.start(p1, p2, { mode: "vs", level })）: ラウンド・タイマー・K.O.・CPU の あたま
  */
 (function () {
   "use strict";
@@ -234,7 +235,7 @@
           }
           break;
         case "down":
-          if (this.t > 0.6) this.setState("wake");
+          if (this.t > 0.6 && !this.ko) this.setState("wake"); // K.O. なら おきない
           break;
         case "wake":
           if (this.t > 0.32) this.setState("idle");
@@ -344,7 +345,10 @@
         case "hit": tgt = this.react.pose; rate = 40; this.label = "いたっ！"; break;
         case "block": tgt = this.react.pose; rate = 40; this.label = this.react.low ? "しゃがみ ガード" : "ガード"; break;
         case "knock": tgt = lib.knock; rate = 18; this.label = "ふっとび"; break;
-        case "down": tgt = lib.down; rate = 14; this.label = "ダウン"; break;
+        case "down": tgt = lib.down; rate = 14; this.label = this.ko ? "K.O." : "ダウン"; break;
+        case "win":
+          if (!this.vpose) this.vpose = M.clone(this.ch.victory);
+          tgt = R.animate(this.vpose, "victory", T, this.ch); rate = this.t < 0.4 ? 10 : 20; this.label = "かち！"; break;
         case "wake": tgt = lib.squat; rate = 14; this.label = "おきあがり"; break;
         case "dash": tgt = lib.dash; rate = 30; this.label = "ダッシュ"; break;
         case "bdash": tgt = lib.bdash; rate = 30; this.label = "バック ダッシュ"; break;
@@ -404,7 +408,7 @@
       def.setState("block"); def.vx = 0;
       def.pv = dirx * m.push * 0.9;
       const chip = m.sp ? Math.round(m.dmg * 0.15) : 0; // ひっさつわざは けずる
-      def.hp = Math.max(1, def.hp - chip);
+      def.hp = Math.max(g.mode === "vs" ? 0 : 1, def.hp - chip);
       g.spark(sx, sy, "block", m.str);
       SFX.blip(1400, 0.05, "square", 0.06, 0.8); SFX.noise(0.06, 3000, 2000, 2, 0.15);
       g.popup(def, chip ? "ガード！ -" + chip : "ガード！", "#9fdcff");
@@ -413,7 +417,7 @@
       def.combo = (def.combo || 0) + 1;
       def.scaling = def.combo === 1 ? 1 : Math.max(0.5, (def.scaling || 1) * 0.88);
       const dmg = Math.round(m.dmg * att.powMul * def.defMul * def.scaling);
-      def.hp = Math.max(1, def.hp - dmg); // れんしゅう なので 0 には しない
+      def.hp = Math.max(g.mode === "vs" ? 0 : 1, def.hp - dmg); // れんしゅう では 0 には しない
       def.comboDmg = (def.comboDmg || 0) + dmg;
       def.lastHitT = g.T;
       att.combo = def.combo; att.comboDmg = def.comboDmg; att.comboT = g.T;
@@ -491,6 +495,98 @@
     return { x: c.x, y: c.y };
   }
 
+  // ---------- たいせん の CPU（あたまで かんがえる） ----------
+  // react = きづくまでの じかん、guard = ガードする かくりつ、aa = たいくう、combo = れんけい、punish = すきに はんげき
+  const LEVELS = [
+    { name: "よわい", react: 0.45, guard: 0.2, aa: 0.1, combo: 0.1, punish: 0.15, think: 0.5, aggro: 0.35, fb: 0.25 },
+    { name: "ふつう", react: 0.27, guard: 0.5, aa: 0.45, combo: 0.45, punish: 0.45, think: 0.32, aggro: 0.5, fb: 0.45 },
+    { name: "つよい", react: 0.15, guard: 0.82, aa: 0.8, combo: 0.8, punish: 0.85, think: 0.2, aggro: 0.6, fb: 0.6 },
+  ];
+  const POKES = [["MK", 1], ["LK", 1], ["LP", 0], ["MP", 0], ["MK", 0], ["HP", 0], ["HK", 0], ["HK", 1]];
+  function cpuAI(me, op, g, dt, L) {
+    const c = me.ai || (me.ai = { t: 0.3, x: 0, y: 0, thr: null, thrT: 0, thrDo: false, fbT: 1, aaSeen: false, aaT: 0, aaDo: false, jumpAtk: false, combo: null, pun: null, punT: 0 });
+    c.t -= dt; c.fbT -= dt;
+    const dx = op.x - me.x, d = Math.abs(dx), toward = Math.sign(dx) || me.face, back = -toward;
+    const free = me.grounded() || (me.state === "land" && !me.landDur);
+    const fb = SPX.get(me.ch, "236", "M");
+    const hasFb = fb && !!fb.proj;
+    const R1 = Math.random;
+
+    // 1) ガード: あいての こうげき・とびどうぐ が くる
+    const proj = g.projs.find((p) => p.owner === op && Math.sign(me.x - p.x) === Math.sign(p.vx) && Math.abs(me.x - p.x) < 300);
+    const atk = op.atk && ["attack", "special", "air"].includes(op.state) && d < 280 ? op.atk : null;
+    const thr = proj || atk;
+    if (thr && thr !== c.thr) { c.thr = thr; c.thrT = g.T; c.thrDo = R1() < L.guard; }
+    if (!thr) c.thr = null;
+    if (c.thr && c.thrDo && g.T - c.thrT >= L.react * 0.6) {
+      const lv = proj ? "mid" : atk.m.lv;
+      const low = lv === "low" || (lv === "mid" && op.crouching && op.y === 0 && !op.atk.m.sp);
+      return { x: back, y: lv === "high" || op.y > 0 ? 0 : low ? 1 : 0 };
+    }
+    // ガード ちゅう（のけぞり ちゅう）は うしろを おしたまま
+    if (me.state === "block") return { x: back, y: me.react && me.react.low ? 1 : 0 };
+
+    // 2) たいくう: とびこんで くる あいてを おとす
+    if (op.state === "air") {
+      if (!c.aaSeen) { c.aaSeen = true; c.aaT = g.T; c.aaDo = R1() < L.aa; }
+      const coming = Math.sign(op.vx || 0) === -Math.sign(dx) || d < 90; // こちらへ とんで くる
+      if (c.aaDo && free && coming && d < 200 && op.vy < 260 && g.T - c.aaT > L.react) {
+        c.aaDo = false;
+        const dp = SPX.get(me.ch, "623", "M");
+        return dp ? { x: 0, y: 1, btn: "SP" } : { x: 0, y: 1, btn: "HP" };
+      }
+    } else c.aaSeen = false;
+
+    // 3) れんけい: ふつうの わざが あたったら ひっさつわざ に つなぐ
+    if (me.state === "attack" && me.atk && me.atk.connected && c.combo !== me.atk) {
+      c.combo = me.atk;
+      if (R1() < L.combo) return { x: 0, y: 0, btn: R1() < 0.5 || hasFb ? "SP" : "HP" };
+    }
+
+    // 4) はんげき: あいての すき
+    const rec = op.atk && ((op.state === "attack" && op.atk.t > op.atk.m.su + op.atk.m.ac) ||
+      (op.state === "special" && !op.atk.air && op.atk.t > op.atk.m.su + op.atk.m.ac)) || (op.state === "land" && op.landDur > 0.1) || op.state === "wake";
+    const recKey = op.atk || op.state;
+    if (rec && c.pun !== recKey) { c.pun = recKey; c.punT = g.T; c.punDo = R1() < L.punish; }
+    if (rec && c.punDo && free && d < 175 && g.T - c.punT > L.react * 0.7) {
+      c.punDo = false;
+      return R1() < 0.5 ? { x: 0, y: 1, btn: "MK" } : { x: 0, y: 0, btn: R1() < 0.5 ? "HP" : "SP" };
+    }
+
+    // 5) ジャンプ ちゅうの こうげき
+    if (me.state === "air") {
+      if (c.jumpAtk && !me.atk && me.vy < 150 && d < 170) { c.jumpAtk = false; return { x: 0, y: 0, btn: R1() < 0.5 ? "HK" : "HP" }; }
+      return { x: 0, y: 0 };
+    }
+    if (c.y < 0 && me.state !== "squat") c.y = 0;
+
+    // 6) ふだんの うごき（すこし ずつ かんがえる）
+    let btn = null;
+    if (c.t <= 0 && free) {
+      c.t = L.think * (0.6 + R1() * 0.8);
+      const r = R1();
+      if (d > 300) {
+        if (hasFb && c.fbT <= 0 && r < L.fb) { btn = "SP"; c.x = 0; c.y = 0; c.fbT = 2.2 - L.fb * 1.5 + R1(); }
+        else if (r < 0.06 + L.aggro * 0.05) { c.x = toward; c.y = -1; c.jumpAtk = true; }
+        else { c.x = R1() < 0.8 ? toward : 0; c.y = 0; }
+      } else if (d > 175) {
+        if (hasFb && c.fbT <= 0 && r < L.fb * 0.6) { btn = "SP"; c.x = 0; c.y = 0; c.fbT = 2 + R1(); }
+        else if (r < 0.1 * L.aggro + 0.04) { c.x = toward; c.y = -1; c.jumpAtk = true; }
+        else if (r < 0.75) { c.x = R1() < L.aggro + 0.3 ? toward : back; c.y = 0; }
+        else if (!hasFb && r < 0.85) { btn = "SP"; c.x = 0; c.y = 0; } // とっしん わざ
+        else { c.x = 0; c.y = R1() < 0.3 ? 1 : 0; }
+      } else {
+        if (r < 0.55 + L.aggro * 0.3) {
+          const [b, cr] = POKES[Math.floor(R1() * POKES.length)];
+          btn = b; c.y = cr; c.x = 0;
+        } else if (r < 0.75) { c.x = back; c.y = R1() < 0.4 ? 1 : 0; }  // さがって ようすみ
+        else if (r < 0.85) { btn = "SP"; c.x = R1() < 0.5 ? back : 0; c.y = 0; }
+        else { c.x = 0; c.y = 1; }
+      }
+    }
+    return { x: c.x, y: c.y, btn };
+  }
+
   // ---------- とびどうぐ ----------
   function projCircles(p) {
     if (p.tall) return [-50, 0, 50].map((dy) => ({ x: p.x, y: p.y + 20 + dy, r: p.r }));
@@ -549,9 +645,9 @@
     root.innerHTML = `
       <canvas class="tr-cv"></canvas>
       <div class="tr-hud">
-        <div class="tr-bar p1"><div class="nm"></div><div class="hp"><u></u><i></i></div></div>
+        <div class="tr-bar p1"><div class="nm"></div><div class="hp"><u></u><i></i></div><div class="wins"></div></div>
         <div class="tr-time">∞<small>TRAINING</small></div>
-        <div class="tr-bar p2"><div class="nm"></div><div class="hp"><u></u><i></i></div></div>
+        <div class="tr-bar p2"><div class="nm"></div><div class="hp"><u></u><i></i></div><div class="wins"></div></div>
       </div>
       <div class="tr-top">
         <button class="tr-back">← もどる</button>
@@ -576,6 +672,7 @@
       </div>
       <div class="tr-waza"></div>
       <div class="tr-banner p1"></div><div class="tr-banner p2"></div>
+      <div class="tr-call"></div><div class="tr-vs"></div><div class="tr-result"></div>
       <div class="tr-combo"></div>
       <div class="tr-pad" aria-label="じゅうじキー"><div class="knob"></div>
         <span class="ar u">▲</span><span class="ar d">▼</span><span class="ar l">◀</span><span class="ar r">▶</span></div>
@@ -989,6 +1086,14 @@
       st.classList.remove("pop"); void st.offsetWidth; st.classList.add("pop");
     }
     const bars = root.querySelectorAll(".tr-bar");
+    const tm = root.querySelector(".tr-time");
+    const th = g.vs ? `${Math.ceil(g.vs.timer)}<small>ROUND ${g.vs.round}</small>` : "∞<small>TRAINING</small>";
+    if (tm.dataset.h !== th) { tm.innerHTML = th; tm.dataset.h = th; tm.classList.toggle("low", !!g.vs && g.vs.timer < 10.5); }
+    if (g.vs) bars.forEach((b, i) => {
+      const wh = [0, 1].map((k) => `<i class="${k < g.vs.wins[i] ? "on" : ""}"></i>`).join("");
+      const we = b.querySelector(".wins");
+      if (we.dataset.h !== wh) { we.innerHTML = wh; we.dataset.h = wh; }
+    });
     [g.p1, g.p2].forEach((f, i) => {
       const w = (f.hp / 10).toFixed(1) + "%", wl = (f.hpLag / 10).toFixed(1) + "%";
       const hp = bars[i].querySelector(".hp i"), lag = bars[i].querySelector(".hp u");
@@ -1006,20 +1111,141 @@
   }
 
   const TAU = Math.PI * 2;
+
+  // ---------- たいせん の すすみかた ----------
+  // vs（あいさつ）→ intro（ラウンド N / ファイト！）→ fight → ko / timeup → かち ポーズ → つぎの ラウンド か けっか
+  function call(html, cls) {
+    const c = root.querySelector(".tr-call");
+    c.innerHTML = `<b class="${cls || ""}">${html}</b>`;
+    c.classList.remove("show"); void c.offsetWidth; c.classList.add("show");
+  }
+  function showVs(on) {
+    const v = root.querySelector(".tr-vs");
+    if (on) {
+      const side = (f, cls, tag) => `<div class="${cls}" style="--c:${f.ch.aura};--c2:${f.ch.aura2}"><small>${tag}</small><b>${f.ch.name}</b><span>${f.ch.elemIcon} ${f.ch.style}</span></div>`;
+      v.innerHTML = side(game.p1, "a", "1P きみ") + `<i>VS</i>` + side(game.p2, "b", "CPU ・ " + LEVELS[game.level].name);
+    }
+    v.classList.toggle("show", on);
+  }
+  function koFighter(f, other) {
+    f.ko = true; f.atk = null; f.rot = 0;
+    if (f.state !== "knock" && f.state !== "down") {
+      f.setState("knock"); f.vy = 520; f.vx = Math.sign(f.x - other.x || -f.face) * 230; f.pv = 0;
+      f.face = Math.sign(other.x - f.x) || f.face;
+    }
+  }
+  function resetRound(g) {
+    g.p1 = new Fighter(g.p1.ch, -140, 1); g.p2 = new Fighter(g.p2.ch, 140, -1);
+    g.projs = []; g.glow = []; g.sparks = []; g.slow = 1; g.stop = 0; g.camX = 0;
+    const v = g.vs; v.timer = 99; v.said = {}; v.win = null; v.wT = 0;
+  }
+  function vsStep(g, dt) {
+    const v = g.vs; v.pt += dt;
+    const go = (ph) => { v.phase = ph; v.pt = 0; };
+    const once = (k) => (v.said[k] ? false : (v.said[k] = true));
+    switch (v.phase) {
+      case "vs":
+        if (once("vs")) { showVs(true); SFX.noise(0.5, 300, 2400, 1, 0.3); }
+        if (v.pt > 2.3) { showVs(false); go("intro"); }
+        break;
+      case "intro": {
+        const fin = v.wins[0] === 1 && v.wins[1] === 1;
+        if (once("r")) { call(fin ? "ファイナル ラウンド" : `ラウンド ${v.round}`, "round"); SFX.blip(523, 0.16, "square", 0.08); setTimeout(() => SFX.blip(784, 0.22, "square", 0.08), 160); }
+        if (v.pt > 1.25 && once("f")) { call("ファイト！", "fight"); SFX.noise(0.5, 2000, 300, 0.8, 0.45, "lowpass"); SFX.blip(1046, 0.25, "sawtooth", 0.08, 1.2); }
+        if (v.pt > 1.6) go("fight");
+        break;
+      }
+      case "fight": {
+        v.timer = Math.max(0, v.timer - dt);
+        const k1 = g.p1.hp <= 0, k2 = g.p2.hp <= 0;
+        if (k1 || k2) {
+          if (k1) koFighter(g.p1, g.p2);
+          if (k2) koFighter(g.p2, g.p1);
+          v.win = k1 && k2 ? -1 : k2 ? 0 : 1;
+          go("ko"); g.slow = 0.25; g.flash = { f: k2 ? g.p2 : g.p1, t: 0 };
+          call("K.O.", "ko"); g.shake(16);
+          SFX.noise(1.2, 1600, 60, 0.7, 0.6, "lowpass"); SFX.blip(70, 0.9, "sawtooth", 0.15, 0.4);
+        } else if (v.timer <= 0) {
+          v.win = g.p1.hp > g.p2.hp ? 0 : g.p2.hp > g.p1.hp ? 1 : -1;
+          go("timeup"); call("タイム オーバー", "round"); SFX.blip(330, 0.5, "square", 0.08, 0.5);
+        }
+        break;
+      }
+      case "ko": case "timeup": {
+        if (v.phase === "ko" && v.pt > 1.1) g.slow = 1;
+        const w = v.win >= 0 ? [g.p1, g.p2][v.win] : null;
+        const ready = !w || FREE.includes(w.state) || v.pt > 4;
+        if (v.pt > (v.phase === "ko" ? 2.1 : 1.5) && ready && once("w")) {
+          v.wT = v.pt;
+          if (w) {
+            w.atk = null; w.vx = 0; w.y = 0; w.rot = 0; w.setState("win");
+            v.wins[v.win]++;
+            call(w === g.p1 ? `${w.ch.name} の かち！` : `${w.ch.name} の かち…`, w === g.p1 ? "win" : "lose");
+            [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.16, "triangle", 0.09), i * 100));
+          } else {
+            v.wins[0]++; v.wins[1]++;
+            call("ひきわけ", "round");
+          }
+        }
+        if (v.said.w && v.pt > v.wT + 2.4) {
+          if (v.wins[0] >= 2 || v.wins[1] >= 2) { go("result"); showResult(g); }
+          else { v.round++; resetRound(g); go("intro"); }
+        }
+        break;
+      }
+    }
+  }
+  function showResult(g) {
+    const v = g.vs, win = v.wins[0] > v.wins[1], draw = v.wins[0] === v.wins[1];
+    if (win) {
+      const st = load("vswins", [0, 0, 0]); st[g.level] = (st[g.level] || 0) + 1; store("vswins", st);
+    }
+    const st = load("vswins", [0, 0, 0]);
+    const r = root.querySelector(".tr-result");
+    r.innerHTML = `<div class="box ${win ? "w" : draw ? "d" : "l"}">
+      <b>${win ? "YOU WIN!" : draw ? "DRAW" : "YOU LOSE…"}</b>
+      <span>${win ? "きみ の かち！ おめでとう！" : draw ? "ひきわけ！ いい しょうぶ だった" : "ざんねん… もういちど ちょうせん！"}</span>
+      <small>${v.wins[0]} − ${v.wins[1]} ・ CPU「${LEVELS[g.level].name}」に かった かず: ${st[g.level] || 0}</small>
+      <div class="row"><button class="again">🔁 もういちど</button><button class="next">つぎの あいて ▶</button><button class="sel">キャラを えらぶ</button></div></div>`;
+    r.classList.add("show");
+    if (win) [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.2, "triangle", 0.1), 300 + i * 120));
+    else SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
+    r.querySelector(".again").onclick = () => rematch(g.i1, g.i2);
+    r.querySelector(".next").onclick = () => { let j = g.i2; do { j = (j + 1) % CH.length; } while (j === g.i1); rematch(g.i1, j); };
+    r.querySelector(".sel").onclick = () => Training.stop();
+  }
+  function rematch(i1, i2) {
+    const lv = game.level;
+    game = makeGame(i1, i2, { mode: "vs", level: lv });
+    layout(game); setNames(); syncMode();
+    SFX.blip(880, 0.06);
+  }
+  function syncMode() {
+    const vs = game.mode === "vs";
+    root.classList.toggle("vs", vs);
+    root.querySelector(".tr-result").classList.remove("show");
+    root.querySelector(".tr-vs").classList.remove("show");
+    root.querySelector(".tr-call").classList.remove("show");
+    root.querySelector(".tr-time").dataset.h = "";
+  }
+
   // ---------- ループ ----------
   function frame(now) {
     if (!game) return;
     const g = game;
-    const dt = Math.min(1 / 30, (now - g.last) / 1000); g.last = now;
+    const dtr = Math.min(1 / 30, (now - g.last) / 1000); g.last = now;
+    const dt = dtr * g.slow; // K.O. の ときは スローモーション
     g.T += dt;
-    const in1 = readInput();
-    const b1 = takeBtn();
+    const vsOn = g.mode === "vs";
+    const live = !vsOn || g.vs.phase === "fight"; // たいせん では ファイト！ の あいだ だけ うごかせる
+    const in1 = live ? readInput() : { x: 0, y: 0 };
+    let b1 = takeBtn(); if (!live) b1 = null;
     if (g.stop > 0) {
       // ヒットストップ（あたった しゅんかん すこし とまる）
       g.stop -= dt; if (b1) btnQ.unshift({ b: b1, t: performance.now() });
     } else {
       if (b1) g.btnLog.push(b1);
-      const in2 = cpuInput(g.cpuMode, g.p2, g.p1, in1, dt);
+      const in2 = !vsOn ? cpuInput(g.cpuMode, g.p2, g.p1, in1, dt) : live ? cpuAI(g.p2, g.p1, g, dt, LEVELS[g.level]) : { x: 0, y: 0 };
       g.p1.update(dt, in1, g.p2, g, b1);
       g.p2.update(dt, in2, g.p1, g, in2.btn || null);
       resolveHit(g.p1, g.p2, g);
@@ -1028,9 +1254,10 @@
     }
     if (g.flash) g.flash.t += dt;
     g.dtv = dt;
+    if (vsOn) vsStep(g, dtr);
     // れんしゅう なので たいりょくは すこし たつと もどる
     for (const f of [g.p1, g.p2]) {
-      if (g.T - f.lastHitT > 1.6 && FREE.includes(f.state)) f.hp = Math.min(1000, f.hp + 900 * dt);
+      if (!vsOn && g.T - f.lastHitT > 1.6 && FREE.includes(f.state)) f.hp = Math.min(1000, f.hp + 900 * dt);
       f.hpLag = f.hpLag == null ? f.hp : f.hpLag > f.hp ? Math.max(f.hp, f.hpLag - (g.T - f.lastHitT > 0.5 ? 600 * dt : 0)) : f.hp;
     }
     // おしあい
@@ -1095,65 +1322,71 @@
     g.groundY = land ? H * 0.82 : H * 0.62;
   }
 
+  function makeGame(i1, i2, opts) {
+    return {
+      p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1), i1, i2,
+      mode: opts.mode || "training", level: opts.level || 0, slow: 1,
+      vs: opts.mode === "vs" ? { round: 1, wins: [0, 0], timer: 99, phase: "vs", pt: 0, said: {} } : null,
+      camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
+      sparks: [], stop: 0, btnLog: [], showBox: false, projs: [], glow: [], flash: null, dtv: 0,
+      cpuMode: CPU_MODES.some((m) => m[0] === load("cpu", "stand")) ? load("cpu", "stand") : "stand",
+      spark(x, y, kind, str, ch) {
+        this.sparks.push({ x, y, kind, s: str === "H" ? 1.5 : str === "M" ? 1.15 : 0.85, c: ch ? ch.aura : "#9fdcff", c2: ch ? ch.aura2 : "#ffffff", t: 0, life: 0.28, a: Math.random() * 6.28 });
+      },
+      popup(f, text, col) {
+        this.sparks.push({ kind: "text", x: f.x + (Math.random() - 0.5) * 20, y: f.y + 200, text, c: col, t: 0, life: 0.8 });
+      },
+      dust(x, y, dir, n) {
+        for (let i = 0; i < n; i++) this.fx.push({ x: x + (Math.random() - 0.5) * 30, y: y + Math.random() * 6, vx: dir * (60 + Math.random() * 90) + (Math.random() - 0.5) * 60, vy: 20 + Math.random() * 50, t: 0, life: 0.35 + Math.random() * 0.25, s: 0.6 + Math.random() * 0.7 });
+      },
+      shake(a) { this.shakeA = Math.max(this.shakeA, a); },
+      // ひっさつわざ を だした しゅんかん
+      special(f, m, easy) {
+        this.flash = { f, t: 0 };
+        this.stop = Math.max(this.stop, 0.06);
+        showBanner(f, m, easy);
+        SFX.blip(880, 0.08, "square", 0.08, 1.6); SFX.noise(0.3, 800, 3600, 1.4, 0.25);
+        if (f === this.p1) this.btnLog.push("★");
+      },
+      shoot(f, m) {
+        const P = m.proj;
+        this.projs.push({ owner: f, ch: f.ch, kind: P.kind, x: f.x + f.face * P.x, y: P.y, vx: P.v * f.face, r: P.r, hits: P.hits, iv: P.iv, tall: P.tall,
+          cool: 0, t: 0, seed: Math.random() * 10, m: m.projHit });
+        SFX.element(f.ch.id);
+      },
+      emit(x, y, kind, vx) {
+        const [c, c2] = ELEM[kind] || ELEM.fire;
+        this.glow.push({ x, y, vx: vx + (Math.random() - 0.5) * 60, vy: (kind === "fire" ? 40 : 0) + (Math.random() - 0.5) * 60, kind, c, c2,
+          r: kind === "ice" ? 7 : kind === "bolt" ? 14 : 12 + Math.random() * 8, t: 0, life: 0.3 + Math.random() * 0.25, a: Math.random() * 6 });
+      },
+      emitFrom(f, m) {
+        const kind = KIND[f.ch.id];
+        let x = f.x, y = f.y + 110;
+        if (m.box) { x = f.x + m.box.x * f.face; y = f.y + m.box.y; }
+        else if (m.limb) {
+          const S = R.skeleton(f.ch, f.pose), j = S[m.limb][m.joint];
+          const w = f.world(S, j); x = w.x; y = w.y;
+        }
+        for (let i = 0; i < 2; i++) this.emit(x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, kind, -f.vx * 0.2);
+      },
+      burst(p, n) { for (let i = 0; i < n; i++) { this.emit(p.x, p.y + (p.tall ? 20 : 0), p.kind, (Math.random() - 0.5) * 400); } },
+    };
+  }
+
   const Training = {
     active: false,
-    start(i1, i2) {
+    start(i1, i2, opts) {
       if (!root) buildDom();
       root.style.display = "block";
       document.body.classList.add("training");
       resize();
       if (i2 == null || i2 === i1) { i2 = load("p2", (i1 + 1) % CH.length); if (i2 === i1) i2 = (i1 + 1) % CH.length; }
-      game = {
-        p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1),
-        camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
-        sparks: [], stop: 0, btnLog: [], showBox: false, projs: [], glow: [], flash: null, dtv: 0,
-        cpuMode: CPU_MODES.some((m) => m[0] === load("cpu", "stand")) ? load("cpu", "stand") : "stand",
-        spark(x, y, kind, str, ch) {
-          this.sparks.push({ x, y, kind, s: str === "H" ? 1.5 : str === "M" ? 1.15 : 0.85, c: ch ? ch.aura : "#9fdcff", c2: ch ? ch.aura2 : "#ffffff", t: 0, life: 0.28, a: Math.random() * 6.28 });
-        },
-        popup(f, text, col) {
-          this.sparks.push({ kind: "text", x: f.x + (Math.random() - 0.5) * 20, y: f.y + 200, text, c: col, t: 0, life: 0.8 });
-        },
-        dust(x, y, dir, n) {
-          for (let i = 0; i < n; i++) this.fx.push({ x: x + (Math.random() - 0.5) * 30, y: y + Math.random() * 6, vx: dir * (60 + Math.random() * 90) + (Math.random() - 0.5) * 60, vy: 20 + Math.random() * 50, t: 0, life: 0.35 + Math.random() * 0.25, s: 0.6 + Math.random() * 0.7 });
-        },
-        shake(a) { this.shakeA = Math.max(this.shakeA, a); },
-        // ひっさつわざ を だした しゅんかん
-        special(f, m, easy) {
-          this.flash = { f, t: 0 };
-          this.stop = Math.max(this.stop, 0.06);
-          showBanner(f, m, easy);
-          SFX.blip(880, 0.08, "square", 0.08, 1.6); SFX.noise(0.3, 800, 3600, 1.4, 0.25);
-          if (f === this.p1) this.btnLog.push("★");
-        },
-        shoot(f, m) {
-          const P = m.proj;
-          this.projs.push({ owner: f, ch: f.ch, kind: P.kind, x: f.x + f.face * P.x, y: P.y, vx: P.v * f.face, r: P.r, hits: P.hits, iv: P.iv, tall: P.tall,
-            cool: 0, t: 0, seed: Math.random() * 10, m: m.projHit });
-          SFX.element(f.ch.id);
-        },
-        emit(x, y, kind, vx) {
-          const [c, c2] = ELEM[kind] || ELEM.fire;
-          this.glow.push({ x, y, vx: vx + (Math.random() - 0.5) * 60, vy: (kind === "fire" ? 40 : 0) + (Math.random() - 0.5) * 60, kind, c, c2,
-            r: kind === "ice" ? 7 : kind === "bolt" ? 14 : 12 + Math.random() * 8, t: 0, life: 0.3 + Math.random() * 0.25, a: Math.random() * 6 });
-        },
-        emitFrom(f, m) {
-          const kind = KIND[f.ch.id];
-          let x = f.x, y = f.y + 110;
-          if (m.box) { x = f.x + m.box.x * f.face; y = f.y + m.box.y; }
-          else if (m.limb) {
-            const S = R.skeleton(f.ch, f.pose), j = S[m.limb][m.joint];
-            const w = f.world(S, j); x = w.x; y = w.y;
-          }
-          for (let i = 0; i < 2; i++) this.emit(x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, kind, -f.vx * 0.2);
-        },
-        burst(p, n) { for (let i = 0; i < n; i++) { this.emit(p.x, p.y + (p.tall ? 20 : 0), p.kind, (Math.random() - 0.5) * 400); } },
-      };
+      game = makeGame(i1, i2, opts || {});
       layout(game);
       window.addEventListener("resize", onResize);
-      setNames(); syncSeg();
+      setNames(); syncSeg(); syncMode();
       const wz = load("waza", null);
-      root.classList.toggle("waza-open", wz == null ? W >= H && H > 700 : !!wz);
+      root.classList.toggle("waza-open", wz == null ? W >= H && H > 700 && game.mode !== "vs" : !!wz);
       root.querySelector(".tr-wazab").classList.toggle("on", root.classList.contains("waza-open"));
       window.addEventListener("keydown", onKey, true);
       window.addEventListener("keyup", onKey, true);
