@@ -226,6 +226,8 @@
       <li>☀️🌙 ひると よるが かわる。よるは 💡ランプで あかるく しよう</li>
       <li>🚃 でんしゃを タップすると のれる。「おりる」で おりる。「こわす」で タップすると かたづける</li>
       <li>🛤️ したの ならびの いちばん ひだりを おすと しゅるいが かわる（ブロック／いえ／でんしゃ）。せんろを ならべて でんしゃを おこう</li>
+      <li>🚦 しんごうは でんしゃが とおると あか → きいろ → みどり。あかの まえで でんしゃは とまるよ。タップすると「とまれ」に できる</li>
+      <li>🚧 ふみきりは でんしゃが ちかづくと カンカン なって しゃだんきが おりる。せんろの そばに おこう</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
     </ul>
     <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）／V で みかた／N で ひる・よる／C で しゅるい／M で ワープ</p>
@@ -241,6 +243,7 @@
     <button class="big" data-warp="eki2">🚉 もうひとつの えき</button>
     <button class="big" data-warp="fumoto">🌲 ふじさんの ふもと</button>
     <button class="big" data-warp="top">🗻 ふじさんの てっぺん</button>
+    <button class="big" data-warp="fumi">🚧 ふみきり</button>
     <button class="big" data-warp="train">🚃 でんしゃに のる</button>
     <button class="big sub" id="mapNo">やめる</button>
   </div>
@@ -269,7 +272,7 @@ const AR = 8;              // テクスチャの だんの かず
 
 /* ===== ブロックの しゅるい ===== */
 const LAMP = 15, SNOW = 16, VOLC = 17, PLAT = 18, SIGN = 19, DOOR = 20, DOOR_TOP = 21,
-      STAIR_W = 22, STAIR_S = 23, LADDER = 24, RAIL = 25, TRAIN = 200;
+      STAIR_W = 22, STAIR_S = 23, LADDER = 24, RAIL = 25, FUMI = 26, SIGNAL = 27, ROAD = 28, TRAIN = 200;
 const isStair = id => id === STAIR_W || id === STAIR_S;
 const B = {
   1:  { n: "かたい いし", t: [15, 15, 15], hard: true },
@@ -296,14 +299,21 @@ const B = {
   23: { n: "いしの かいだん", t: [3, 3, 3] },
   24: { n: "はしご", t: [19, 19, 19] },
   25: { n: "せんろ", t: [33, 33, 33] },
+  26: { n: "ふみきり" },
+  27: { n: "しんごう" },
+  28: { n: "どうろ", t: [49, 3, 3] },
   200: { n: "でんしゃ" }
 };
 const CATS = [
-  { e: "🧱", n: "ブロック", items: [2, 3, 4, 5, 8, 6, 9, 10, 7, 11, 12, 13, 14, SNOW, VOLC] },
+  { e: "🧱", n: "ブロック", items: [2, 3, 4, 5, 8, 6, 9, 10, 7, 11, 12, 13, 14, SNOW, VOLC, ROAD] },
   { e: "🏠", n: "いえ", items: [DOOR, STAIR_W, STAIR_S, LADDER, LAMP, 10, 8, 9, 11] },
-  { e: "🚃", n: "でんしゃ", items: [RAIL, TRAIN, PLAT, SIGN, LAMP, STAIR_S] }
+  { e: "🚃", n: "でんしゃ", items: [RAIL, TRAIN, SIGNAL, FUMI, ROAD, PLAT, SIGN, LAMP, STAIR_S] }
 ];
-const isOpaque = id => id !== 0 && id !== OUT && id < DOOR && !B[id].cut;
+const SOLID = new Uint8Array(256);
+for (const k2 in B) { const n = +k2; if (n > 0 && ((n < DOOR && !B[n].cut) || n === ROAD)) SOLID[n] = 1; }
+const isOpaque = id => SOLID[id] === 1;
+const isSpc = id => id >= DOOR && id !== OUT && id !== ROAD;   // ふつうの しかくじゃない もの
+const isDev = id => id === FUMI || id === SIGNAL;
 const passes = id => id === 0 || (id !== OUT && !isOpaque(id));
 const DV = [[0, 1], [-1, 0], [0, -1], [1, 0]];   // むき 0:+z 1:-x 2:-z 3:+x
 
@@ -497,6 +507,22 @@ tile(39, (x, y) => {
 });
 tile(40, (x) => k([160, 166, 172], x % 5 === 0 ? .8 : .95 + rnd() * .08));
 tile(41, () => k([52, 52, 58], .9 + rnd() * .2));
+// しんごうの ランプ（あか・きいろ・みどり・きえている）
+const lens = (a, b, c) => (x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); return d < 3 ? a : d < 6.5 ? b : c; };
+tile(42, lens([255, 226, 214], [255, 64, 52], [190, 30, 30]));
+tile(43, lens([255, 250, 206], [255, 196, 40], [214, 144, 20]));
+tile(44, lens([224, 255, 236], [56, 230, 130], [26, 160, 86]));
+tile(45, lens([66, 70, 78], [46, 50, 58], [28, 28, 32]));
+tile(46, () => k([250, 204, 40], .95 + rnd() * .08));
+tile(47, () => k([36, 36, 40], .9 + rnd() * .2));
+// ふみきりの ばってん（まわりは すきとおる）
+tile(48, (x, y) => {
+  const a = Math.abs(x - y) <= 1.6, b = Math.abs(x + y - 15) <= 1.6;
+  if (!a && !b) return null;
+  return Math.floor(x / 3) % 2 ? [250, 204, 40] : [30, 30, 34];
+});
+tile(49, () => rnd() < .06 ? [112, 112, 118] : k([80, 82, 88], .9 + rnd() * .15));
+tile(50, (x) => k([184, 188, 196], x % 5 === 0 ? .85 : .97 + rnd() * .05));
 
 /* ===== WebGL ===== */
 const cv = document.getElementById("c");
@@ -720,6 +746,8 @@ function localBoxes(id, m) {
   if (isStair(id)) return [mkBox([0, 0, 1, 1], 0, .5), mkBox(rotRect([0, .5, 1, 1], m & 3), .5, 1)];
   if (id === LADDER) return [mkBox(rotRect([0, 1 - LT, 1, 1], m & 3), 0, 1)];
   if (id === RAIL) return [mkBox([0, 0, 1, 1], 0, .125)];
+  if (id === FUMI) return [mkBox([.3, .3, .7, .7], 0, 1.9)];
+  if (id === SIGNAL) return [mkBox([.3, .3, .7, .7], 0, 2.9)];
   return [doorBox(m)];
 }
 function worldBoxes(x, y, z) {
@@ -782,8 +810,9 @@ function buildChunk(c) {
     const id = b[(y * CS + lz) * CS + lx];
     if (!id) continue;
     const x = X0 + lx, z = Z0 + lz;
-    if (id >= DOOR) {
+    if (isSpc(id)) {
       if (id === RAIL) { railFace(o, x, y, z); continue; }
+      if (isDev(id)) continue;
       const bs = localBoxes(id, getM(x, y, z));
       if (isStair(id)) { const t = B[id].t[0]; for (const bx of bs) boxFaces(o, x, y, z, bx, () => t, 1); }
       else if (id === LADDER) boxFaces(o, x, y, z, bs[0], () => 19, 1);
@@ -817,6 +846,7 @@ function setB(x, y, z, id, m) {
   c.b[li] = id;
   if (m || c.m) { if (!c.m) c.m = new Uint8Array(CV); c.m[li] = m || 0; }
   if (id === LAMP) c.lamps.add(li); else c.lamps.delete(li);
+  if (isDev(id)) c.devs.add(li); else c.devs.delete(li);
   scanTop(c, lx, lz);
   if (id && y + 1 > c.maxY) c.maxY = y + 1;
   const ci = c.cz * NC + c.cx;
@@ -900,6 +930,10 @@ const STATIONS = [
   { x0: 230, x1: 262, near: 419, far: 418 },
   { x0: 250, x1: 282, near: 301, far: 302 }
 ];
+// どうろと ふみきり・しんごう（[x, z, むき]）
+const ROADX = 292;
+const GATES = [[ROADX - 1, 298, 3], [ROADX + 3, 302, 1], [ROADX - 1, 422, 3], [ROADX + 3, 418, 1]];
+const SIGNALS = [[311, 334, 0], [311, 392, 0], [201, 326, 2], [201, 384, 2]];
 function paintStation(st, put) {
   const y = RAIL_Y;
   for (let x = st.x0; x <= st.x1; x++) {
@@ -926,7 +960,7 @@ function paintHut(put) {
 
 function genChunk(cx, cz) {
   const c = { cx, cz, b: new Uint8Array(CV), m: null, L: null, lit: false, stale: false,
-              top: new Uint8Array(CS * CS), lamps: new Set(), buf: null, n: 0, dirty: true, maxY: 0 };
+              top: new Uint8Array(CS * CS), lamps: new Set(), devs: new Set(), buf: null, n: 0, dirty: true, maxY: 0 };
   chunks[cz * NC + cx] = c;
   const X0 = cx * CS, Z0 = cz * CS, b = c.b;
   const inC = (x, y, z) => x >= X0 && x < X0 + CS && z >= Z0 && z < Z0 + CS && y >= 0 && y < H;
@@ -969,7 +1003,10 @@ function genChunk(cx, cz) {
     }
   // せんろ・えき・こや
   if (X0 + CS > 190 && X0 < 330 && Z0 + CS > 290 && Z0 < 430) {
+    for (let z = 284; z <= 436; z++) for (let x = ROADX; x < ROADX + 3; x++) put(x, GROUND, z, ROAD);
     for (const [x, z] of LOOP) put(x, RAIL_Y, z, RAIL);
+    for (const g of GATES) put(g[0], RAIL_Y, g[1], FUMI, g[2]);
+    for (const g of SIGNALS) put(g[0], RAIL_Y, g[1], SIGNAL, g[2]);
     for (const st of STATIONS) paintStation(st, put);
     paintHut(put);
   }
@@ -986,7 +1023,7 @@ function genChunk(cx, cz) {
     while (y > 0 && b[lidx(lx, y, lz)] === 0) y--;
     if (y + 1 > c.maxY) c.maxY = y + 1;
   }
-  for (let i = 0; i < CV; i++) if (b[i] === LAMP) c.lamps.add(i);
+  for (let i = 0; i < CV; i++) { if (b[i] === LAMP) c.lamps.add(i); else if (isDev(b[i])) c.devs.add(i); }
   return c;
 }
 
@@ -1045,7 +1082,7 @@ function cellBoxes(x, y, z, out) {
   const id = get(x, y, z);
   if (id === 0) return;
   if (id === LADDER || id === RAIL) return;   // はしご・せんろは とおりぬけられる
-  if (id >= DOOR && id !== OUT) out.push(...worldBoxes(x, y, z));
+  if (isSpc(id)) out.push(...worldBoxes(x, y, z));
   else out.push({ min: [x, y, z], max: [x + 1, y + 1, z + 1] });
 }
 function collide(ax, d) {
@@ -1260,8 +1297,18 @@ function raycast(o, d, maxD) {
   for (let i = 0; i < 96; i++) {
     const id = get(x, y, z);
     if (id === OUT) return null;
+    if (!id) {
+      // したの ふみきり・しんごうの うえの ほう
+      for (const dy of [1, 2]) {
+        const bid = get(x, y - dy, z);
+        if (!isDev(bid)) continue;
+        let best = null;
+        for (const b of worldBoxes(x, y - dy, z)) { const r = rayBox(o, d, b); if (r && (!best || r.t < best.t)) best = r; }
+        if (best && best.t <= maxD) return { x, y: y - dy, z, id: bid, n: best.n, special: true, t: best.t };
+      }
+    }
     if (id) {
-      if (id >= DOOR) {
+      if (isSpc(id)) {
         let best = null;
         for (const b of worldBoxes(x, y, z)) { const r = rayBox(o, d, b); if (r && (!best || r.t < best.t)) best = r; }
         if (best && best.t <= maxD) return { x, y, z, id, n: best.n, door: id === DOOR || id === DOOR_TOP, special: true, t: best.t };
@@ -1293,12 +1340,21 @@ function act(cx, cy, m) {
     setB(h.x, by, h.z, DOOR, nm); setB(h.x, by + 1, h.z, DOOR_TOP, nm);
     sfx.door(nm & 4); return;
   }
+  if (isDev(h.id)) {
+    if (m === "break") { setB(h.x, h.y, h.z, 0); sfx.crack(); return; }
+    const nm = getM(h.x, h.y, h.z) ^ 4;
+    setB(h.x, h.y, h.z, h.id, nm);
+    if (h.id === SIGNAL) { toast(nm & 4 ? "🔴 「とまれ」に したよ" : "🟢 じどうに もどしたよ"); sfx.pop(nm & 4 ? 300 : 600); }
+    else { toast(nm & 4 ? "🚧 しゃだんきを おろしたよ" : "🚧 じどうに もどしたよ"); sfx.pop(nm & 4 ? 300 : 600); }
+    return;
+  }
   if (m === "break") {
     if (B[h.id].hard) { sfx.buzz(); toast("この いしは こわせないよ"); return; }
     setB(h.x, h.y, h.z, 0);
     // うえに ドアが のっていたら いっしょに はずれる
     if (get(h.x, h.y + 1, h.z) === DOOR) { setB(h.x, h.y + 1, h.z, 0); setB(h.x, h.y + 2, h.z, 0); }
-    if (get(h.x, h.y + 1, h.z) === RAIL) setB(h.x, h.y + 1, h.z, 0);
+    const up = get(h.x, h.y + 1, h.z);
+    if (up === RAIL || isDev(up)) setB(h.x, h.y + 1, h.z, 0);
     // この ブロックに ついていた はしごも はずれる
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const lx = h.x + dx, lz = h.z + dz;
@@ -1324,6 +1380,17 @@ function act(cx, cy, m) {
     if (!isOpaque(get(tx, ty - 1, tz))) { sfx.buzz(); toast("せんろは じめんの うえに おいてね"); return; }
     setB(tx, ty, tz, RAIL); sfx.pop(240); return;
   }
+  if (isDev(item)) {
+    if (!isOpaque(get(tx, ty - 1, tz)) || ty + 2 >= H || get(tx, ty + 1, tz) !== 0) { sfx.buzz(); toast("じめんの うえに おいてね"); return; }
+    if (overlapsPlayer({ min: [tx + .3, ty, tz + .3], max: [tx + .7, ty + 2, tz + .7] })) { sfx.buzz(); toast("じぶんの いる ところには おけないよ"); return; }
+    const f = camBasis().f;
+    let face = dirToF(-f[0], -f[2]);
+    if (item === FUMI) face = gateDir(tx, ty, tz, f);
+    setB(tx, ty, tz, item, face);
+    sfx.pop(item === FUMI ? 360 : 520);
+    toast(item === FUMI ? "🚧 ふみきりを おいたよ" : "🚦 しんごうを おいたよ");
+    return;
+  }
   if (item === LADDER) {
     if (h.n[1] !== 0 || h.special) { sfx.buzz(); toast("はしごは かべの よこに つけてね"); return; }
     setB(tx, ty, tz, LADDER, dirToF(-h.n[0], -h.n[2]));
@@ -1341,7 +1408,7 @@ function act(cx, cy, m) {
   }
   if (item === DOOR) {
     const below = get(tx, ty - 1, tz);
-    if (ty + 1 >= H || get(tx, ty + 1, tz) !== 0 || below === 0 || below >= DOOR) {
+    if (ty + 1 >= H || get(tx, ty + 1, tz) !== 0 || !isOpaque(below)) {
       sfx.buzz(); toast("ドアは じめんの うえに おいてね（たかさ 2つ ぶん いるよ）"); return;
     }
     const f = camBasis().f;
@@ -1398,6 +1465,7 @@ const sfx = {
   buzz: () => tone("square", 150, 110, .18, .12),
   clack: v => { noise(.05, .6 * v, 500); noise(.05, .5 * v, 420, .13); },
   chime: () => { tone("sine", 1318, 1310, .45, .18); tone("sine", 1046, 1040, .7, .18, .32); },
+  bell: (v, hi) => { tone("square", hi ? 780 : 740, hi ? 776 : 736, .16, .045 * v); tone("sine", hi ? 1560 : 1480, hi ? 1550 : 1470, .28, .09 * v); },
   horn: () => { tone("sawtooth", 330, 322, .55, .05); tone("sawtooth", 415, 405, .55, .045); }
 };
 
@@ -1425,6 +1493,21 @@ function icon(id) {
     return c;
   }
   if (id === RAIL) { g.drawImage(atlas, tsx(33), tsy(33), 16, 16, 12, 12, 72, 72); return c; }
+  if (id === SIGNAL) {
+    g.fillStyle = "#b8bcc4"; g.fillRect(44, 60, 8, 32);
+    g.fillStyle = "#26262a"; g.fillRect(30, 4, 36, 62);
+    [["#38e682", 20], ["#7a6a30", 35], ["#ff4034", 50]].forEach(([col, y]) => { g.fillStyle = col; g.beginPath(); g.arc(48, y, 6.5, 0, 7); g.fill(); });
+    return c;
+  }
+  if (id === FUMI) {
+    g.fillStyle = "#b8bcc4"; g.fillRect(20, 14, 7, 78);
+    g.save(); g.translate(23, 22); g.lineWidth = 7;
+    for (const a of [.7, -.7]) { g.save(); g.rotate(a); for (let i = -3; i < 3; i++) { g.strokeStyle = i % 2 ? "#26262a" : "#fac828"; g.beginPath(); g.moveTo(i * 5, 0); g.lineTo(i * 5 + 5, 0); g.stroke(); } g.restore(); }
+    g.restore();
+    g.fillStyle = "#ff4034"; g.beginPath(); g.arc(14, 42, 5, 0, 7); g.arc(32, 42, 5, 0, 7); g.fill();
+    for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? "#26262a" : "#fac828"; g.fillRect(27 + i * 9.5, 58, 9.5, 8); }
+    return c;
+  }
   if (id === TRAIN) {
     g.drawImage(atlas, tsx(38), tsy(38), 16, 16, 4, 28, 88, 50);
     g.fillStyle = "#a0a6ac"; g.fillRect(8, 20, 80, 8);
@@ -1542,6 +1625,7 @@ for (const b of mapOv.querySelectorAll("[data-warp]")) b.addEventListener("click
   else if (w === "eki2") { endRide(true); P.x = 266.5; P.z = 301.5; P.y = RAIL_Y + 1; P.vx = P.vy = P.vz = 0; P.yaw = 0; P.pitch = -.05; }
   else if (w === "fumoto") warpTo(256, 272, Math.PI);
   else if (w === "top") warpTo(FX + 9, FZ, 0);
+  else if (w === "fumi") warpTo(ROADX - 5, 427, 2.75);
   else if (w === "train") { if (trains[0]) startRide(trains[0]); else toast("でんしゃが ないよ"); }
   sfx.pop(640); saveSoon();
 });
@@ -1581,7 +1665,7 @@ function drawHover(h) {
   const P8 = [];
   for (let i = 0; i < 8; i++) P8.push([i & 1 ? c[0] : a[0], i & 2 ? c[1] : a[1], i & 4 ? c[2] : a[2]]);
   const E12 = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
-  const uv = [((LINE_TILE % 8) + .5) / 8, ((LINE_TILE >> 3) + .5) / 4], o = [];
+  const uv = [((LINE_TILE % 8) + .5) / 8, ((LINE_TILE >> 3) + .5) / AR], o = [];
   for (const i of E12) pushV(o, P8[i][0], P8[i][1], P8[i][2], uv, 1);
   gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW);
@@ -1691,7 +1775,7 @@ function billboard(o, c, dir, size, t) {
   for (const i of [0, 1, 2, 0, 2, 3]) {
     const q = cs[i];
     pushV(o, cx + (r[0] * q[0] + u[0] * q[1]) * size, cy + (r[1] * q[0] + u[1] * q[1]) * size, cz + (r[2] * q[0] + u[2] * q[1]) * size,
-      [((t % 8) + .01 + q[2] * .98) / 8, ((t >> 3) + .01 + q[3] * .98) / 4], 1, 1, 0);
+      [((t % 8) + .01 + q[2] * .98) / 8, ((t >> 3) + .01 + q[3] * .98) / AR], 1, 1, 0);
   }
 }
 function drawSky(c, S) {
@@ -1873,7 +1957,13 @@ function updateTrains(dt) {
       if (tr.wait <= 0 && (nearP(tr) < 40 || P.ride === tr)) sfx.horn();
       continue;
     }
-    const ds = TV * dt;
+    const sk = signalAhead(tr);
+    if (sk === 0) {
+      if (!tr.held && P.ride === tr) toast("🔴 あかしんごう。とまって まってね");
+      tr.held = true; continue;
+    }
+    if (tr.held) { tr.held = false; if (nearP(tr) < 40 || P.ride === tr) sfx.horn(); }
+    const ds = TV * dt * sk;
     if (tr.sign > 0) {
       const prev = tr.s;
       tr.s += ds;
@@ -1997,6 +2087,145 @@ function endRide(silent) {
 }
 const trainSave = tr => { const p = pointAt(tr, tr.s - .5); return [Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2]), tr.sign]; };
 
+/* ===== ふみきり・しんごう ===== */
+// ふみきり: m&3 = しゃだんきの のびる むき、m&4 = てで おろした
+// しんごう: m&3 = ランプの むき、m&4 = てで「とまれ」
+const DEVS = new Map();
+let SIGS = [], FUMIS = [], devClock = 0, bellT = 0, bellK = 0;
+function devState(x, y, z) {
+  const key = x + "," + y + "," + z;
+  let s = DEVS.get(key);
+  if (!s) { s = { ang: 1.45, red: -99, last: null, on: false }; DEVS.set(key, s); }
+  return s;
+}
+// ふみきりの むき: そばの せんろと よこならびに、じぶんの いる ほうへ のばす
+function gateDir(x, y, z, f) {
+  for (const r of [1, 2]) for (let d = 0; d < 4; d++) {
+    if (get(x + DV[d][0] * r, y, z + DV[d][1] * r) !== RAIL) continue;
+    const a = (d + 1) % 4, b = (d + 3) % 4;
+    const da = DV[a][0] * (P.x - x - .5) + DV[a][1] * (P.z - z - .5);
+    return da >= 0 ? a : b;
+  }
+  return dirToF(f[2], -f[0]);
+}
+function updateDevices(dt) {
+  devClock += dt;
+  const cars = [];
+  for (const tr of trains) for (const c of carPoses(tr)) { c.tr = tr; cars.push(c); }
+  SIGS = []; FUMIS = [];
+  let bellD = 1e9;
+  for (const c of chunks) {
+    if (!c || !c.devs.size) continue;
+    const X0 = c.cx * CS, Z0 = c.cz * CS;
+    for (const li of c.devs) {
+      const x = X0 + (li & 15), z = Z0 + ((li >> 4) & 15), y = li >> 8;
+      const id = c.b[li], m = c.m ? c.m[li] : 0, s = devState(x, y, z);
+      const d = { x, y, z, cx: x + .5, cz: z + .5, id, m, s, st: 0 };
+      if (id === FUMI) {
+        let on = !!(m & 4);
+        if (!on) for (const k of cars) if (Math.abs(k.y - y) < 4 && Math.hypot(k.x - d.cx, k.z - d.cz) < 20) { on = true; break; }
+        s.on = on;
+        s.ang += Math.max(-dt * .9, Math.min(dt * .9, (on ? 0 : 1.45) - s.ang));
+        if (on) bellD = Math.min(bellD, Math.hypot(P.x - d.cx, P.z - d.cz));
+        FUMIS.push(d);
+      } else {
+        let occ = null;
+        for (const k of cars) if (Math.abs(k.y - y) < 4 && Math.hypot(k.x - d.cx, k.z - d.cz) < 2.4) { occ = k.tr; break; }
+        if (occ) { s.red = 7; s.last = occ; } else s.red -= dt;
+        d.st = (m & 4) || s.red > 0 ? 2 : s.red > -5 ? 1 : 0;   // 2:あか 1:きいろ 0:みどり
+        SIGS.push(d);
+      }
+    }
+  }
+  if (bellD < 45) {
+    bellT -= dt;
+    if (bellT <= 0) { bellT = .42; bellK ^= 1; sfx.bell(1 - bellD / 45, bellK); }
+  } else bellT = 0;
+}
+// まえの しんごうを みて はやさを きめる（0 = とまる）
+function signalAhead(tr) {
+  if (!SIGS.length) return 1;
+  const f = tr.sign > 0 ? pointAt(tr, tr.s) : pointAt(tr, tr.s - TLEN);
+  const b = tr.sign > 0 ? pointAt(tr, tr.s - .6) : pointAt(tr, tr.s - TLEN + .6);
+  const hx = f[0] - b[0], hz = f[2] - b[2];
+  let k = 1;
+  for (const d of SIGS) {
+    if (Math.abs(d.y - f[1]) > 3) continue;
+    const vx = d.cx - f[0], vz = d.cz - f[2], dist = Math.hypot(vx, vz);
+    if (dist > 11 || vx * hx + vz * hz <= 0) continue;
+    if (d.st === 2 && ((d.m & 4) || d.s.last !== tr)) { if (dist < 3.2) return 0; k = Math.min(k, .45); }
+    else if (d.st === 1) k = Math.min(k, .55);
+  }
+  return k;
+}
+// どの むきにも まわせる はこ（A: 3つの じく、h: はんぶんの おおきさ）
+function rbox(o, c, A, h, t, lt, glow) {
+  for (let i = 0; i < 3; i++) for (const sg of [1, -1]) {
+    const n = A[i];
+    let U = A[(i + 1) % 3], V = A[(i + 2) % 3], HU = h[(i + 1) % 3], HV = h[(i + 2) % 3];
+    if (Math.abs(U[1]) > Math.abs(V[1])) { const tu = U; U = V; V = tu; const th = HU; HU = HV; HV = th; }
+    const vs = [];
+    for (const [a, b] of CORN) {
+      const ka = a ? HU : -HU, kb = b ? HV : -HV, kn = h[i] * sg;
+      vs.push([c[0] + n[0] * kn + U[0] * ka + V[0] * kb, c[1] + n[1] * kn + U[1] * ka + V[1] * kb, c[2] + n[2] * kn + U[2] * ka + V[2] * kb,
+               [((t % 8) + (a ? 1 - E : E)) / 8, ((t >> 3) + (b ? E : 1 - E)) / AR]]);
+    }
+    const nw = [n[0] * sg, n[1] * sg, n[2] * sg];
+    const e1 = [vs[1][0] - vs[0][0], vs[1][1] - vs[0][1], vs[1][2] - vs[0][2]];
+    const e2 = [vs[2][0] - vs[0][0], vs[2][1] - vs[0][1], vs[2][2] - vs[0][2]];
+    const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const ord = cr[0] * nw[0] + cr[1] * nw[1] + cr[2] * nw[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    const sh = glow ? 1 : nw[1] > .5 ? 1 : nw[1] < -.5 ? .55 : Math.abs(nw[0]) > Math.abs(nw[2]) ? .8 : .68;
+    for (const q of ord) pushV(o, vs[q][0], vs[q][1], vs[q][2], vs[q][3], sh, glow ? 1 : lt[0], glow ? 1 : lt[1]);
+  }
+}
+const devBuf = gl.createBuffer(), UPV = [0, 1, 0];
+function drawDevices(cam) {
+  const o = [];
+  for (const d of FUMIS.concat(SIGS)) {
+    if (Math.hypot(d.cx - cam.e[0], d.cz - cam.e[2]) > 110) continue;
+    const L2 = lightAt(d.x, d.y, d.z), lt = [L2[0], L2[1]];
+    const f = d.m & 3, a1 = [DV[f][0], 0, DV[f][1]], s1 = [DV[(f + 1) % 4][0], 0, DV[(f + 1) % 4][1]];
+    const ax = [s1, UPV, a1];
+    rbox(o, [d.cx, d.y + .08, d.cz], ax, [.2, .08, .2], 3, lt);
+    if (d.id === SIGNAL) {
+      rbox(o, [d.cx, d.y + 1.1, d.cz], ax, [.06, 1.02, .06], 50, lt);
+      const hc = [d.cx + a1[0] * .06, d.y + 2.4, d.cz + a1[2] * .06];
+      rbox(o, hc, ax, [.23, .52, .12], 47, lt);
+      for (const [yo, tl, st] of [[.3, 44, 0], [0, 43, 1], [-.3, 42, 2]]) {
+        const on = d.st === st;
+        rbox(o, [hc[0] + a1[0] * .14, hc[1] + yo, hc[2] + a1[2] * .14], ax, [.1, .1, .03], on ? tl : 45, lt, on);
+        rbox(o, [hc[0] + a1[0] * .2, hc[1] + yo + .125, hc[2] + a1[2] * .2], ax, [.12, .015, .08], 47, lt);
+      }
+    } else {
+      const p = a1, q = s1, ax2 = [p, UPV, q];
+      for (let i = 0; i < 6; i++) rbox(o, [d.cx, d.y + .16 + .15 + i * .3, d.cz], ax2, [.06, .15, .06], i < 3 ? (i % 2 ? 47 : 46) : 50, lt);
+      rbox(o, [d.cx, d.y + 1.62, d.cz], ax2, [.34, .34, .02], 48, lt);
+      const blink = d.s.on && (Math.floor(devClock * 2.4) % 2);
+      for (const sd of [-1, 1]) {
+        const on = d.s.on && (sd > 0 ? blink : !blink);
+        rbox(o, [d.cx + p[0] * .17 * sd, d.y + 1.16, d.cz + p[2] * .17 * sd], ax2, [.075, .075, .07], on ? 42 : 45, lt, on);
+      }
+      rbox(o, [d.cx, d.y + 1.16, d.cz], ax2, [.24, .025, .03], 47, lt);
+      const an = d.s.ang, cs = Math.cos(an), sn = Math.sin(an);
+      const u = [p[0] * cs, sn, p[2] * cs], v = [-p[0] * sn, cs, -p[2] * sn];
+      const pv = [d.cx + q[0] * .12, d.y + .9, d.cz + q[2] * .12];
+      for (let i = 0; i < 8; i++) {
+        const r = .32 + i * .4;
+        rbox(o, [pv[0] + u[0] * r, pv[1] + u[1] * r, pv[2] + u[2] * r], [u, v, q], [.2, .05, .035], i % 2 ? 47 : 46, lt);
+      }
+      rbox(o, [pv[0] - u[0] * .2, pv[1] - u[1] * .2, pv[2] - u[2] * .2], [u, v, q], [.2, .09, .06], 47, lt);
+    }
+  }
+  if (!o.length) return;
+  gl.enable(gl.CULL_FACE);
+  gl.bindBuffer(gl.ARRAY_BUFFER, devBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW);
+  attribs();
+  gl.drawArrays(gl.TRIANGLES, 0, o.length / 8);
+  gl.disable(gl.CULL_FACE);
+}
+
 let frameNo = 0;
 function unloadFar(pcx, pcz) {
   const keep = trains.map(tr => { const p = pointAt(tr, tr.s); return [Math.floor(p[0]) >> 4, Math.floor(p[2]) >> 4]; });
@@ -2058,6 +2287,7 @@ function render() {
   }
   if (camMode && showSelf && c.dist > .8 && !P.ride) drawSelf();
   drawTrains();
+  drawDevices(c);
   if (hover && !ptrs.size) drawHover(hover);
 }
 
@@ -2065,7 +2295,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const paused = help.classList.contains("show");
-  if (!paused) { updateTrains(dt); tod = (tod + dt / DAY_LEN) % 1; }
+  if (!paused) { updateDevices(dt); updateTrains(dt); tod = (tod + dt / DAY_LEN) % 1; }
   update(dt);
   render();
   requestAnimationFrame(frame);
