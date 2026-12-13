@@ -700,6 +700,7 @@
       skin: "#dccbd6", eye: "#ff3b5c", hair: "#e9e6f4", brow: "#b8b2cc",
       stats: { power: 5, speed: 4, tech: 5, guard: 4 },
       move: "かげ わたり", moveDesc: "かげに きえて あいての うしろに あらわれる",
+      awakeLine: "おもしろい…… ここからが ほんとうの やみ だ！",
       bio: "どこから きたのか だれも しらない なぞの おうじゃ。つよい ものが あらわれると やみの なかから すがたを みせる。かてば その ちからを みとめて くれる という。",
       body: { spine: 54, neck: 9, head: 29, uArm: 35, fArm: 31, thigh: 49, shin: 47, foot: 19, shW: 56, hipW: 31, scale: 1 },
       bulk: 1.1,

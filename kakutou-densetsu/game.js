@@ -8,6 +8,7 @@
  *  STEP7: ステージ（stages.js）、アーケード（3にん かちぬき）、ふたりで たいせん（キーボード・タッチ・ゲームパッド）
  *  STEP8: ストーリー（アーケードの かいわ・エンディング: story.js）、おだい（わざの ミッション: trials.js）
  *  STEP9: 5にんめ テムル（つかみ わざ: m.grab → もちあげて たたきつける、ころがる いわ）
+ *  STEP12: ボスの だい2 けいたい（たいりょく はんぶん で「やみの かくせい」: つよく・はやく・ゲージ MAX・オーラ）
  *  STEP11: かちセリフ（けっか がめんで かった キャラが ひとこと: story.js の FighterStory.win）
  *  STEP10: ボス ノクス（アーケードの さいごに とうじょう。かつと つかえる。m.warp = あいての うしろに ワープ）
  */
@@ -1046,6 +1047,42 @@
     c.innerHTML = `<div class="st"><small>${easy ? "スーパー ボタン" : "↓↘→↓↘→ ＋ ボタン"} ・ SUPER ART</small><b>${m.name}</b><span>${f.ch.name}</span></div>`;
     void c.offsetWidth; c.classList.add("show");
   }
+  // ボスの かくせい: たいりょくが はんぶんを きると だい2 けいたい（1ラウンド 1かい）
+  function awakeLook(ch) {
+    return Object.assign({}, ch, { hair: "#c3b0ff", aura: "#ff2a6a", aura2: "#ffd0e0", eye: "#ffffff", skin: "#d2b6d4", brow: "#8a78c0" });
+  }
+  function awaken(g, f) {
+    f.awake = true; f.look = awakeLook(f.ch);
+    f.powMul *= 1.15; f.walkF *= 1.15; f.walkB *= 1.15; f.jumpX *= 1.1;
+    f.sg = SG_MAX; f.hp = Math.min(1000, f.hp + 120);
+    f.atk = null; f.rot = 0; f.vx = 0; f.setState("idle");
+    g.projs = g.projs.filter((p) => p.owner === f);
+    g.freeze = { f, t: 0, dur: 1.9 }; g.dim = 0.85; g.shake(20);
+    for (let i = 0; i < 40; i++) g.emit(f.x + (Math.random() - 0.5) * 120, Math.random() * 220, "dark", (Math.random() - 0.5) * 500);
+    const c = root.querySelector(".tr-cutin");
+    c.className = "tr-cutin awake " + (f === game.p1 ? "p1" : "p2");
+    c.style.setProperty("--bc", "#5a0a3a"); c.style.setProperty("--bc2", "#ff2a6a");
+    c.innerHTML = `<div class="st"><small>BOSS ・ だい2 けいたい</small><b>やみの かくせい</b><span>${f.ch.name}「${f.ch.awakeLine || "ここからが ほんとうの しょうぶ だ！"}」</span></div>`;
+    void c.offsetWidth; c.classList.add("show");
+    SFX.blip(55, 1.6, "sawtooth", 0.16, 0.6); SFX.noise(1.6, 200, 2400, 0.9, 0.4);
+    [196, 233, 277, 330, 392].forEach((q, i) => setTimeout(() => SFX.blip(q, 0.3, "square", 0.06, 1.5), 300 + i * 180));
+  }
+  // かくせい ちゅうの やみの オーラ（からだの うしろ）
+  function drawAwakeAura(f, g) {
+    const T = g.T;
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    const gr = ctx.createRadialGradient(0, -100, 10, 0, -100, 150);
+    gr.addColorStop(0, "rgba(255,42,106,.28)"); gr.addColorStop(0.55, "rgba(140,50,255,.18)"); gr.addColorStop(1, "rgba(80,0,160,0)");
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(0, -100, 95, 150, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 9; i++) {
+      const x = -60 + i * 15 + Math.sin(T * 3 + i) * 4, h = 120 + Math.sin(T * 7 + i * 1.9) * 30 + (i % 3) * 25, w = 14 + (i % 2) * 6;
+      ctx.fillStyle = i % 2 ? "rgba(255,42,106,.32)" : "rgba(155,77,255,.34)";
+      ctx.beginPath(); ctx.moveTo(x - w, 0);
+      ctx.quadraticCurveTo(x - w * 0.8 + Math.sin(T * 9 + i) * 8, -h * 0.55, x + Math.sin(T * 6 + i) * 10, -h - 40);
+      ctx.quadraticCurveTo(x + w * 0.8 + Math.sin(T * 8 + i) * 8, -h * 0.55, x + w, 0); ctx.fill();
+    }
+    ctx.restore();
+  }
   function showBanner(f, m, easy) {
     const b = root.querySelector(".tr-banner." + (f === game.p1 ? "p1" : "p2"));
     b.style.setProperty("--bc", f.ch.aura); b.style.setProperty("--bc2", f.ch.aura2);
@@ -1123,7 +1160,8 @@
       const py = S.pelvis.y - 18;
       ctx.translate(S.pelvis.x, py); ctx.rotate(f.rot); ctx.translate(-S.pelvis.x, -py);
     }
-    const S = R.draw(ctx, f.ch, f.pose, { time: g.T });
+    if (f.awake) drawAwakeAura(f, g);
+    const S = R.draw(ctx, f.look || f.ch, f.pose, { time: g.T });
     // ガード ちゅうは うすい たて（シールド）を だす
     if (f.state === "block" || (f.guard && (f.state === "crouch" || f.state === "idle" || (f.state === "walk" && f.label === "ガード")))) {
       f.gk = Math.min(1, (f.gk || 0) + 0.15);
@@ -1536,6 +1574,8 @@
         } else if (v.timer <= 0) {
           v.win = g.p1.hp > g.p2.hp ? 0 : g.p2.hp > g.p1.hp ? 1 : -1;
           go("timeup"); call("タイム オーバー", "round"); SFX.blip(330, 0.5, "square", 0.08, 0.5);
+        } else if (!g.freeze) {
+          for (const f of [g.p1, g.p2]) if (f.ch.boss && !f.awake && f.hp < 500 && FREE.includes(f.state) && f.y === 0) awaken(g, f);
         }
         break;
       }
@@ -1858,7 +1898,7 @@
       unTake(0, b1); if (g.duo) unTake(1, b2);
     } else {
       if (b1) g.btnLog.push(b1);
-      const in2 = g.duo ? (live ? readInput(1) : { x: 0, y: 0 }) : !vsOn ? cpuInput(g.cpuMode, g.p2, g.p1, in1, dt) : live ? cpuAI(g.p2, g.p1, g, dt, LEVELS[g.level]) : { x: 0, y: 0 };
+      const in2 = g.duo ? (live ? readInput(1) : { x: 0, y: 0 }) : !vsOn ? cpuInput(g.cpuMode, g.p2, g.p1, in1, dt) : live ? cpuAI(g.p2, g.p1, g, dt, LEVELS[Math.min(2, g.level + (g.p2.awake ? 1 : 0))]) : { x: 0, y: 0 };
       g.p1.update(dt, in1, g.p2, g, b1);
       g.p2.update(dt, in2, g.p1, g, g.duo ? b2 : in2.btn || null);
       resolveHit(g.p1, g.p2, g);
@@ -1918,6 +1958,10 @@
     const sh = g.shakeA;
     ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
     drawStage(g, g.freeze ? 0 : dt);
+    if (g.p1.awake || g.p2.awake) {
+      // かくせい ちゅうは ステージが あかく みゃくうつ
+      ctx.fillStyle = `rgba(120,0,50,${0.14 + Math.sin(g.T * 3) * 0.06})`; ctx.fillRect(-20, -20, W + 40, H + 40);
+    }
     drawDust(g);
     // うしろに いる ほうを さきに
     // こうげき している ほうを てまえに
