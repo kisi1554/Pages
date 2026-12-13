@@ -42,9 +42,21 @@
   #stages button:disabled { opacity: .35; }
   #stages button.done { border-color: #51cf66; }
   ruby rt { font-size: .5em; }
-  #zukan { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 12px; }
-  #zukan span { background: #333; border-radius: 8px; font-size: 22px; line-height: 38px; }
-  #zukan span.no { color: #666; font-size: 16px; }
+  #zukan { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 12px; }
+  #zukan button { font: inherit; background: #333; color: #fff; border: 0; border-radius: 8px; font-size: 22px;
+    min-height: 42px; padding: 0; cursor: pointer; }
+  #zukan button.no { color: #666; font-size: 16px; }
+  #zukan button.shake { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  #ovZukan { z-index: 11; }
+  #zc { width: min(340px, 82vw, 46vh); height: auto; aspect-ratio: 1; border-radius: 16px; border: 4px solid #fff;
+    background: #fff; touch-action: manipulation; animation: pop .35s ease-out; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  #zName { font-size: 34px; margin: 10px 0 2px; }
+  #zWhere { font-size: 15px; color: #bbb; margin-bottom: 10px; }
+  .zrow { display: flex; justify-content: center; align-items: center; gap: 10px; }
+  .zrow .big { min-width: 76px; white-space: nowrap; padding: 14px 18px; }
+  #zNo { font-size: 16px; color: #ffd43b; min-height: 24px; }
   #mText { white-space: pre-line; }
 </style>
 <!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
@@ -121,7 +133,21 @@
     <div id="stages"></div>
     <p style="margin:6px 0 4px">📖 かくしえ ずかん <b id="zCount"></b></p>
     <div id="zukan"></div>
+    <p id="zNo"></p>
     <button class="sub" id="bEasy">🛟 やさしい モード: オフ</button>
+  </div>
+</div>
+
+<div class="overlay" id="ovZukan" hidden>
+  <div class="panel">
+    <canvas id="zc" width="400" height="400"></canvas>
+    <h2 id="zName"></h2>
+    <p id="zWhere"></p>
+    <div class="zrow">
+      <button class="big" id="zPrev" aria-label="まえ">◀</button>
+      <button class="big" id="zClose">とじる</button>
+      <button class="big" id="zNext" aria-label="つぎ">▶</button>
+    </div>
   </div>
 </div>
 
@@ -213,7 +239,7 @@
     [["🎂", "ケーキ", "#fff0f6", "#ffc9c9", "🎈"], ["🍦", "ソフトクリーム", "#fff9db", "#ffd8a8", "🍓"], ["🍙", "おにぎり", "#ebfbee", "#c3fae8", "🍡"]]
   ];
   var hc = document.createElement("canvas"); hc.width = bc.width; hc.height = bc.height;
-  var hx = hc.getContext("2d"), hidden = null;
+  var hctx = hc.getContext("2d"), hidden = null;
   function hid(st, k) { return st + "-" + k; }
   function pickHidden(n) {
     var list = HIDDEN[n % HIDDEN.length], fresh = [];
@@ -221,8 +247,9 @@
     var pool = fresh.length ? fresh : [0, 1, 2], k = pool[(Math.random() * pool.length) | 0];
     return { st: n, k: k, e: list[k][0], name: list[k][1], sky: list[k][2], land: list[k][3], deco: list[k][4] };
   }
-  function renderHidden(h) {
-    var w = hc.width, ht = hc.height, top = TOP, ah = ROWS * CS;
+  function renderHidden(h, ctx, top) {
+    var hx = ctx || hctx, w = hc.width, ht = hc.height, ah = ROWS * CS;
+    if (top == null) top = TOP;
     hx.clearRect(0, 0, w, ht);
     var g = hx.createLinearGradient(0, top, 0, top + ah);
     g.addColorStop(0, h.sky); g.addColorStop(.72, h.sky); g.addColorStop(.72, h.land); g.addColorStop(1, h.land);
@@ -468,13 +495,54 @@
       b.onclick = function () { audio(); startStage(i); };
       box.appendChild(b);
     });
-    var z = $("zukan"); z.innerHTML = "";
+    var z = $("zukan"); z.innerHTML = ""; $("zNo").textContent = "";
     HIDDEN.forEach(function (list, si) { list.forEach(function (h, k) {
-      var sp = document.createElement("span"), got = save.found.indexOf(hid(si, k)) >= 0;
-      sp.textContent = got ? h[0] : "？"; sp.title = got ? h[1] : ""; if (!got) sp.className = "no"; z.appendChild(sp);
+      var bt = document.createElement("button"), got = save.found.indexOf(hid(si, k)) >= 0;
+      bt.textContent = got ? h[0] : "？"; bt.setAttribute("aria-label", got ? h[1] : "まだ");
+      if (!got) bt.className = "no";
+      bt.onclick = function () {
+        audio();
+        if (got) { openZukan(hid(si, k)); return; }
+        bt.className = "no"; void bt.offsetWidth; bt.className = "no shake"; beep(200, .12, "square", .06);
+        $("zNo").textContent = "まだ みつけて いないよ。" + STAGES[si].emoji + " " + (si + 1) + "「" + STAGES[si].name + "」で でるかも！";
+      };
+      z.appendChild(bt);
     }); });
     $("zCount").textContent = save.found.length + " / " + HIDDEN.length * 3;
   }
+  // ---------- ずかん: おおきく みる ----------
+  var zCur = null, zx = $("zc").getContext("2d");
+  function foundList() {
+    var a = [];
+    HIDDEN.forEach(function (list, si) { list.forEach(function (h, k) { if (save.found.indexOf(hid(si, k)) >= 0) a.push(hid(si, k)); }); });
+    return a;
+  }
+  function openZukan(id) {
+    zCur = id;
+    var p = id.split("-"), si = +p[0], k = +p[1], h = HIDDEN[si][k];
+    renderHidden({ e: h[0], name: h[1], sky: h[2], land: h[3], deco: h[4] }, zx, 0);
+    $("zName").textContent = h[0] + " " + h[1];
+    $("zWhere").textContent = STAGES[si].emoji + " " + (si + 1) + "「" + STAGES[si].name + "」で みつけたよ";
+    var c = $("zc"); c.style.animation = "none"; void c.offsetWidth; c.style.animation = "";
+    var n = foundList().length; $("zPrev").disabled = $("zNext").disabled = n < 2;
+    $("ovZukan").hidden = false;
+    jingle([659, 784, 1047]);
+  }
+  function stepZukan(d) {
+    var a = foundList(), i = a.indexOf(zCur);
+    if (a.length) openZukan(a[(i + d + a.length) % a.length]);
+  }
+  $("zPrev").onclick = function () { stepZukan(-1); };
+  $("zNext").onclick = function () { stepZukan(1); };
+  $("zClose").onclick = function () { $("ovZukan").hidden = true; };
+  $("ovZukan").addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
+  window.addEventListener("keydown", function (e) {
+    if ($("ovZukan").hidden) return;
+    if (e.key === "ArrowLeft") stepZukan(-1);
+    if (e.key === "ArrowRight") stepZukan(1);
+    if (e.key === "Escape") $("ovZukan").hidden = true;
+  });
+
   function easyLabel() { $("bEasy").textContent = "🛟 やさしい モード: " + (save.easy ? "オン" : "オフ"); $("bEasy").className = "sub" + (save.easy ? " on" : ""); }
   $("bEasy").onclick = function () { save.easy = !save.easy; store(); easyLabel(); };
   function soundLabel() { $("bSound").textContent = save.sound ? "🔊" : "🔇"; }
