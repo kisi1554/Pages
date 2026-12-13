@@ -232,6 +232,7 @@
       <li>🛤️ したの ならびの いちばん ひだりを おすと しゅるいが かわる（ブロック／いえ／でんしゃ）。せんろを ならべて でんしゃを おこう</li>
       <li>🚦 しんごうは でんしゃが とおると あか → きいろ → みどり。あかの まえで でんしゃは とまるよ。タップすると「とまれ」に できる</li>
       <li>💧 みずを おくと かこんだ ところに ひろがるよ。プールや いけを つくろう。みずの なかでは およげる（ジャンプで うく）。「こわす」で みずを タップすると ぬける</li>
+      <li>🌊 「ながれる みず」「ながれる マグマ」を おくと、そこから ながれだして ひくい ほうへ おちて いくよ。たきも つくれる。もとを こわすと ながれも きえる</li>
       <li>🔥 マグマは ひかって あたりを てらす。さわると「あちちっ！」で もとの ばしょに もどる。みずと ぶつかると かたまって いしに なるよ。ふじさんの てっぺんにも あるよ</li>
       <li>🚧 ふみきりは でんしゃが ちかづくと カンカン なって しゃだんきが おりる。せんろの そばに おこう</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
@@ -280,7 +281,7 @@ const AR = 8;              // テクスチャの だんの かず
 
 /* ===== ブロックの しゅるい ===== */
 const LAMP = 15, SNOW = 16, VOLC = 17, PLAT = 18, SIGN = 19, DOOR = 20, DOOR_TOP = 21,
-      STAIR_W = 22, STAIR_S = 23, LADDER = 24, RAIL = 25, FUMI = 26, SIGNAL = 27, ROAD = 28, WATER = 29, PTILE = 30, MAGMA = 31, TRAIN = 200;
+      STAIR_W = 22, STAIR_S = 23, LADDER = 24, RAIL = 25, FUMI = 26, SIGNAL = 27, ROAD = 28, WATER = 29, PTILE = 30, MAGMA = 31, TRAIN = 200, FLOW_W = 201, FLOW_M = 202;
 const WL = 20;             // うみ・みずうみの みずの たかさ
 const isStair = id => id === STAIR_W || id === STAIR_S;
 const B = {
@@ -314,12 +315,14 @@ const B = {
   29: { n: "みず", t: [51, 51, 51] },
   30: { n: "プールの タイル", t: [52, 52, 52] },
   31: { n: "マグマ", t: [53, 53, 53], glow: true },
-  200: { n: "でんしゃ" }
+  200: { n: "でんしゃ" },
+  201: { n: "ながれる みず", t: [51, 51, 51] },
+  202: { n: "ながれる マグマ", t: [53, 53, 53] }
 };
 const CATS = [
   { e: "🧱", n: "ブロック", items: [2, 3, 4, 5, 8, 6, 9, 10, 7, 11, 12, 13, 14, SNOW, VOLC, ROAD] },
   { e: "🏠", n: "いえ", items: [DOOR, STAIR_W, STAIR_S, LADDER, LAMP, 10, 8, 9, 11] },
-  { e: "💧", n: "みず・マグマ", items: [WATER, MAGMA, PTILE, VOLC, 5, 4, 11, LADDER, LAMP, STAIR_S] },
+  { e: "💧", n: "みず・マグマ", items: [WATER, FLOW_W, MAGMA, FLOW_M, PTILE, VOLC, 5, 4, 11, LADDER, LAMP, STAIR_S] },
   { e: "🚃", n: "でんしゃ", items: [RAIL, TRAIN, SIGNAL, FUMI, ROAD, PLAT, SIGN, LAMP, STAIR_S] }
 ];
 const SOLID = new Uint8Array(256);
@@ -827,12 +830,20 @@ function railFace(o, x, y, z) {
 
 /* ===== くかくの かたち（メッシュ） ===== */
 // みずの めん（となりが みず か かべ なら かかない。いちばん うえは すこし ひくく）
+// えきたいの たかさ（m: 16=もと、8=おちている、1〜7=もとからの きょり、0=とまっている）
+const LMAX = id => id === MAGMA ? 3 : 7;
+function liqH(id, m, up) {
+  if (up === id) return 1;
+  if (!m || (m & 24)) return .875;
+  return .875 * (1 - (m & 7) / (LMAX(id) + 1));
+}
 function waterFaces(o, x, y, z, id) {
   const liq = id || WATER, hot = liq === MAGMA;
-  const up = get(x, y + 1, z), ht = up === liq ? 1 : .875;
+  const up = get(x, y + 1, z), ht = liqH(liq, getM(x, y, z), up);
   for (const F of FACES) {
-    const nb = get(x + F.n[0], y + F.n[1], z + F.n[2]);
-    if (nb === liq || (hot && nb === WATER) || (isOpaque(nb) && F.n[1] <= 0) || (F.n[1] > 0 && isOpaque(up))) continue;
+    const nx = x + F.n[0], ny = y + F.n[1], nz = z + F.n[2], nb = get(nx, ny, nz);
+    if (nb === liq && (F.n[1] !== 0 || liqH(liq, getM(nx, ny, nz), get(nx, ny + 1, nz)) >= ht)) continue;
+    if ((hot && nb === WATER) || (isOpaque(nb) && F.n[1] <= 0) || (F.n[1] > 0 && isOpaque(up))) continue;
     const L2 = lightAt(x + F.n[0], y + F.n[1], z + F.n[2]);
     const vs = [];
     for (const c of CORN) {
@@ -908,6 +919,7 @@ function setB(x, y, z, id, m) {
     const cc = chunks[cz * NC + cx];
     if (cc && cc.lit) cc.stale = true;
   }
+  wakeAround(x, y, z);
 }
 
 /* ===== ちけい ===== */
@@ -1099,6 +1111,7 @@ function genChunk(cx, cz) {
   if (e) for (const [li, v] of e) {
     b[li] = v & 255;
     const m = v >> 8;
+    if (m && ((v & 255) === WATER || (v & 255) === MAGMA)) pendWake.push([X0 + (li & 15), li >> 8, Z0 + ((li >> 4) & 15)]);
     if (m || c.m) { if (!c.m) c.m = new Uint8Array(CV); c.m[li] = m; }
   }
   for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
@@ -1464,6 +1477,14 @@ function act(cx, cy, m) {
   }
   const tx = h.x + h.n[0], ty = h.y + h.n[1], tz = h.z + h.n[2];
   const cur = get(tx, ty, tz);
+  if (item === FLOW_W || item === FLOW_M) {
+    const liq = item === FLOW_W ? WATER : MAGMA;
+    if (cur !== 0 && cur !== WATER && cur !== MAGMA) { sfx.buzz(); return; }
+    setB(tx, ty, tz, liq, 16);
+    if (liq === MAGMA) sfx.lava(); else sfx.splash();
+    toast(liq === WATER ? "🌊 みずが ながれだしたよ！" : "🌋 マグマが ながれだしたよ！");
+    return;
+  }
   if (item === WATER || item === MAGMA) {
     let wy = ty;
     while (wy < H - 1 && get(tx, wy, tz) === item) wy++;   // みずの うえに もう1だん
@@ -1564,25 +1585,115 @@ function quench(cells) {
 }
 // つながった みずを ぬく（おおきすぎる ときは 1つだけ）
 function drainWater(x, y, z, id) {
-  const liq = id || WATER, nm = liq === MAGMA ? "🔥 マグマ" : "💧 みず";
+  const liq = id || WATER, nm = liq === MAGMA ? "🔥 マグマ" : "💧 みず", fl = getM(x, y, z) !== 0;
   const seen = new Set([x + "," + y + "," + z]), q = [[x, y, z]], out = [];
   let big = false;
   while (q.length) {
     const c = q.pop();
     out.push(c);
-    if (out.length > 1500) { big = true; break; }
+    if (out.length > (fl ? 6000 : 1500)) { big = true; break; }
     for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]) {
       const n = [c[0] + dx, c[1] + dy, c[2] + dz], key = n.join(",");
       if (seen.has(key)) continue;
       seen.add(key);
-      if (get(n[0], n[1], n[2]) === liq) q.push(n);
+      if (get(n[0], n[1], n[2]) === liq && (!fl || getM(n[0], n[1], n[2]))) q.push(n);
     }
   }
   if (big) { setB(x, y, z, 0); toast(nm + "を 1つ とったよ"); }
-  else { for (const c of out) setB(c[0], c[1], c[2], 0); toast(out.length > 1 ? nm + "を ぬいたよ" : nm + "を とったよ"); }
+  else { for (const c of out) (liq === WATER ? setL : setB)(c[0], c[1], c[2], 0); toast(out.length > 1 ? nm + "を ぬいたよ" : nm + "を とったよ"); }
   if (liq === MAGMA) sfx.lava(); else sfx.splash();
 }
 const inWater = (x, y, z) => get(Math.floor(x), Math.floor(y), Math.floor(z)) === WATER;
+
+/* ===== ながれる みず・マグマ ===== */
+// みずは 0.25びょう、マグマは 0.8びょう ごとに 1マスずつ ひろがる
+const flowQ = { [WATER]: new Set(), [MAGMA]: new Set() };
+const pendWake = [];
+let flowTW = 0, flowTM = 0, sizzleT = 0;
+const fkey = (x, y, z) => (y * D + z) * W + x;
+function wake(x, y, z) {
+  const id = get(x, y, z);
+  if ((id === WATER || id === MAGMA) && getM(x, y, z)) flowQ[id].add(fkey(x, y, z));
+}
+function wakeAround(x, y, z) { wake(x, y, z); for (const d of N6) wake(x + d[0], y + d[1], z + d[2]); }
+// みず（ひかりに かかわらない）は かるく かきかえる
+function setL(x, y, z, id, m) {
+  const old = get(x, y, z);
+  if (id === MAGMA || old === MAGMA || (id !== 0 && id !== WATER) || (old !== 0 && old !== WATER)) { setB(x, y, z, id, m); return; }
+  const c = chunkAt(x, z), lx = x & 15, lz = z & 15, li = lidx(lx, y, lz);
+  c.b[li] = id;
+  if (m || c.m) { if (!c.m) c.m = new Uint8Array(CV); c.m[li] = m || 0; }
+  if (id && y + 1 > c.maxY) c.maxY = y + 1;
+  const ci = c.cz * NC + c.cx;
+  let e = edits.get(ci);
+  if (!e) { e = new Map(); edits.set(ci, e); }
+  e.set(li, id | ((m || 0) << 8));
+  c.dirty = true;
+  if (lx === 0) dirtyC(c.cx - 1, c.cz); if (lx === 15) dirtyC(c.cx + 1, c.cz);
+  if (lz === 0) dirtyC(c.cx, c.cz - 1); if (lz === 15) dirtyC(c.cx, c.cz + 1);
+  wakeAround(x, y, z);
+}
+// みずと マグマが ぶつかった ところ（x,y,z の マグマ）を いしに する
+function meet(x, y, z) {
+  setB(x, y, z, VOLC);
+  if (sizzleT <= 0 && Math.hypot(x - P.x, z - P.z) < 30) { sfx.sizzle(); sizzleT = 1.2; }
+}
+const lvOf = m => (!m || (m & 24)) ? 0 : (m & 7);
+function flowStep(x, y, z) {
+  const id = get(x, y, z);
+  if (id !== WATER && id !== MAGMA) return;
+  let m = getM(x, y, z);
+  if (!m) return;
+  const other = id === WATER ? MAGMA : WATER, MAX = LMAX(id);
+  // ささえが なくなった ながれは きえる・ほそく なる
+  if (!(m & 16)) {
+    if (m & 8) {
+      if (get(x, y + 1, z) !== id) { setL(x, y, z, 0); return; }
+    } else {
+      let best = 99;
+      for (const d of DV) { const nx = x + d[0], nz = z + d[1]; if (get(nx, y, nz) === id) best = Math.min(best, lvOf(getM(nx, y, nz))); }
+      if (best + 1 > MAX) { setL(x, y, z, 0); return; }
+      if (best + 1 !== (m & 7)) { m = best + 1; setL(x, y, z, id, m); }
+    }
+  }
+  // ちがう えきたいと ぶつかったら いしに
+  for (const d of N6) {
+    const nx = x + d[0], ny = y + d[1], nz = z + d[2];
+    if (get(nx, ny, nz) !== other) continue;
+    if (id === MAGMA) { meet(x, y, z); return; }
+    meet(nx, ny, nz);
+  }
+  // したへ おちる
+  const below = get(x, y - 1, z);
+  if (below === 0 || (below === id && lvOf(getM(x, y - 1, z)) > 0)) { setL(x, y - 1, z, id, 8); return; }
+  if (below === id || below === other) return;
+  // よこへ ひろがる
+  const nd = lvOf(m) + 1;
+  if (nd > MAX) return;
+  for (const d of DV) {
+    const nx = x + d[0], nz = z + d[1], t = get(nx, y, nz);
+    if (t === 0) setL(nx, y, nz, id, nd);
+    else if (t === id) { const tm = getM(nx, y, nz); if (tm && !(tm & 24) && (tm & 7) > nd) setL(nx, y, nz, id, nd); }
+  }
+}
+function flowRun(id) {
+  const q = flowQ[id];
+  if (!q.size) return;
+  const list = [...q]; q.clear();
+  let n = 0;
+  for (const k of list) {
+    if (n++ > 700) { q.add(k); continue; }
+    const x = k % W, r = (k - x) / W, z = r % D, y = (r - z) / D;
+    flowStep(x, y, z);
+  }
+}
+function flowTick(dt) {
+  while (pendWake.length) { const c = pendWake.pop(); wake(c[0], c[1], c[2]); }
+  sizzleT -= dt;
+  flowTW += dt; flowTM += dt;
+  if (flowTW >= .25) { flowTW = 0; flowRun(WATER); }
+  if (flowTM >= .8) { flowTM = 0; flowRun(MAGMA); }
+}
 
 /* ===== おと（WebAudio の ごうせいおん） ===== */
 let actx = null, soundOn = true;
@@ -1687,6 +1798,16 @@ function icon(id) {
     g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
     g.drawImage(atlas, tsx(tt), tsy(tt), 16, 16, 0, 0, 16, 16);
     if (dark) { g.fillStyle = "rgba(0,0,0," + dark + ")"; g.globalCompositeOperation = "source-atop"; g.fillRect(0, 0, 16, 16); g.globalCompositeOperation = "source-over"; }
+  }
+  if (id === FLOW_W || id === FLOW_M) {
+    // ながれる しるし（したむきの やじるし）
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.lineWidth = 9; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#fff";
+    g.beginPath(); g.moveTo(48, 24); g.bezierCurveTo(70, 36, 30, 52, 48, 70); g.stroke();
+    g.beginPath(); g.moveTo(34, 60); g.lineTo(48, 74); g.lineTo(62, 60); g.stroke();
+    g.lineWidth = 4; g.strokeStyle = id === FLOW_W ? "#1c6fd0" : "#c2410c";
+    g.beginPath(); g.moveTo(48, 24); g.bezierCurveTo(70, 36, 30, 52, 48, 70); g.stroke();
+    g.beginPath(); g.moveTo(34, 60); g.lineTo(48, 74); g.lineTo(62, 60); g.stroke();
   }
   return c;
 }
@@ -2495,7 +2616,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const paused = help.classList.contains("show");
-  if (!paused) { updateDevices(dt); updateTrains(dt); tod = (tod + dt / DAY_LEN) % 1; }
+  if (!paused) { flowTick(dt); updateDevices(dt); updateTrains(dt); tod = (tod + dt / DAY_LEN) % 1; }
   update(dt);
   render();
   requestAnimationFrame(frame);
