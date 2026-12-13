@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>つぶつぶ ブロックくずし</title>
+<meta name="description" content="ちいさな つぶつぶ ブロックが 1600こ！ ボールで ほりすすんで、えを くずしまくろう。">
+<meta name="theme-color" content="#1c1c1c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🟨</text></svg>">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #111; color: #fff; overflow: hidden;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "BIZ UDPGothic", sans-serif;
+    -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; align-items: center; }
+  #hud { width: 100%; max-width: 640px; display: flex; align-items: center; gap: 5px;
+    padding: max(6px, env(safe-area-inset-top)) 6px 6px; font-size: 15px; font-weight: bold; }
+  #hud .grow { flex: 1; }
+  #hud button { font: inherit; font-size: 20px; min-width: 44px; min-height: 44px; border: 0; border-radius: 12px;
+    background: #333; color: #fff; cursor: pointer; }
+  .pill { background: #2a2a2a; border-radius: 999px; padding: 6px 9px; white-space: nowrap; }
+  #wrap { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0;
+    padding-bottom: env(safe-area-inset-bottom); }
+  canvas { display: block; touch-action: none; background: #1c1c1c; border-radius: 6px; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.72); z-index: 10; padding: 16px; }
+  .overlay[hidden] { display: none; }
+  .panel { background: #262626; border: 4px solid #ffd43b; border-radius: 24px; padding: 22px 20px;
+    max-width: 460px; width: 100%; text-align: center; max-height: 100%; overflow: auto; }
+  .panel h1 { font-size: 28px; color: #ffd43b; margin-bottom: 8px; }
+  .panel h2 { font-size: 30px; margin-bottom: 10px; }
+  .panel p { font-size: 17px; line-height: 1.7; margin-bottom: 12px; }
+  .big { font: inherit; font-size: 24px; font-weight: bold; border: 0; border-radius: 18px; padding: 14px 26px;
+    background: #ffd43b; color: #222; cursor: pointer; min-height: 60px; margin: 6px; }
+  .sub { font: inherit; font-size: 17px; border: 0; border-radius: 14px; padding: 10px 16px; min-height: 48px;
+    background: #3a3a3a; color: #fff; cursor: pointer; margin: 4px; }
+  .sub.on { background: #51cf66; color: #111; font-weight: bold; }
+  #stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  #stages button { font: inherit; font-size: 28px; min-height: 64px; border-radius: 14px; border: 3px solid #444;
+    background: #333; color: #fff; cursor: pointer; position: relative; }
+  #stages button small { display: block; font-size: 11px; }
+  #stages button:disabled { opacity: .35; }
+  #stages button.done { border-color: #51cf66; }
+  ruby rt { font-size: .5em; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<div id="hud">
+  <span class="pill" id="hStage">1</span>
+  <span class="pill" id="hLife">❤️❤️❤️</span>
+  <span class="grow"></span>
+  <span class="pill" id="hLeft">のこり 100%</span>
+  <span class="pill" id="hBalls">⚪×1</span>
+  <button id="bSound" aria-label="おと">🔊</button>
+  <button id="bMenu" aria-label="メニュー">☰</button>
+</div>
+<div id="wrap"><canvas id="cv" width="400" height="640"></canvas></div>
+
+<div class="overlay" id="ovTitle">
+  <div class="panel">
+    <h1>🟨 つぶつぶ ブロックくずし</h1>
+    <p>ちいさな ブロックが <b>1600こ</b>！<br>ゆびで パドルを うごかして、ボールで ほりすすもう。<br>
+      ボールは 3こ こわすと はねかえるよ。<br>
+      <b>✖3</b> を とると ボールが ふえるよ。</p>
+    <div id="stages"></div>
+    <button class="sub" id="bEasy">🛟 やさしい モード: オフ</button>
+  </div>
+</div>
+
+<div class="overlay" id="ovMsg" hidden>
+  <div class="panel">
+    <h2 id="mTitle">クリア！</h2>
+    <p id="mText"></p>
+    <button class="big" id="mBtn">つぎへ ▶</button><br>
+    <button class="sub" id="mBack">ステージ えらび</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var W = 400, H = 640, COLS = 40, ROWS = 40, CS = 10, TOP = 16;
+  var DRILL = 3, PADDLE_Y = 590, BALL_R = 3.2, MAX_BALLS = 300;
+  var cv = document.getElementById("cv"), cx = cv.getContext("2d");
+  var bc = document.createElement("canvas"); bc.width = W; bc.height = TOP + ROWS * CS;
+  var bx = bc.getContext("2d");
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- ほぞん ----------
+  var save = { cleared: 0, easy: false, sound: true };
+  try { var s = JSON.parse(localStorage.getItem("tsubutsubu-kuzushi") || "null"); if (s) { for (var k in s) save[k] = s[k]; } } catch (e) {}
+  function store() { try { localStorage.setItem("tsubutsubu-kuzushi", JSON.stringify(save)); } catch (e) {} }
+
+  // ---------- ステージ（え） ----------
+  function circ(u, v, x, y, r) { return (u - x) * (u - x) + (v - y) * (v - y) <= r * r; }
+  var STAGES = [
+    { name: "きいろ", emoji: "🟨", f: function () { return "#ffd43b"; } },
+    { name: "ハート", emoji: "❤️", f: function (u, v) {
+      var x = (u - 0.5) * 2.7, y = (0.42 - v) * 2.7, a = x * x + y * y - 1;
+      return a * a * a - x * x * y * y * y <= 0 ? "#ff4d7a" : "#ffd6e2"; } },
+    { name: "にこにこ", emoji: "😊", f: function (u, v) {
+      if (!circ(u, v, .5, .5, .44)) return "#74c0fc";
+      if (circ(u, v, .36, .4, .06) || circ(u, v, .64, .4, .06)) return "#343a40";
+      var d = Math.hypot(u - .5, v - .5);
+      if (v > .55 && d > .22 && d < .29) return "#e8590c";
+      if (circ(u, v, .27, .58, .06) || circ(u, v, .73, .58, .06)) return "#ff8fab";
+      return "#ffd43b"; } },
+    { name: "ふじさん", emoji: "🗻", f: function (u, v) {
+      if (circ(u, v, .82, .16, .08)) return "#fa5252";
+      if (v > .3 && Math.abs(u - .5) < (v - .3) * 0.95) return v < .46 + Math.sin(u * 40) * .02 ? "#ffffff" : "#3b5bdb";
+      if (v > .9) return "#40c057";
+      return "#a5d8ff"; } },
+    { name: "にじ", emoji: "🌈", f: function (u, v) {
+      var d = Math.hypot(u - .5, v - .95), cs = ["#fa5252", "#fd7e14", "#fcc419", "#51cf66", "#339af0", "#5c7cfa", "#9775fa"];
+      var i = Math.floor((.62 - d) / .06);
+      if (v < .95 && i >= 0 && i < 7) return cs[i];
+      if (circ(u, v, .2, .2, .08) || circ(u, v, .3, .18, .1) || circ(u, v, .4, .22, .07)) return "#ffffff";
+      return "#d0ebff"; } },
+    { name: "でんしゃ", emoji: "🚃", f: function (u, v) {
+      if (v > .86) return (Math.floor(u * 20) % 3 === 0 && v < .9) ? "#868e96" : "#ced4da";
+      if (circ(u, v, .25, .8, .06) || circ(u, v, .75, .8, .06)) return "#343a40";
+      if (u > .08 && u < .92 && v > .32 && v < .78) {
+        if (v > .4 && v < .55 && ((u > .14 && u < .3) || (u > .38 && u < .62) || (u > .7 && u < .86))) return "#e7f5ff";
+        if (v > .62 && v < .67) return "#ffd43b";
+        return "#2f9e44"; }
+      if (u > .45 && u < .55 && v > .18 && v < .32) return "#495057";
+      return "#fff3bf"; } },
+    { name: "すいか", emoji: "🍉", f: function (u, v) {
+      var d = Math.hypot(u - .5, v - .25);
+      if (v < .25 || d > .5) return "#fff9db";
+      if (d > .44) return "#2b8a3e";
+      if (d > .4) return "#b2f2bb";
+      var a = Math.atan2(v - .25, u - .5), k = Math.round(a * 6), r = Math.round(d * 10);
+      if (r >= 1 && r <= 3 && Math.abs(a * 6 - k) < .2 && Math.abs(d * 10 - r) < .25 && (k + r) % 2) return "#212529";
+      return "#ff6b6b"; } },
+    { name: "うちゅう", emoji: "🪐", f: function (u, v) {
+      var x = u - .5, y = v - .5, rx = x * .95 + y * .3, ry = -x * .3 + y * .95;
+      var e = (rx * rx) / (.42 * .42) + (ry * ry) / (.1 * .1);
+      if (circ(u, v, .5, .5, .2)) return ry > 0 || e > 1 ? (Math.floor(v * 30) % 3 ? "#f08c00" : "#ffa94d") : "#ffe066";
+      if (e > .7 && e < 1) return "#ffe066";
+      return ((u * 37 + v * 91) * 13 % 1) < .04 ? "#ffffff" : "#364fc7"; } }
+  ];
+
+  // ---------- じょうたい ----------
+  var grid = new Uint8Array(COLS * ROWS), colors = [], total = 0, left = 0;
+  var stage = 0, lives = 3, balls = [], items = [], parts = [], state = "title";
+  var paddle = { x: W / 2, w: 72, wideT: 0 }, fireT = 0, held = true, pointerX = null, clearing = 0;
+
+  function cellXY(i) { return [i % COLS, (i / COLS) | 0]; }
+  function drawCell(c, r) {
+    var i = r * COLS + c, x = c * CS, y = TOP + r * CS;
+    bx.clearRect(x, y, CS, CS);
+    if (grid[i]) { bx.fillStyle = colors[i]; bx.fillRect(x + 1, y + 1, CS - 2, CS - 2); }
+  }
+  function buildStage(n) {
+    var st = STAGES[n % STAGES.length];
+    bx.clearRect(0, 0, bc.width, bc.height);
+    total = 0;
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) {
+      var i = r * COLS + c;
+      colors[i] = st.f((c + .5) / COLS, (r + .5) / ROWS);
+      grid[i] = 1; total++; drawCell(c, r);
+    }
+    left = total;
+  }
+  function speed() { return (save.easy ? 300 : 360) + Math.min(stage, 10) * 12; }
+  function newHeldBall() { balls = [{ x: paddle.x, y: PADDLE_Y - BALL_R - 1, vx: 0, vy: 0, h: 0 }]; held = true; }
+  function startStage(n) {
+    stage = n; lives = 3; items = []; parts = []; fireT = 0; paddle.wideT = 0; clearing = 0;
+    buildStage(n); newHeldBall(); state = "play";
+    $("ovTitle").hidden = true; $("ovMsg").hidden = true; hud();
+  }
+  function launch() {
+    if (!held) return; held = false;
+    var sp = speed(), a = -Math.PI / 2 + (Math.random() - .5) * .5;
+    balls.forEach(function (b) { b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp; });
+    beep(660, .06, "triangle", .12);
+  }
+
+  // ---------- おと ----------
+  var ac = null, lastTick = 0;
+  function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+    if (ac && ac.state === "suspended") ac.resume(); }
+  function beep(f, d, type, vol) {
+    if (!save.sound || !ac) return;
+    var t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || "square"; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(vol || .05, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + .02);
+  }
+  function tick(r) { var n = performance.now(); if (n - lastTick < 28) return; lastTick = n; beep(1400 - r * 18, .04, "square", .035); }
+  function jingle(ns) { ns.forEach(function (f, i) { setTimeout(function () { beep(f, .18, "triangle", .14); }, i * 110); }); }
+
+  // ---------- こわす ----------
+  function breakCell(i, b) {
+    if (!grid[i]) return false;
+    grid[i] = 0; left--;
+    var p = cellXY(i); drawCell(p[0], p[1]); tick(p[1]);
+    if (parts.length < 400) parts.push({ x: p[0] * CS + 5, y: TOP + p[1] * CS + 5, vx: (Math.random() - .5) * 80,
+      vy: -Math.random() * 60, t: .5, c: colors[i] });
+    var chance = save.easy ? 90 : 130;
+    if (Math.random() * chance < 1 && items.length < 6) {
+      var kinds = ["x3", "x3", "x3", "wide", "fire"];
+      items.push({ x: p[0] * CS + 5, y: TOP + p[1] * CS + 5, k: kinds[(Math.random() * kinds.length) | 0] });
+    }
+    return true;
+  }
+  function cellAt(x, y) {
+    var c = Math.floor(x / CS), r = Math.floor((y - TOP) / CS);
+    if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return -1;
+    var i = r * COLS + c; return grid[i] ? i : -1;
+  }
+  function hitAround(x, y) {
+    var pts = [[x - BALL_R, y], [x + BALL_R, y], [x, y - BALL_R], [x, y + BALL_R]];
+    for (var k = 0; k < 4; k++) { var i = cellAt(pts[k][0], pts[k][1]); if (i >= 0) return i; }
+    return -1;
+  }
+
+  // ---------- うごき ----------
+  function stepBall(b, dt) {
+    var dist = Math.hypot(b.vx, b.vy) * dt, n = Math.max(1, Math.ceil(dist / 3)), sx = b.vx * dt / n, sy = b.vy * dt / n;
+    for (var s = 0; s < n; s++) {
+      var nx = b.x + sx, i = hitAround(nx, b.y);
+      if (i >= 0) { breakCell(i, b); if (fireT <= 0 && ++b.h % DRILL === 0) { b.vx = -b.vx; sx = -sx; nx = b.x; } }
+      b.x = nx;
+      var ny = b.y + sy; i = hitAround(b.x, ny);
+      if (i >= 0) { breakCell(i, b); if (fireT <= 0 && ++b.h % DRILL === 0) { b.vy = -b.vy; sy = -sy; ny = b.y; } }
+      b.y = ny;
+      if (b.x < BALL_R) { b.x = BALL_R; b.vx = Math.abs(b.vx); sx = Math.abs(sx); }
+      if (b.x > W - BALL_R) { b.x = W - BALL_R; b.vx = -Math.abs(b.vx); sx = -Math.abs(sx); }
+      if (b.y < BALL_R + 4) { b.y = BALL_R + 4; b.vy = Math.abs(b.vy); sy = Math.abs(sy); }
+      // パドル
+      var pw = paddleW();
+      if (b.vy > 0 && b.y + BALL_R >= PADDLE_Y && b.y - BALL_R <= PADDLE_Y + 10 && Math.abs(b.x - paddle.x) <= pw / 2 + BALL_R) {
+        var off = Math.max(-1, Math.min(1, (b.x - paddle.x) / (pw / 2))), a = off * 1.05, sp = speed();
+        b.vx = Math.sin(a) * sp; b.vy = -Math.cos(a) * sp; b.y = PADDLE_Y - BALL_R;
+        sx = b.vx * dt / n; sy = b.vy * dt / n;
+        if (balls.length < 20) beep(440, .05, "triangle", .08);
+      }
+      if (save.easy && b.vy > 0 && b.y > H - 16) { b.vy = -Math.abs(b.vy); sy = -Math.abs(sy); }
+    }
+    // まっすぐ よこ ばかりに ならないように
+    if (Math.abs(b.vy) < 40) { b.vy = (b.vy < 0 ? -1 : 1) * 60; }
+  }
+  function paddleW() { return (save.easy ? 96 : 72) * (paddle.wideT > 0 ? 1.6 : 1); }
+
+  function takeItem(k) {
+    if (k === "x3") {
+      var add = [];
+      balls.forEach(function (b) {
+        for (var j = 0; j < 2 && balls.length + add.length < MAX_BALLS; j++) {
+          var a = Math.atan2(b.vy, b.vx) + (j ? .45 : -.45), sp = Math.hypot(b.vx, b.vy) || speed();
+          add.push({ h: 0, x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp });
+        }
+      });
+      balls = balls.concat(add); jingle([660, 880, 1100]);
+    } else if (k === "wide") { paddle.wideT = 12; jingle([523, 659]); }
+    else if (k === "fire") { fireT = 6; jingle([784, 988, 784]); }
+  }
+
+  var last = 0;
+  function loop(t) {
+    var dt = Math.min(.033, (t - last) / 1000 || 0); last = t;
+    if (state === "play") update(dt);
+    draw(); requestAnimationFrame(loop);
+  }
+  function update(dt) {
+    var pw = paddleW();
+    if (pointerX != null) paddle.x += (pointerX - paddle.x) * Math.min(1, dt * 25);
+    paddle.x = Math.max(pw / 2, Math.min(W - pw / 2, paddle.x));
+    if (paddle.wideT > 0) paddle.wideT -= dt;
+    if (fireT > 0) fireT -= dt;
+    if (held) { balls[0].x = paddle.x; balls[0].y = PADDLE_Y - BALL_R - 1; }
+    else {
+      balls.forEach(function (b) { stepBall(b, dt); });
+      balls = balls.filter(function (b) { return b.y < H + 10; });
+      if (!balls.length) {
+        lives--; beep(220, .3, "sawtooth", .1);
+        if (lives <= 0) { state = "over"; showMsg("ざんねん…", "のこり " + pct() + "% だった！ もういちど やってみよう。", "もういちど ↻"); }
+        else newHeldBall();
+      }
+    }
+    items.forEach(function (it) { it.y += 130 * dt;
+      if (it.y > PADDLE_Y - 8 && it.y < PADDLE_Y + 14 && Math.abs(it.x - paddle.x) < pw / 2 + 10) { it.got = 1; takeItem(it.k); } });
+    items = items.filter(function (it) { return !it.got && it.y < H + 20; });
+    parts.forEach(function (p) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.t -= dt; });
+    parts = parts.filter(function (p) { return p.t > 0; });
+    // のこり すこしで ぜんぶ くずれる
+    if (left <= total * .02 && state === "play") { state = "clear"; clearing = 0; jingle([523, 659, 784, 1047]); }
+    hud();
+  }
+  // クリアえんしゅつ: のこりが ぱらぱら おちる
+  function updateClear(dt) {
+    clearing += dt;
+    for (var k = 0; k < 12; k++) {
+      var idx = -1; for (var i = 0; i < grid.length; i++) if (grid[i]) { idx = i; break; }
+      if (idx < 0) break; breakCell(idx);
+    }
+    if (left <= 0 && clearing > 1.2) {
+      state = "done";
+      if (stage + 1 > save.cleared) { save.cleared = stage + 1; store(); }
+      showMsg("クリア！ " + STAGES[stage % STAGES.length].emoji, "ブロック " + total + "こ ぜんぶ くずしたよ！", stage + 1 < STAGES.length ? "つぎへ ▶" : "さいしょから ▶");
+      buildStages();
+    }
+  }
+
+  function draw() {
+    if (state === "clear") updateClear(1 / 60);
+    cx.fillStyle = "#1c1c1c"; cx.fillRect(0, 0, W, H);
+    cx.fillStyle = "#ff7a59"; cx.fillRect(0, 0, W, 3);
+    cx.drawImage(bc, 0, 0);
+    // アイテム
+    items.forEach(function (it) {
+      var col = it.k === "x3" ? "#51cf66" : it.k === "wide" ? "#339af0" : "#ff6b6b";
+      cx.fillStyle = col; roundRect(it.x - 16, it.y - 10, 32, 20, 8); cx.fill();
+      cx.fillStyle = "#fff"; cx.font = "bold 13px sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle";
+      cx.fillText(it.k === "x3" ? "✖3" : it.k === "wide" ? "↔" : "🔥", it.x, it.y + 1);
+    });
+    parts.forEach(function (p) { cx.globalAlpha = Math.max(0, p.t * 2); cx.fillStyle = p.c; cx.fillRect(p.x - 2, p.y - 2, 4, 4); });
+    cx.globalAlpha = 1;
+    // パドル
+    var pw = paddleW();
+    cx.fillStyle = paddle.wideT > 0 ? "#74c0fc" : "#ff7a59";
+    cx.fillRect(paddle.x - pw / 2, PADDLE_Y, pw, 9);
+    if (save.easy) { cx.fillStyle = "rgba(81,207,102,.5)"; cx.fillRect(0, H - 6, W, 4); }
+    // ボール
+    cx.fillStyle = fireT > 0 ? "#ffa94d" : "#ffffff";
+    cx.beginPath();
+    balls.forEach(function (b) { cx.moveTo(b.x + BALL_R, b.y); cx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2); });
+    cx.fill();
+    if (state === "play" && held) {
+      cx.fillStyle = "rgba(255,255,255,.85)"; cx.font = "bold 22px sans-serif"; cx.textAlign = "center";
+      cx.fillText("タップで はっしゃ！", W / 2, 520);
+    }
+  }
+  function roundRect(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r);
+    cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+
+  // ---------- がめん ----------
+  function pct() { return Math.max(left > 0 ? 1 : 0, Math.round(left / total * 100)); }
+  var lastHud = "";
+  function hud() {
+    var s = [stage + 1, lives, pct(), balls.length].join(",");
+    if (s === lastHud) return; lastHud = s;
+    $("hStage").textContent = STAGES[stage % STAGES.length].emoji + " " + (stage + 1);
+    $("hLife").textContent = save.easy ? "🛟" : "❤️".repeat(Math.max(0, lives));
+    $("hLeft").textContent = "🧱" + pct() + "%";
+    $("hBalls").textContent = "⚪×" + balls.length;
+  }
+  function showMsg(t, p, btn) { $("mTitle").textContent = t; $("mText").textContent = p; $("mBtn").textContent = btn; $("ovMsg").hidden = false; }
+  $("mBtn").onclick = function () { audio(); startStage(state === "over" ? stage : (stage + 1) % STAGES.length); };
+  $("mBack").onclick = function () { $("ovMsg").hidden = true; openTitle(); };
+  $("bMenu").onclick = function () { openTitle(); };
+  function openTitle() { state = "title"; buildStages(); $("ovTitle").hidden = false; }
+  function buildStages() {
+    var box = $("stages"); box.innerHTML = "";
+    STAGES.forEach(function (st, i) {
+      var b = document.createElement("button");
+      b.innerHTML = st.emoji + "<small>" + (i + 1) + " " + st.name + "</small>";
+      b.disabled = i > save.cleared; if (i < save.cleared) b.className = "done";
+      b.onclick = function () { audio(); startStage(i); };
+      box.appendChild(b);
+    });
+  }
+  function easyLabel() { $("bEasy").textContent = "🛟 やさしい モード: " + (save.easy ? "オン" : "オフ"); $("bEasy").className = "sub" + (save.easy ? " on" : ""); }
+  $("bEasy").onclick = function () { save.easy = !save.easy; store(); easyLabel(); };
+  function soundLabel() { $("bSound").textContent = save.sound ? "🔊" : "🔇"; }
+  $("bSound").onclick = function () { save.sound = !save.sound; store(); soundLabel(); audio(); };
+
+  // ---------- そうさ ----------
+  function toX(e) { var r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width * W; }
+  cv.addEventListener("pointerdown", function (e) { audio(); pointerX = toX(e); if (state === "play") launch(); e.preventDefault(); });
+  cv.addEventListener("pointermove", function (e) { pointerX = toX(e); });
+  window.addEventListener("keydown", function (e) {
+    if (state !== "play") return;
+    if (e.key === "ArrowLeft") pointerX = Math.max(0, (pointerX == null ? paddle.x : pointerX) - 40);
+    if (e.key === "ArrowRight") pointerX = Math.min(W, (pointerX == null ? paddle.x : pointerX) + 40);
+    if (e.key === " " || e.key === "ArrowUp") { audio(); launch(); }
+  });
+
+  function fit() {
+    var wrap = $("wrap"), aw = wrap.clientWidth - 8, ah = wrap.clientHeight - 8, s = Math.min(aw / W, ah / H);
+    cv.style.width = Math.floor(W * s) + "px"; cv.style.height = Math.floor(H * s) + "px";
+  }
+  window.addEventListener("resize", fit);
+  fit(); soundLabel(); easyLabel(); buildStages(); buildStage(0); newHeldBall(); hud();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
