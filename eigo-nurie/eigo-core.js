@@ -449,8 +449,36 @@ queen|queen|👸|じょおうさま|thing
   EC.setup = function (o) {
     ST = EC.store(o.app);
     EC.app = o.app;
+    if (o.app !== "eigo-hiroba") EC.hubLog(o.app, -1);
     return ST;
   };
+
+  /* ---------- えいご ひろば（きょうつうの きろく） ----------
+   * どの アプリで あそんだかを localStorage "eigo-hiroba:log" に ためる。
+   * { a: アプリ, d: "YYYY-MM-DD", s: ほし（-1 は ひらいただけ）, t: じこく }
+   * けっかの モーダル（stars つき）が でると じどうで きろくする。 */
+  const HUB = "eigo-hiroba:log";
+  EC.today = function (dt) {
+    const d = dt || new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  };
+  EC.hubRead = function () {
+    try { const a = JSON.parse(localStorage.getItem(HUB) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  };
+  EC.hubLog = function (app, stars) {
+    if (!app) return;
+    try {
+      const a = EC.hubRead(), d = EC.today();
+      if (stars < 0 && a.some((x) => x.a === app && x.d === d)) return;   // ひらいただけは 1にち 1かい
+      a.push({ a: app, d, s: stars, t: Date.now() });
+      localStorage.setItem(HUB, JSON.stringify(a.slice(-3000)));
+    } catch (e) { /* */ }
+  };
+  // ひろばから きた ときは「←」で ひろばへ もどる
+  function backHref() {
+    try { if (sessionStorage.getItem("eigo-from") === "hiroba" && EC.app !== "eigo-hiroba") return "../eigo-hiroba/"; } catch (e) { /* */ }
+    return "../";
+  }
   function refreshToggles() {
     EC.$$(".ec-sound").forEach((b) => { b.textContent = EC.soundOn() ? "🔊" : "🔇"; b.setAttribute("aria-pressed", EC.soundOn()); });
     EC.$$(".ec-slow").forEach((b) => { b.textContent = EC.slowOn() ? "🐢" : "🐇"; b.setAttribute("aria-pressed", EC.slowOn()); });
@@ -468,7 +496,7 @@ queen|queen|👸|じょおうさま|thing
     const bar = EC.el("div", "ec-top");
     let b;
     if (typeof back === "function") b = EC.btn("ec-round ec-back", "←", back);
-    else { b = EC.el("a", "ec-round ec-back", "←"); b.href = "../"; }
+    else { b = EC.el("a", "ec-round ec-back", "←"); b.href = backHref(); }
     b.setAttribute("aria-label", "もどる");
     bar.appendChild(b);
     bar.appendChild(EC.el("div", "ec-title", title));
@@ -521,6 +549,7 @@ queen|queen|👸|じょおうさま|thing
    * おわりの まど。o: { emoji, title, stars, html, buttons: [{ label, cls, fn }] }
    */
   EC.modal = function (o) {
+    if (o.stars != null && !o.noLog) EC.hubLog(EC.app, o.stars);
     const ov = EC.el("div", "ec-overlay");
     const box = EC.el("div", "ec-modal");
     box.innerHTML = (o.emoji ? `<div class="ec-m-emoji">${o.emoji}</div>` : "") +
