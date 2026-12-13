@@ -8,6 +8,7 @@
  *  STEP7: ステージ（stages.js）、アーケード（3にん かちぬき）、ふたりで たいせん（キーボード・タッチ・ゲームパッド）
  *  STEP8: ストーリー（アーケードの かいわ・エンディング: story.js）、おだい（わざの ミッション: trials.js）
  *  STEP9: 5にんめ テムル（つかみ わざ: m.grab → もちあげて たたきつける、ころがる いわ）
+ *  STEP13: BGM（bgm.js）と ド派手 えんしゅつ（しょうげきは・カメラ ズーム・しゅうちゅうせん・フラッシュ・いなずま）
  *  STEP12: ボスの だい2 けいたい（たいりょく はんぶん で「やみの かくせい」: つよく・はやく・ゲージ MAX・オーラ）
  *  STEP11: かちセリフ（けっか がめんで かった キャラが ひとこと: story.js の FighterStory.win）
  *  STEP10: ボス ノクス（アーケードの さいごに とうじょう。かつと つかえる。m.warp = あいての うしろに ワープ）
@@ -661,6 +662,7 @@
       // かべぎわ では こうげき した ほうが はねかえる
       if (Math.abs(def.x) > STAGE - 30) att.pv = -dirx * m.push * 0.7;
       g.spark(sx, sy, "hit", m.str, att.ch);
+      hitBoom(g, sx, sy, att, m);
       g.popup(def, String(dmg), m.sp ? att.ch.aura2 : "#fff");
       g.shake(m.str === "H" ? 9 : m.str === "M" ? 5 : 3);
       const base = m.str === "H" ? 90 : m.str === "M" ? 130 : 180;
@@ -889,6 +891,7 @@
         <button class="tr-back">← もどる</button>
         <button class="tr-wazab" aria-pressed="false">📜 わざ</button>
         <button class="tr-gear" aria-label="せってい">⚙ せってい</button>
+        <button class="tr-bgm" aria-label="BGM オン・オフ">🎵</button>
         <div class="tr-opts">
           <label>あいて の うごき</label>
           <div class="tr-seg"></div>
@@ -931,6 +934,10 @@
     document.body.appendChild(root);
     cv = root.querySelector(".tr-cv"); ctx = cv.getContext("2d");
     root.querySelector(".tr-back").onclick = () => Training.stop();
+    const bgmB = root.querySelector(".tr-bgm");
+    const syncBgm = () => { const o = window.BGM && BGM.on; bgmB.classList.toggle("off", !o); bgmB.setAttribute("aria-pressed", o ? "true" : "false"); };
+    bgmB.onclick = () => { if (!window.BGM) return; BGM.on = !BGM.on; syncBgm(); if (BGM.on && game) musicFor(game); };
+    syncBgm();
     root.querySelector(".tr-gear").onclick = () => { root.classList.toggle("opts-open"); root.classList.remove("waza-open"); };
     root.querySelector(".tr-wazab").onclick = (e) => {
       const on = !root.classList.contains("waza-open");
@@ -1053,11 +1060,17 @@
   }
   function awaken(g, f) {
     f.awake = true; f.look = awakeLook(f.ch);
+    music((B) => B.play(f.ch.id + "2"));
     f.powMul *= 1.15; f.walkF *= 1.15; f.walkB *= 1.15; f.jumpX *= 1.1;
     f.sg = SG_MAX; f.hp = Math.min(1000, f.hp + 120);
     f.atk = null; f.rot = 0; f.vx = 0; f.setState("idle");
     g.projs = g.projs.filter((p) => p.owner === f);
     g.freeze = { f, t: 0, dur: 1.9 }; g.dim = 0.85; g.shake(20);
+    // ド派手: いなずまの あめ・3じゅうの しょうげきは・しゅうちゅうせん・ズーム
+    g.boltRain = { f, t: 1.8 }; for (let i = 0; i < 3; i++) bolt(g, f.x + (i - 1) * 70, 0, "#ff2a6a");
+    [0, 0.3, 0.6, 0.9].forEach((d, i) => { ring(g, f.x, f.y + 110, i % 2 ? "#ff2a6a" : "#9b4dff", 260 + i * 80, 0.8, 12 - i * 2); g.rings[g.rings.length - 1].delay = d; });
+    ring(g, f.x, 0, "#ff2a6a", 320, 1.2, 10, true);
+    speedLines(g, f.x, f.y + 110, "#ff2a6a", 1.9); zoomTo(g, f.x, f.y + 110, 0.22, 1.5); g.white = 1;
     for (let i = 0; i < 40; i++) g.emit(f.x + (Math.random() - 0.5) * 120, Math.random() * 220, "dark", (Math.random() - 0.5) * 500);
     const c = root.querySelector(".tr-cutin");
     c.className = "tr-cutin awake " + (f === game.p1 ? "p1" : "p2");
@@ -1080,6 +1093,78 @@
       ctx.beginPath(); ctx.moveTo(x - w, 0);
       ctx.quadraticCurveTo(x - w * 0.8 + Math.sin(T * 9 + i) * 8, -h * 0.55, x + Math.sin(T * 6 + i) * 10, -h - 40);
       ctx.quadraticCurveTo(x + w * 0.8 + Math.sin(T * 8 + i) * 8, -h * 0.55, x + w, 0); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // ---- ド派手 えんしゅつ ----
+  // しょうげきは（わ）: ground = じめんを はしる だえん
+  function ring(g, x, y, c, r, life, w, ground) { g.rings.push({ x, y, c, r, life, w: w || 6, t: 0, ground, delay: 0 }); }
+  function zoomTo(g, x, y, v, hold) { if (v >= g.zoom.v) { g.zoom.v = v; g.zoom.x = x; g.zoom.y = y; g.zoom.hold = hold || 0; } }
+  function speedLines(g, x, y, c, life) { g.lines = { x, y, c: c || "#ffffff", t: 0, life: life || 0.8 }; }
+  function bolt(g, x, y, c) {
+    const pts = [[x + (Math.random() - 0.5) * 120, 900]];
+    for (let i = 1; i <= 9; i++) pts.push([x + (Math.random() - 0.5) * 70 * (1 - i / 10), 900 - (900 - y) * i / 9]);
+    g.bolts.push({ pts, c, t: 0, life: 0.32 });
+  }
+  // こうげきが あたった ときの はで さ（わざの つよさ で かわる）
+  function hitBoom(g, x, y, att, m) {
+    const sp = m.sp || m.sup, big = m.sup || m.str === "H";
+    if (!big && !sp) return;
+    const c = att.ch.aura;
+    ring(g, x, y, c, m.sup ? 150 : sp ? 110 : 80, m.sup ? 0.4 : 0.3, m.sup ? 9 : 6);
+    if (sp) ring(g, x, y, att.ch.aura2, (m.sup ? 210 : 150), 0.45, 3);
+    const kind = KIND[att.ch.id] || "fire";
+    for (let i = 0; i < (m.sup ? 14 : sp ? 9 : 5); i++) g.emit(x, y, kind, (Math.random() - 0.5) * 700);
+    zoomTo(g, x, y, m.sup ? 0.09 : sp ? 0.06 : 0.035, 0.05);
+    if (m.sup) g.white = Math.max(g.white, 0.22);
+  }
+  function stepBoom(g, dt) {
+    g.rings = g.rings.filter((r) => (r.delay > 0 ? (r.delay -= dt, true) : (r.t += dt) < r.life));
+    g.bolts = g.bolts.filter((b) => (b.t += dt) < b.life);
+    if (g.lines && (g.lines.t += dt) > g.lines.life) g.lines = null;
+    g.white = Math.max(0, g.white - dt * 2.6);
+    if (g.zoom.hold > 0) g.zoom.hold -= dt; else g.zoom.v *= Math.exp(-dt * 5);
+    if (g.boltRain && (g.boltRain.t -= dt) > 0 && Math.random() < 0.25) {
+      const f = g.boltRain.f; bolt(g, f.x + (Math.random() - 0.5) * 260, 0, Math.random() < 0.5 ? "#ff2a6a" : "#b98bff"); g.shake(8); g.white = Math.max(g.white, 0.15);
+      SFX.noise(0.3, 5000, 300, 1, 0.25);
+    }
+  }
+  function drawRings(g) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for (const r of g.rings) {
+      if (r.delay > 0) continue;
+      const k = r.t / r.life, e = 1 - Math.pow(1 - k, 3), q = W2S(g, r.x, r.y), rr = r.r * g.sc * (0.2 + e);
+      ctx.strokeStyle = R.util.alpha(r.c, 0.9 * (1 - k)); ctx.lineWidth = r.w * g.sc * (1 - k * 0.7);
+      ctx.beginPath();
+      if (r.ground) ctx.ellipse(q.x, g.groundY, rr * 1.6, rr * 0.22, 0, 0, TAU); else ctx.arc(q.x, q.y, rr, 0, TAU);
+      ctx.stroke();
+      if (k < 0.3) { ctx.fillStyle = R.util.alpha(r.c, 0.18 * (1 - k / 0.3)); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  function drawBolts(g) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = "miter";
+    for (const b of g.bolts) {
+      const k = b.t / b.life;
+      for (const [w, col] of [[10, R.util.alpha(b.c, 0.35 * (1 - k))], [3, `rgba(255,255,255,${1 - k})`]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = w * g.sc; ctx.beginPath();
+        b.pts.forEach(([x, y], i) => { const q = W2S(g, x, y); ctx[i ? "lineTo" : "moveTo"](q.x, q.y); }); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  // しゅうちゅうせん（まんが の ような ひかりの すじ）
+  function drawLines(g) {
+    const L = g.lines; if (!L) return;
+    const k = L.t / L.life, q = W2S(g, L.x, L.y), R0 = Math.min(W, H) * 0.32, R1 = Math.hypot(W, H);
+    ctx.save(); ctx.globalAlpha = 0.75 * (1 - k);
+    const seed = Math.floor(L.t * 30);
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * TAU + Math.sin(i * 12.9898 + seed) * 0.05, w = 0.006 + ((i * 7 + seed) % 5) * 0.003;
+      const r0 = R0 * (0.8 + ((i * 13 + seed) % 7) / 14);
+      ctx.fillStyle = i % 3 ? "rgba(255,255,255,.8)" : R.util.alpha(L.c, 0.9);
+      ctx.beginPath(); ctx.moveTo(q.x + Math.cos(a) * r0, q.y + Math.sin(a) * r0);
+      ctx.lineTo(q.x + Math.cos(a - w) * R1, q.y + Math.sin(a - w) * R1); ctx.lineTo(q.x + Math.cos(a + w) * R1, q.y + Math.sin(a + w) * R1); ctx.fill();
     }
     ctx.restore();
   }
@@ -1540,7 +1625,9 @@
     g.p1 = new Fighter(g.p1.ch, -140, 1); g.p2 = new Fighter(g.p2.ch, 140, -1);
     g.p1.sg = s1; g.p2.sg = s2;
     g.projs = []; g.glow = []; g.sparks = []; g.slow = 1; g.stop = 0; g.camX = 0;
+    g.rings = []; g.bolts = []; g.lines = null; g.boltRain = null; g.zoom.v = 0;
     const v = g.vs; v.timer = 99; v.said = {}; v.win = null; v.wT = 0;
+    musicFor(g);
   }
   function vsStep(g, dt) {
     const v = g.vs; v.pt += dt;
@@ -1557,7 +1644,7 @@
       case "intro": {
         const fin = v.wins[0] === 1 && v.wins[1] === 1;
         if (once("r")) { call(fin ? "ファイナル ラウンド" : `ラウンド ${v.round}`, "round"); SFX.blip(523, 0.16, "square", 0.08); setTimeout(() => SFX.blip(784, 0.22, "square", 0.08), 160); }
-        if (v.pt > 1.25 && once("f")) { call("ファイト！", "fight"); SFX.noise(0.5, 2000, 300, 0.8, 0.45, "lowpass"); SFX.blip(1046, 0.25, "sawtooth", 0.08, 1.2); }
+        if (v.pt > 1.25 && once("f")) { call("ファイト！", "fight"); ring(g, (g.p1.x + g.p2.x) / 2, 0, "#ffd84a", 380, 0.7, 8, true); g.white = Math.max(g.white, 0.25); SFX.noise(0.5, 2000, 300, 0.8, 0.45, "lowpass"); SFX.blip(1046, 0.25, "sawtooth", 0.08, 1.2); }
         if (v.pt > 1.6) go("fight");
         break;
       }
@@ -1569,12 +1656,21 @@
           if (k2) koFighter(g.p2, g.p1);
           v.win = k1 && k2 ? -1 : k2 ? 0 : 1;
           go("ko"); g.slow = 0.25; g.flash = { f: k2 ? g.p2 : g.p1, t: 0 };
+          {
+            const kf = k2 ? g.p2 : g.p1, kc = (k2 ? g.p1 : g.p2).ch;
+            g.white = 0.95; zoomTo(g, kf.x, kf.y + 90, 0.28, 1.1); speedLines(g, kf.x, kf.y + 90, kc.aura, 1.4);
+            [0, 0.12, 0.26].forEach((d, i) => { ring(g, kf.x, kf.y + 90, i % 2 ? kc.aura2 : kc.aura, 220 + i * 60, 0.7, 10 - i * 2); g.rings[g.rings.length - 1].delay = d; });
+            ring(g, kf.x, 0, kc.aura, 260, 0.9, 8, true);
+            for (let i = 0; i < 30; i++) g.emit(kf.x, kf.y + 90, KIND[kc.id] || "fire", (Math.random() - 0.5) * 900);
+          }
           call("K.O.", "ko"); g.shake(16);
+          music((B) => { B.set({ pinch: false }); B.duck(0.2, 2.6); });
           SFX.noise(1.2, 1600, 60, 0.7, 0.6, "lowpass"); SFX.blip(70, 0.9, "sawtooth", 0.15, 0.4);
         } else if (v.timer <= 0) {
           v.win = g.p1.hp > g.p2.hp ? 0 : g.p2.hp > g.p1.hp ? 1 : -1;
           go("timeup"); call("タイム オーバー", "round"); SFX.blip(330, 0.5, "square", 0.08, 0.5);
         } else if (!g.freeze) {
+          music((B) => B.set({ pinch: Math.min(g.p1.hp, g.p2.hp) < 300 || (v.wins[0] === 1 && v.wins[1] === 1) }));
           for (const f of [g.p1, g.p2]) if (f.ch.boss && !f.awake && f.hp < 500 && FREE.includes(f.state) && f.y === 0) awaken(g, f);
         }
         break;
@@ -1648,6 +1744,7 @@
   // ---------- ストーリー: エンディング ----------
   function startEnding(g, done) {
     g.ending = { lines: FighterStory.ending(g.p1.ch.id), i: 0, done, t0: g.T, lastT: performance.now() };
+    music((B) => B.play("ending"));
     const e = root.querySelector(".tr-end");
     e.style.setProperty("--c", g.p1.ch.aura); e.style.setProperty("--c2", g.p1.ch.aura2);
     e.classList.add("show");
@@ -1783,6 +1880,7 @@
   }
   const fanfare = () => [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.2, "triangle", 0.1), 300 + i * 120));
   function showResult(g) {
+    music((B) => { if (B.name !== "ending") B.stop(0.8); });
     const v = g.vs, win = v.wins[0] > v.wins[1], draw = v.wins[0] === v.wins[1];
     const score = `${v.wins[0]} − ${v.wins[1]}`;
     // ふたりで
@@ -1856,7 +1954,7 @@
     const opts = { mode: "vs", level: old.level, duo: old.duo, ...(o || {}) };
     if (opts.arc) opts.level = arcLevel(opts.arc);
     clearInput();
-    game = makeGame(i1, i2, opts);
+    game = makeGame(i1, i2, opts); musicFor(game);
     layout(game); setNames(); syncMode();
     SFX.blip(880, 0.06);
   }
@@ -1953,10 +2051,17 @@
     g.glow = g.glow.filter((p) => (p.t += dt) < p.life);
     for (const p of g.glow) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; }
     g.shakeA *= Math.exp(-dt * 14);
+    stepBoom(g, dtr);
 
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const sh = g.shakeA;
     ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+    ctx.save();
+    if (g.zoom.v > 0.002) {
+      // カメラ ズーム（だいじな しゅんかんに よる）
+      const q = W2S(g, g.zoom.x, g.zoom.y), fx = W / 2 + (q.x - W / 2) * 0.7, fy = Math.min(g.groundY, q.y);
+      ctx.translate(fx, fy); ctx.scale(1 + g.zoom.v, 1 + g.zoom.v); ctx.translate(-fx, -fy);
+    }
     drawStage(g, g.freeze ? 0 : dt);
     if (g.p1.awake || g.p2.awake) {
       // かくせい ちゅうは ステージが あかく みゃくうつ
@@ -1978,7 +2083,12 @@
     drawProjs(g);
     drawGlow(g);
     if (g.stage && window.FighterStages) FighterStages.drawFront(ctx, g.stage, stageView(g, g.freeze ? 0 : dt));
+    drawRings(g);
+    drawBolts(g);
     drawSparks(g);
+    ctx.restore();
+    drawLines(g);
+    if (g.white > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, g.white)})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
     if (g.duo) drawTags(g);
     if (g.showBox) drawBoxes(g);
     if (g.confetti) drawConfetti(g, dtr);
@@ -1993,6 +2103,9 @@
     g.groundY = land ? H * 0.82 : H * 0.62;
   }
 
+  // BGM: たいせん は ステージの きょく、れんしゅう は じぶんの きょく
+  function musicFor(g) { if (window.BGM) BGM.play(g.vs ? g.stage || g.p2.ch.id : g.p1.ch.id); }
+  const music = (fn) => { if (window.BGM) fn(window.BGM); };
   function makeGame(i1, i2, opts) {
     return {
       p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1), i1, i2,
@@ -2002,6 +2115,7 @@
       trial: opts.mode === "trial" ? { list: window.FighterTrials.list(CH[i1]), idx: 0, cnt: 0, clearT: -1 } : null,
       camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
       sparks: [], stop: 0, btnLog: [], showBox: false, projs: [], glow: [], flash: null, dtv: 0, freeze: null, dim: 0,
+      rings: [], bolts: [], lines: null, white: 0, zoom: { v: 0, x: 0, y: 0, hold: 0 }, boltRain: null,
       cpuMode: CPU_MODES.some((m) => m[0] === load("cpu", "stand")) ? load("cpu", "stand") : "stand",
       spark(x, y, kind, str, ch) {
         this.sparks.push({ x, y, kind, s: str === "H" ? 1.5 : str === "M" ? 1.15 : 0.85, c: ch ? ch.aura : "#9fdcff", c2: ch ? ch.aura2 : "#ffffff", t: 0, life: 0.28, a: Math.random() * 6.28 });
@@ -2020,6 +2134,10 @@
         if (m.sup) {
           // スーパーわざ: がめんが くらくなって とまる
           this.freeze = { f, t: 0, dur: 0.85 }; this.dim = 0.72;
+          music((B) => B.duck(0.35, 0.9));
+          speedLines(this, f.x, f.y + 110, f.ch.aura, 0.85); zoomTo(this, f.x, f.y + 110, 0.14, 0.6);
+          ring(this, f.x, f.y + 110, f.ch.aura2, 180, 0.6, 8); ring(this, f.x, 0, f.ch.aura, 160, 0.7, 6, true);
+          this.white = 0.35;
           showCutin(f, m, easy);
           SFX.noise(0.9, 200, 3000, 0.8, 0.45); SFX.blip(110, 0.7, "sawtooth", 0.1, 3);
           [784, 988, 1319].forEach((q, i) => setTimeout(() => SFX.blip(q, 0.18, "square", 0.07), 120 + i * 110));
@@ -2027,6 +2145,7 @@
           return;
         }
         showBanner(f, m, easy);
+        ring(this, f.x, f.y + 100, f.ch.aura, 90, 0.3, 4);
         SFX.blip(880, 0.08, "square", 0.08, 1.6); SFX.noise(0.3, 800, 3600, 1.4, 0.25);
         if (f === this.p1) this.btnLog.push("★");
       },
@@ -2073,6 +2192,8 @@
         if (o.big) {
           // じめんが われる
           this.dust(def.x, 0, 1, 14); this.dust(def.x, 0, -1, 14);
+          ring(this, def.x, 0, att.ch.aura, 300, 0.8, 10, true); ring(this, def.x, 40, att.ch.aura2, 160, 0.5, 6);
+          zoomTo(this, def.x, 60, 0.12, 0.25); if (o.m && o.m.sup) { this.white = 0.6; speedLines(this, def.x, 60, att.ch.aura, 0.7); }
           for (let i = 0; i < 16; i++) this.emit(def.x + (Math.random() - 0.5) * 120, 10 + Math.random() * 40, KIND[att.ch.id] || "rock", (Math.random() - 0.5) * 500);
           SFX.noise(0.9, 400, 40, 0.7, 0.7, "lowpass"); SFX.blip(50, 0.6, "sawtooth", 0.15, 0.4);
         }
@@ -2115,7 +2236,7 @@
       }
       clearInput();
       duo = !!opts.duo;
-      game = makeGame(i1, i2, opts);
+      game = makeGame(i1, i2, opts); musicFor(game);
       layout(game);
       window.addEventListener("resize", onResize);
       setNames(); syncSeg(); syncMode();

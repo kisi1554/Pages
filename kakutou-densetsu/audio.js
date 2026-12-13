@@ -41,6 +41,7 @@
     set on(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (e) { /* むし */ } listeners.forEach((f) => f(on)); },
     onChange(f) { listeners.push(f); },
     unlock() { actx(); },
+    ctx() { return actx(); }, // BGM（bgm.js）が おなじ AudioContext を つかう
     blip, noise,
     whoosh() { noise(0.25, 600, 2400, 1.5, 0.25); },
     element(id) {
