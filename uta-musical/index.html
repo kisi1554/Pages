@@ -403,47 +403,119 @@
     }
   };
 
-  // ---- うたごえ（フォルマントで「あいうえお」を つくる） ----
-  var FORM = { a: [850, 1250, 2800], i: [320, 2300, 3000], u: [360, 1000, 2600], e: [520, 1850, 2800], o: [520, 880, 2750], n: [280, 1250, 2600] };
+  // ---- うたごえ ----
+  // ひとりの「うたいて」を うたの あいだ ずっと ならしておき、おとの たかさ・ぼいん・おおきさを なめらかに うごかす。
+  //  - こえの もと: のどの おと（ばいおんが だんだん よわくなる なみ）＋ いきの おと
+  //  - くちの かたち: フォルマント（F1〜F4）を ふかく かさねた レゾナンス フィルタで つくる（クラット式の カスケード）
+  //  - つなぎ: まえの おとから ポルタメントで すべる・ビブラートは のばす おとだけ あとから かける
+  //  - しいん: か・さ・は・ま・ら・や… ごとに くちの とじかた／いきの まぜかたを かえる
+  var VF = { // じょせいの こえ（にほんごの「う」は くちびるを まるめない）
+    a: [850, 1320, 2900], i: [330, 2650, 3250], u: [360, 1400, 2700], e: [520, 2150, 2950], o: [530, 900, 2800], n: [280, 1450, 2650]
+  };
+  var BW = [80, 110, 170];
   var VROW = { a: 'あかさたなはまやらわがざだばぱぁゃゎ', i: 'いきしちにひみりぎじぢびぴぃ', u: 'うくすつぬふむゆるぐずづぶぷぅゅ', e: 'えけせてねへめれげぜでべぺぇ', o: 'おこそとのほもよろをごぞどぼぽぉょ', n: 'ん' };
+  var CROW = [
+    ['s', 'さすせそつ', 5200], ['sh', 'しち', 3000], ['z', 'ざずぜぞじぢづ', 4200],
+    ['k', 'かきくけこ', 2000], ['k', 'たてと', 4000], ['k', 'ぱぴぷぺぽ', 900], ['g', 'がぎぐげごだでどばびぶべぼ', 1500],
+    ['h', 'はひふへほ', 0], ['m', 'まみむめもなにぬねの', 0], ['r', 'らりるれろ', 0], ['y', 'やゆよ', 0], ['w', 'わを', 0]
+  ];
   function toHira(s) { return s.replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }); }
   function kana(syl) {
-    var s = toHira(syl).replace(/[っッ]/g, ''), v = 'a';
+    var raw = toHira(syl), s = raw.replace(/っ/g, ''), v = 'a';
     for (var i = s.length - 1; i >= 0; i--) {
       var c = s[i]; if (c === 'ー') continue;
       for (var k in VROW) if (VROW[k].indexOf(c) >= 0) { v = k; i = -1; break; }
     }
-    var f = s[0] || '', cons = null;
-    if ('さしすせそざじずぜぞちつ'.indexOf(f) >= 0) cons = 's';
-    else if ('はひふへほ'.indexOf(f) >= 0) cons = 'h';
-    else if ('かきくけこたてとぱぴぷぺぽがぎぐげごだでど'.indexOf(f) >= 0) cons = 'k';
-    return { v: v, c: cons };
+    var f = s[0] || '', cl = null, cf = 0;
+    CROW.forEach(function (r) { if (!cl && r[1].indexOf(f) >= 0) { cl = r[0]; cf = r[2]; } });
+    var glide = cl === 'y' ? 'i' : cl === 'w' ? 'u' : /[ゃゅょ]/.test(s) ? 'i' : null;
+    return { v: v, c: cl, cf: cf, glide: glide, stop: /っ$/.test(raw) };
   }
-  function sing(t, m, dur, syl, vol) {
-    if (!ctx) return;
-    var kv = kana(syl), F = FORM[kv.v], f = mtof(m); vol = vol || 0.5;
-    dur = Math.max(0.12, dur);
-    var src = ctx.createOscillator(); src.type = 'sawtooth';
-    src.frequency.setValueAtTime(f * 0.97, t); src.frequency.exponentialRampToValueAtTime(f, t + 0.06);
-    var lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.6;
-    lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(dur > 0.4 ? f * 0.014 : f * 0.004, t + Math.min(0.4, dur));
-    lfo.connect(lg); lg.connect(src.frequency);
-    var g = ctx.createGain();
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.04);
-    g.gain.setValueAtTime(vol * 0.9, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + 0.14);
-    var gains = kv.v === 'n' ? [1, 0.2, 0.08] : [1, 0.6, 0.3];
-    F.forEach(function (ff, k) {
-      var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = ff * 1.06; bp.Q.value = ff / (k === 0 ? 110 : 150);
-      var fg = ctx.createGain(); fg.gain.value = gains[k] * 3.2; src.connect(bp); bp.connect(fg); fg.connect(g);
+  var GWAVE = null;
+  function qdb(f, b) { return Math.max(0, 20 * Math.log10(f / b) - 2); } // lowpass の Q は dB
+  function makeSinger() {
+    if (!ctx) return null;
+    if (!GWAVE) { // のどの おと: ばいおんほど よわい（-4.5dB/oct くらい）
+      var N = 60, re = new Float32Array(N + 1), im = new Float32Array(N + 1);
+      for (var k = 1; k <= N; k++) im[k] = Math.pow(k, -0.75);
+      GWAVE = ctx.createPeriodicWave(re, im);
+    }
+    var osc = ctx.createOscillator(); osc.setPeriodicWave(GWAVE); osc.frequency.value = 440;
+    var vib = ctx.createOscillator(), vibG = ctx.createGain(); vib.frequency.value = 5.3; vibG.gain.value = 0; vib.connect(vibG); vibG.connect(osc.detune);
+    var dr = ctx.createOscillator(), drG = ctx.createGain(); dr.frequency.value = 0.63; drG.gain.value = 5; dr.connect(drG); drG.connect(osc.detune);
+    var mix = ctx.createGain(); osc.connect(mix);
+    var br = ctx.createBufferSource(); br.buffer = noiseBuf; br.loop = true;
+    var brHp = ctx.createBiquadFilter(); brHp.type = 'highpass'; brHp.frequency.value = 900;
+    var brG = ctx.createGain(); brG.gain.value = 0.05; br.connect(brHp); brHp.connect(brG); brG.connect(mix);
+    var F = [], last = mix;
+    for (var j = 0; j < 3; j++) {
+      var bq = ctx.createBiquadFilter(); bq.type = 'lowpass'; bq.frequency.value = VF.a[j]; bq.Q.value = qdb(VF.a[j], BW[j]);
+      last.connect(bq); last = bq; F.push(bq);
+    }
+    var f4 = ctx.createBiquadFilter(); f4.type = 'highshelf'; f4.frequency.value = 1800; f4.gain.value = 14; last.connect(f4);
+    var tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 7000; tone.Q.value = 0; f4.connect(tone);
+    var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 160; tone.connect(hp);
+    var amp = ctx.createGain(); amp.gain.value = 0; hp.connect(amp);
+    var out = ctx.createGain(); out.gain.value = 0.22; amp.connect(out); outp(out, 0.42);
+    var t0 = ctx.currentTime;
+    [osc, vib, dr, br].forEach(function (n) { n.start(t0); });
+    return { osc: osc, vibG: vibG, brG: brG, F: F, tone: tone, amp: amp, lastEnd: -9, lastV: 'a', nodes: [osc, vib, dr, br] };
+  }
+  function dropSinger(sg, when) {
+    if (!sg || !ctx) return;
+    var t = Math.max(ctx.currentTime, when || 0);
+    sg.amp.gain.cancelScheduledValues(t); sg.amp.gain.setTargetAtTime(0, t, 0.05);
+    sg.nodes.forEach(function (n) { try { n.stop(t + 0.6); } catch (e) {} });
+  }
+  // sg が t びょうに midi の たかさで syl を dur びょう うたう
+  function sing(sg, t, m, dur, syl, vol) {
+    if (!sg || !ctx) return;
+    var kv = kana(syl), f = mtof(m), legato = t - sg.lastEnd < 0.07;
+    vol = vol || 1; dur = Math.max(0.14, dur);
+    if (kv.stop) dur = Math.max(0.12, dur * 0.6); // 「っ」で おわる ときは みじかく きる
+    var fr = sg.osc.frequency, a = sg.amp.gain, vg = sg.vibG.gain, tn = sg.tone.frequency, bg = sg.brG.gain;
+    [fr, a, vg, tn, bg].concat(sg.F.map(function (x) { return x.frequency; }), sg.F.map(function (x) { return x.Q; }))
+      .forEach(function (p) { p.cancelScheduledValues(t); });
+    // たかさ: つながる ときは すべる、はじめは すこし したから すくいあげる
+    if (legato) fr.setTargetAtTime(f, t, 0.035);
+    else { fr.setValueAtTime(f * 0.955, t); fr.setTargetAtTime(f, t + 0.01, 0.03); }
+    // ビブラート（セント）: のばす おとだけ、すこし おくれて ふかく
+    vg.setTargetAtTime(0, t, 0.04);
+    if (dur > 0.35) vg.setTargetAtTime(dur > 0.8 ? 40 : 24, t + Math.min(0.32, dur * 0.45), 0.12);
+    // くちの かたち
+    var tgt = VF[kv.v].slice();
+    if (kv.v !== 'n') tgt[0] = Math.max(tgt[0], f * 1.1); // たかい おとでは くちを ひろげる（F1 を きほんおんに あわせる）
+    var vt = kv.c === 'm' || kv.c === 'r' ? 0.02 : 0.012;
+    sg.F.forEach(function (bq, k) {
+      if (kv.glide) { bq.frequency.setValueAtTime(VF[kv.glide][k], t); bq.frequency.setTargetAtTime(tgt[k], t + 0.03, 0.035); }
+      else bq.frequency.setTargetAtTime(tgt[k], t, legato ? 0.03 : vt);
+      bq.Q.setTargetAtTime(qdb(tgt[k], BW[k]), t, 0.02);
     });
-    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kv.v === 'n' ? 500 : 1400;
-    var lpg = ctx.createGain(); lpg.gain.value = 0.18; src.connect(lp); lp.connect(lpg); lpg.connect(g);
-    outp(g, 0.35);
-    src.start(t); lfo.start(t); src.stop(t + dur + 0.2); lfo.stop(t + dur + 0.2);
-    if (kv.c === 's') noise(t - 0.01, { type: 'highpass', freq: 4500, vol: vol * 0.25, decay: 0.07 });
-    else if (kv.c === 'h') noise(t - 0.01, { freq: 1600, q: 0.7, vol: vol * 0.15, decay: 0.05 });
-    else if (kv.c === 'k') noise(t, { freq: 2600, q: 1.2, vol: vol * 0.3, decay: 0.015 });
+    // おとの あかるさ（ん・ま・な は はなに ぬける）
+    if (kv.v === 'n') tn.setTargetAtTime(1100, t, 0.02);
+    else if (kv.c === 'm') { tn.setValueAtTime(900, t); tn.setTargetAtTime(7000, t + 0.05, 0.02); }
+    else tn.setTargetAtTime(7000, t, 0.02);
+    // いき
+    bg.setTargetAtTime(kv.c === 'h' ? 0.9 : 0.05, t, 0.005);
+    if (kv.c === 'h') bg.setTargetAtTime(0.05, t + 0.05, 0.015);
+    // おおきさ（しいんごとに くちの とじかた）
+    var on = t, c = kv.c;
+    if (c === 'k' || c === 'g') { a.setTargetAtTime(c === 'g' ? vol * 0.12 : 0, t, 0.006); on = t + 0.035; }
+    else if (c === 's' || c === 'sh' || c === 'z') { a.setTargetAtTime(c === 'z' ? vol * 0.25 : 0, t, 0.008); on = t + 0.06; }
+    else if (c === 'h') { a.setTargetAtTime(vol * 0.15, t, 0.008); on = t + 0.05; }
+    else if (c === 'm') { a.setTargetAtTime(vol * 0.45, t, 0.01); on = t + 0.05; }
+    else if (c === 'r') { a.setTargetAtTime(vol * 0.35, t, 0.004); on = t + 0.022; }
+    a.setTargetAtTime(vol, on, legato ? 0.02 : 0.015);
+    if (dur > 0.6) a.setTargetAtTime(vol * 1.1, on + 0.15, dur * 0.4); // のばす おとは すこし ふくらませる
+    a.setTargetAtTime(0, t + dur, dur > 0.8 ? 0.09 : kv.stop ? 0.015 : 0.04);
+    sg.lastEnd = t + dur;
+    // しいんの いきの おと
+    if (c === 's' || c === 'sh' || c === 'z') noise(t, { type: 'highpass', freq: kv.cf, vol: (c === 'z' ? 0.06 : 0.1) * vol, decay: 0.075, wet: 0.05 });
+    else if (c === 'k') noise(t + 0.03, { freq: kv.cf, q: 1.4, vol: 0.16 * vol, decay: 0.018 });
+    else if (c === 'g') noise(t + 0.03, { freq: kv.cf, q: 1.2, vol: 0.06 * vol, decay: 0.012 });
   }
+  // しいんが ある おとは すこし はやめに はじめて、ぼいんが はくに のるように する
+  function lead(syl) { var c = kana(syl).c; return c === 's' || c === 'sh' || c === 'z' || c === 'h' || c === 'm' ? 0.05 : c ? 0.03 : 0; }
   function chime(list) { // UI の こうかおん
     if (!audio()) return; R = SFX; var t = ctx.currentTime + 0.01;
     list.forEach(function (m, i) { I.bell(t + i * 0.08, m, 0.07); });
@@ -866,6 +938,7 @@
   function stopSong() {
     if (!P) return;
     clearInterval(P.timer); cancelAnimationFrame(P.raf);
+    dropSinger(P.singer);
     if (P.bus && ctx) {
       var b1 = P.bus, b2 = P.rev;
       b1.gain.setTargetAtTime(0, ctx.currentTime, 0.04); b2.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
@@ -881,6 +954,7 @@
     if (ctx) {
       p.bus = ctx.createGain(); p.bus.connect(master); p.rev = ctx.createGain(); p.rev.connect(revIn);
       R = { dry: p.bus, wet: p.rev };
+      p.singer = makeSinger();
       p.lat = Math.min(0.25, Math.max(0, (ctx.outputLatency || 0) || (ctx.baseLatency || 0)));
     } else p.lat = 0;
     var t0 = now() + 0.35 + sg.beats * spb; p.t0 = t0;
@@ -891,7 +965,7 @@
     S.notes.forEach(function (n) {
       n.t = t0 + n.beat * spb; n.st = null;
       E.push([n.t, function (t) { I.flute(t, n.midi + 12, n.d * spb * 0.9, demo ? 0.025 : 0.035); }]);
-      if (demo) E.push([n.t, function (t) { sing(t, n.midi, n.d * spb * 0.92, n.syl, 0.42); }]);
+      if (demo) E.push([n.t - lead(n.syl), function (t) { sing(p.singer, t, n.midi, n.d * spb * 0.94 + lead(n.syl), n.syl, 0.85); }]);
     });
     var tEnd = t0 + S.total * spb; p.tEnd = tEnd;
     var last = S.bars[S.bars.length - 1].chords; var lc = last[last.length - 1];
@@ -967,8 +1041,8 @@
     mark(best, perfect ? 'perfect' : 'good');
     p.hits++; p.pts += perfect ? 2 : 1;
     if (ctx) {
-      var at = Math.max(ctx.currentTime + 0.005, best.t);
-      sing(at, best.midi, best.d * p.spb * 0.92, best.syl, 0.5);
+      var ld = lead(best.syl), at = Math.max(ctx.currentTime + 0.005, best.t - ld);
+      sing(p.singer, at, best.midi, best.t + best.d * p.spb * 0.94 - at, best.syl, 1);
       if (perfect) I.bell(at, best.midi + 24, 0.03);
     }
     popup(perfect ? (Math.random() < 0.5 ? 'すてき！' : 'ブラボー！') : 'いいね！', perfect ? '' : 'g');
@@ -1063,6 +1137,7 @@
   function finishSong(p) {
     var N = p.S.notes.length;
     clearInterval(p.timer); cancelAnimationFrame(p.raf);
+    dropSinger(p.singer, p.tEnd + 0.5);
     setTimeout(function () { if (P === p) { R = SFX; P = null; } }, 2500);
     cv.classList.add('hide');
     var i = p.i;
@@ -1120,7 +1195,7 @@
 
   setSound(save.sound);
   renderTitle();
-  window.__uta = { SONGS: SONGS, buildSong: buildSong, kana: kana, get P() { return P; }, tap: tap, startScene: startScene, playSong: playSong };
+  window.__uta = { I: I, makeSinger: makeSinger, sing: sing, lead: lead, audio: audio, get ctx() { return ctx; }, SONGS: SONGS, buildSong: buildSong, kana: kana, get P() { return P; }, tap: tap, startScene: startScene, playSong: playSong };
 })();
 </script>
 </body>
