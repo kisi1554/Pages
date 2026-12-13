@@ -86,6 +86,8 @@
     display: flex; flex-direction: column; gap: 8px;
   }
   #side .pill.off { opacity: .55; }
+  #fujiBtn.on { background: #ff8a3d; animation: shake .25s infinite; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 50% { transform: translateX(2px); } }
   #hot { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; transition: opacity .6s;
     background: radial-gradient(circle, rgba(255,120,20,0) 30%, rgba(255,60,0,.75) 100%); }
   #hot.show { opacity: 1; transition: none; }
@@ -201,6 +203,7 @@
   <button class="pill" id="selfBtn" aria-label="じぶんの すがた">👤</button>
   <button class="pill" id="timeBtn" aria-label="ひるとよる">☀️</button>
   <button class="pill" id="mapBtn" aria-label="ワープ">🗺️</button>
+  <button class="pill" id="fujiBtn" aria-label="ふじさんの ふんか">🌋</button>
 </div>
 <div id="joy"><div id="knob"></div></div>
 <div id="rb">
@@ -232,12 +235,13 @@
       <li>🛤️ したの ならびの いちばん ひだりを おすと しゅるいが かわる（ブロック／いえ／でんしゃ）。せんろを ならべて でんしゃを おこう</li>
       <li>🚦 しんごうは でんしゃが とおると あか → きいろ → みどり。あかの まえで でんしゃは とまるよ。タップすると「とまれ」に できる</li>
       <li>💧 みずを おくと かこんだ ところに ひろがるよ。プールや いけを つくろう。みずの なかでは およげる（ジャンプで うく）。「こわす」で みずを タップすると ぬける</li>
+      <li>🌋 ボタンで ふじさんが ふんか！ ようがんが とびだして、マグマが やまを ながれおちる。おわると ひえて いわに なるよ（P キーでも）</li>
       <li>🌊 「ながれる みず」「ながれる マグマ」を おくと、そこから ながれだして ひくい ほうへ おちて いくよ。たきも つくれる。もとを こわすと ながれも きえる</li>
       <li>🔥 マグマは ひかって あたりを てらす。さわると「あちちっ！」で もとの ばしょに もどる。みずと ぶつかると かたまって いしに なるよ。ふじさんの てっぺんにも あるよ</li>
       <li>🚧 ふみきりは でんしゃが ちかづくと カンカン なって しゃだんきが おりる。せんろの そばに おこう</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
     </ul>
-    <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）／V で みかた／N で ひる・よる／C で しゅるい／M で ワープ</p>
+    <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）／V で みかた／N で ひる・よる／C で しゅるい／M で ワープ／P で ふんか</p>
     <p class="pc">つくったものは じどうで セーブされるよ。</p>
     <button class="big" id="start">はじめる！</button>
   </div>
@@ -548,6 +552,7 @@ tile(53, (x, y) => {
   const w = Math.sin(x * .8 + Math.sin(y * .7) * 2) + Math.sin(y * .9 - x * .3) * .8 + rnd() * .5;
   return w > 1.2 ? [255, 236, 120] : w > .5 ? [255, 150, 30] : w > -.4 ? [230, 80, 20] : [150, 34, 18];
 });
+tile(54, () => k([118, 112, 110], .85 + rnd() * .3));
 tile(52, (x, y) => (x % 8 === 0 || y % 8 === 0) ? [236, 246, 250] : k([120, 206, 236], .95 + rnd() * .06));
 
 /* ===== WebGL ===== */
@@ -1228,6 +1233,7 @@ window.addEventListener("keydown", e => {
   if (/^Digit[0-9]$/.test(e.code)) { const n = +e.code.slice(5), it = CATS[cat].items[n ? n - 1 : 9]; if (it) select(it); }
   if (e.code === "KeyC") nextCat();
   if (e.code === "KeyM") mapOv.classList.add("show");
+  if (e.code === "KeyP") { ensureAudio(); startEruption(); }
   if (e.code === "KeyQ") setMode(mode === "put" ? "break" : "put");
   if (e.code === "KeyV") cycleCam();
   if (e.code === "KeyN") toggleTime();
@@ -1355,7 +1361,7 @@ function camBasis() {
     let dd = .3;
     for (; dd < dist; dd += .1) {
       const id = get(Math.floor(head[0] - f[0] * dd), Math.floor(head[1] - f[1] * dd + .0), Math.floor(head[2] - f[2] * dd));
-      if (id !== 0 && id !== OUT && id !== LADDER && !B[id].cut) { dd -= .25; break; }
+      if (id !== 0 && id !== OUT && id !== LADDER && id !== WATER && id !== MAGMA && !B[id].cut) { dd -= .25; break; }
     }
     dd = Math.max(.3, Math.min(dist, dd));
     e = [head[0] - f[0] * dd, head[1] - f[1] * dd, head[2] - f[2] * dd];
@@ -1639,7 +1645,9 @@ function meet(x, y, z) {
   if (sizzleT <= 0 && Math.hypot(x - P.x, z - P.z) < 30) { sfx.sizzle(); sizzleT = 1.2; }
 }
 const lvOf = m => (!m || (m & 24)) ? 0 : (m & 7);
+const flowKeep = new Map();
 function flowStep(x, y, z) {
+  flowKeep.set((z >> 4) * NC + (x >> 4), devClock);
   const id = get(x, y, z);
   if (id !== WATER && id !== MAGMA) return;
   let m = getM(x, y, z);
@@ -1665,14 +1673,20 @@ function flowStep(x, y, z) {
   }
   // したへ おちる
   const below = get(x, y - 1, z);
-  if (below === 0 || (below === id && lvOf(getM(x, y - 1, z)) > 0)) { setL(x, y - 1, z, id, 8); return; }
+  // ふんかの マグマは つくれる りょうに かぎりが ある
+  const room = () => !(id === MAGMA && erupt.left > 0 && Math.hypot(x - FX, z - FZ) < FR + 20) || erupt.budget-- > 0;
+  if (below === 0 || (below === id && lvOf(getM(x, y - 1, z)) > 0)) { if (below !== 0 || room()) setL(x, y - 1, z, id, 8); return; }
   if (below === id || below === other) return;
   // よこへ ひろがる
   const nd = lvOf(m) + 1;
   if (nd > MAX) return;
-  for (const d of DV) {
+  // おちられる ほうが あれば そっちへ（マグマは 1ほんの すじに なって ながれる）
+  let dirs = DV.filter(d => get(x + d[0], y, z + d[1]) === 0 && get(x + d[0], y - 1, z + d[1]) === 0);
+  if (!dirs.length) dirs = DV;
+  else if (id === MAGMA && dirs.length > 1) dirs = [dirs[Math.floor(hash(x, z, y) * dirs.length)]];
+  for (const d of dirs) {
     const nx = x + d[0], nz = z + d[1], t = get(nx, y, nz);
-    if (t === 0) setL(nx, y, nz, id, nd);
+    if (t === 0) { if (room()) setL(nx, y, nz, id, nd); }
     else if (t === id) { const tm = getM(nx, y, nz); if (tm && !(tm & 24) && (tm & 7) > nd) setL(nx, y, nz, id, nd); }
   }
 }
@@ -1692,7 +1706,7 @@ function flowTick(dt) {
   sizzleT -= dt;
   flowTW += dt; flowTM += dt;
   if (flowTW >= .25) { flowTW = 0; flowRun(WATER); }
-  if (flowTM >= .8) { flowTM = 0; flowRun(MAGMA); }
+  if (flowTM >= (erupt.left > 0 ? .3 : .8)) { flowTM = 0; flowRun(MAGMA); }
 }
 
 /* ===== おと（WebAudio の ごうせいおん） ===== */
@@ -1736,6 +1750,8 @@ const sfx = {
   clack: v => { noise(.05, .6 * v, 500); noise(.05, .5 * v, 420, .13); },
   chime: () => { tone("sine", 1318, 1310, .45, .18); tone("sine", 1046, 1040, .7, .18, .32); },
   bell: (v, hi) => { tone("square", hi ? 780 : 740, hi ? 776 : 736, .16, .045 * v); tone("sine", hi ? 1560 : 1480, hi ? 1550 : 1470, .28, .09 * v); },
+  boom: v => { tone("sine", 90, 26, 1.6, .5 * v); noise(1.2, .9 * v, 180); noise(.5, .6 * v, 900, .05); },
+  rumble: v => { noise(1.7, .45 * v, 90); tone("sine", 46, 34, 1.6, .22 * v); },
   lava: () => { noise(.4, .5, 300); tone("sine", 90, 60, .4, .2); },
   sizzle: () => { noise(.6, .6, 3200); noise(.4, .4, 5200, .1); },
   ouch: () => { tone("square", 620, 300, .22, .1); tone("square", 520, 260, .22, .08, .18); noise(.3, .4, 2500); },
@@ -1901,6 +1917,7 @@ document.getElementById("yes").addEventListener("click", () => {
 
 const mapOv = document.getElementById("mapOv");
 document.getElementById("mapBtn").addEventListener("click", () => mapOv.classList.add("show"));
+document.getElementById("fujiBtn").addEventListener("click", () => { ensureAudio(); startEruption(); });
 document.getElementById("mapNo").addEventListener("click", () => mapOv.classList.remove("show"));
 for (const b of mapOv.querySelectorAll("[data-warp]")) b.addEventListener("click", () => {
   mapOv.classList.remove("show");
@@ -2535,6 +2552,117 @@ function drawDevices(cam) {
   gl.disable(gl.CULL_FACE);
 }
 
+/* ===== ふじさんの ふんか ===== */
+const ERUPT_LEN = 45;
+const erupt = { left: 0, budget: 0, bombs: [], smoke: [], spB: 0, spS: 0, rum: 0 };
+const fujiBtn = document.getElementById("fujiBtn");
+function fujiVol() { return Math.max(.25, 1 - Math.hypot(P.x - FX, P.z - FZ) / 420); }
+function startEruption() {
+  if (erupt.left > 0) { toast("🌋 いま ふんか しているよ！"); return; }
+  erupt.left = ERUPT_LEN; erupt.rum = 0; erupt.budget = 3500;
+  fujiBtn.classList.add("on");
+  // かこうの ふちに ながれる マグマの もとを おく（まち・ひがし・にし・きた むき）
+  for (const a of [Math.PI / 2, .35, Math.PI - .35, -Math.PI / 2]) {
+    const x = Math.round(FX + Math.cos(a) * 9), z = Math.round(FZ + Math.sin(a) * 9);
+    const y = chunkAt(x, z).top[(z & 15) * CS + (x & 15)];
+    if (get(x, y, z) === 0) setB(x, y, z, MAGMA, 16);
+  }
+  sfx.boom(fujiVol());
+  toast("🌋 ふじさんが ふんか した！");
+}
+// ながれた マグマを ひやして いわに する（ふじさんの まわりだけ）
+function coolFuji(quiet) {
+  let n = 0;
+  for (const [ci, e] of edits) {
+    const cx = ci % NC, cz = (ci - cx) / NC;
+    if (Math.hypot(cx * CS + 8 - FX, cz * CS + 8 - FZ) > FR + 24) continue;
+    const list = [];
+    for (const [li, v] of e) if ((v & 255) === MAGMA && (v >> 8)) list.push(li);
+    for (const li of list) { setB(cx * CS + (li & 15), li >> 8, cz * CS + ((li >> 4) & 15), VOLC); n++; }
+  }
+  flowQ[MAGMA].clear();
+  if (n && !quiet) { sfx.sizzle(); toast("🪨 ようがんが ひえて いわに なったよ"); }
+}
+function updateEruption(dt) {
+  const cl = craterLv() + 1;
+  if (erupt.left > 0) {
+    erupt.left -= dt;
+    const fade = Math.min(1, erupt.left / 6);
+    erupt.spB += dt * 14 * fade; erupt.spS += dt * 3.5;
+    while (erupt.spB >= 1) {
+      erupt.spB--;
+      const a = Math.random() * Math.PI * 2, h = 4 + Math.random() * 10;
+      erupt.bombs.push({ x: FX + (Math.random() - .5) * 6, y: cl, z: FZ + (Math.random() - .5) * 6,
+        vx: Math.cos(a) * h, vz: Math.sin(a) * h, vy: 26 + Math.random() * 22, s: .5 + Math.random() * .9, life: 9 });
+    }
+    while (erupt.spS >= 1) {
+      erupt.spS--;
+      erupt.smoke.push({ x: FX + (Math.random() - .5) * 8, y: cl + 2, z: FZ + (Math.random() - .5) * 8,
+        vy: 7 + Math.random() * 4, age: 0, life: 13 + Math.random() * 5 });
+    }
+    erupt.rum -= dt;
+    if (erupt.rum <= 0) { erupt.rum = 1.6; sfx.rumble(fujiVol()); }
+    farT -= dt;
+    if (farT <= 0) { farT = .6; buildFarLava(); }
+    if (erupt.left <= 0) { erupt.left = 0; fujiBtn.classList.remove("on"); coolFuji(false); buildFarLava(); }
+  }
+  for (const b of erupt.bombs) { b.vy -= 22 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.life -= dt; }
+  erupt.bombs = erupt.bombs.filter(b => b.life > 0 && b.y > heightAt(Math.floor(b.x), Math.floor(b.z)) + .5);
+  for (const m of erupt.smoke) { m.age += dt; m.y += m.vy * dt; m.vy = Math.max(1.5, m.vy - dt * .6); m.x += 1.6 * dt; }
+  erupt.smoke = erupt.smoke.filter(m => m.age < m.life);
+}
+const erBuf = gl.createBuffer(), AX3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+// とおくから みた ながれる マグマ（くわしい くかくの そとだけ）
+const farBuf = gl.createBuffer();
+let farN = 0, farT = 0;
+function buildFarLava() {
+  const o = [], uv = [(53 % 8 + .5) / 8, ((53 >> 3) + .5) / AR];
+  if (erupt.left > 0) for (const [ci, e] of edits) {
+    const cx = ci % NC, cz = (ci - cx) / NC;
+    if (Math.hypot(cx * CS + 8 - FX, cz * CS + 8 - FZ) > FR + 24) continue;
+    for (const [li, v] of e) {
+      if ((v & 255) !== MAGMA || !(v >> 8)) continue;
+      const x = cx * CS + (li & 15) + .5, z = cz * CS + ((li >> 4) & 15) + .5, y = (li >> 8) + 1.05;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) pushV(o, x + a * .8, y, z + b * .8, uv, 1, 1, 1);
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, farBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW);
+  farN = o.length / 8;
+}
+function drawEruption(c) {
+  if (farN) {
+    gl.uniform1f(uLR, (R_VIEW - 1) * CS); gl.uniform1f(uFO, .5);
+    gl.bindBuffer(gl.ARRAY_BUFFER, farBuf); attribs();
+    gl.drawArrays(gl.TRIANGLES, 0, farN);
+    gl.uniform1f(uLR, 0); gl.uniform1f(uFO, 1);
+  }
+  if (!erupt.bombs.length && !erupt.smoke.length) return;
+  gl.uniform1f(uFO, .3);
+  gl.bindBuffer(gl.ARRAY_BUFFER, erBuf);
+  if (erupt.bombs.length) {
+    const o = [];
+    for (const b of erupt.bombs) rbox(o, [b.x, b.y, b.z], AX3, [b.s, b.s, b.s], 53, [1, 1], true);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW); attribs();
+    gl.drawArrays(gl.TRIANGLES, 0, o.length / 8);
+  }
+  if (erupt.smoke.length) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    const S = sky(), lt = [Math.max(.35, S.day), .15];
+    // とおい ものから かく
+    const list = erupt.smoke.slice().sort((a, b) => Math.hypot(b.x - c.e[0], b.z - c.e[2]) - Math.hypot(a.x - c.e[0], a.z - c.e[2]));
+    for (const m of list) {
+      const t = m.age / m.life, sz = 2.5 + t * 11, o = [];
+      rbox(o, [m.x, m.y, m.z], AX3, [sz, sz, sz], 54, lt);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW); attribs();
+      gl.uniform1f(uAL, .6 * Math.min(1, t * 6) * (1 - t));
+      gl.drawArrays(gl.TRIANGLES, 0, o.length / 8);
+    }
+    gl.uniform1f(uAL, 1); gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  gl.uniform1f(uFO, 1);
+}
+
 let frameNo = 0;
 function unloadFar(pcx, pcz) {
   const keep = trains.map(tr => { const p = pointAt(tr, tr.s); return [Math.floor(p[0]) >> 4, Math.floor(p[2]) >> 4]; });
@@ -2543,6 +2671,7 @@ function unloadFar(pcx, pcz) {
     if (!c) continue;
     if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cz - pcz)) <= R_VIEW + 3) continue;
     if (keep.some(k => Math.abs(k[0] - c.cx) <= 2 && Math.abs(k[1] - c.cz) <= 2)) continue;
+    if (flowKeep.has(i) && devClock - flowKeep.get(i) < 20) continue;   // ながれている ところは のこす
     if (c.buf) gl.deleteBuffer(c.buf);
     if (c.wbuf) gl.deleteBuffer(c.wbuf);
     chunks[i] = null;
@@ -2552,8 +2681,19 @@ function render() {
   const S = sky();
   updTimeBtn(S.day);
   const c = camBasis();
+  if (erupt.left > 0) {
+    const a = .16 * Math.max(.2, 1 - Math.hypot(P.x - FX, P.z - FZ) / 320) * Math.min(1, erupt.left / 4);
+    c.e = c.e.map(v => v + (Math.random() - .5) * a);
+  }
   const pcx = Math.floor(P.x) >> 4, pcz = Math.floor(P.z) >> 4;
-  for (const ch of chunks) if (ch && ch.stale) lightChunk(ch);
+  // あかりの けいさんしなおしは ちかい くかくから、1フレーム 6ミリびょう まで
+  const stale = [];
+  for (const ch of chunks) if (ch && ch.stale) stale.push([(ch.cx - pcx) ** 2 + (ch.cz - pcz) ** 2, ch]);
+  if (stale.length) {
+    stale.sort((a, b) => a[0] - b[0]);
+    const lt0 = performance.now();
+    for (const [, ch] of stale) { lightChunk(ch); if (performance.now() - lt0 > 6) break; }
+  }
   // ちかい くかくから じゅんに つくる（1フレームの じかんを きめて すこしずつ）
   const want = [];
   for (let dz = -R_VIEW; dz <= R_VIEW; dz++) for (let dx = -R_VIEW; dx <= R_VIEW; dx++) {
@@ -2602,6 +2742,7 @@ function render() {
   if (camMode && showSelf && c.dist > .8 && !P.ride) drawSelf();
   drawTrains();
   drawDevices(c);
+  drawEruption(c);
   // みず（すきとおる。さいごに かく）
   if (wet.length) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -2616,14 +2757,14 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const paused = help.classList.contains("show");
-  if (!paused) { flowTick(dt); updateDevices(dt); updateTrains(dt); tod = (tod + dt / DAY_LEN) % 1; }
+  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); tod = (tod + dt / DAY_LEN) % 1; }
   update(dt);
   render();
   requestAnimationFrame(frame);
 }
 
 let savedTrains = null;
-if (!load()) spawn();
+if (!load()) spawn(); else coolFuji(true);
 buildLod();
 if (savedTrains) { for (const t of savedTrains) addTrainAt(t[0], t[1], t[2], false, t[3]); }
 else addDefaultTrains();
