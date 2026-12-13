@@ -227,6 +227,7 @@
       <li>🚃 でんしゃを タップすると のれる。「おりる」で おりる。「こわす」で タップすると かたづける</li>
       <li>🛤️ したの ならびの いちばん ひだりを おすと しゅるいが かわる（ブロック／いえ／でんしゃ）。せんろを ならべて でんしゃを おこう</li>
       <li>🚦 しんごうは でんしゃが とおると あか → きいろ → みどり。あかの まえで でんしゃは とまるよ。タップすると「とまれ」に できる</li>
+      <li>💧 みずを おくと かこんだ ところに ひろがるよ。プールや いけを つくろう。みずの なかでは およげる（ジャンプで うく）。「こわす」で みずを タップすると ぬける</li>
       <li>🚧 ふみきりは でんしゃが ちかづくと カンカン なって しゃだんきが おりる。せんろの そばに おこう</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
     </ul>
@@ -243,6 +244,8 @@
     <button class="big" data-warp="eki2">🚉 もうひとつの えき</button>
     <button class="big" data-warp="fumoto">🌲 ふじさんの ふもと</button>
     <button class="big" data-warp="top">🗻 ふじさんの てっぺん</button>
+    <button class="big" data-warp="pool">🏊 プール</button>
+    <button class="big" data-warp="lake">🏞️ みずうみ</button>
     <button class="big" data-warp="fumi">🚧 ふみきり</button>
     <button class="big" data-warp="train">🚃 でんしゃに のる</button>
     <button class="big sub" id="mapNo">やめる</button>
@@ -272,7 +275,8 @@ const AR = 8;              // テクスチャの だんの かず
 
 /* ===== ブロックの しゅるい ===== */
 const LAMP = 15, SNOW = 16, VOLC = 17, PLAT = 18, SIGN = 19, DOOR = 20, DOOR_TOP = 21,
-      STAIR_W = 22, STAIR_S = 23, LADDER = 24, RAIL = 25, FUMI = 26, SIGNAL = 27, ROAD = 28, TRAIN = 200;
+      STAIR_W = 22, STAIR_S = 23, LADDER = 24, RAIL = 25, FUMI = 26, SIGNAL = 27, ROAD = 28, WATER = 29, PTILE = 30, TRAIN = 200;
+const WL = 20;             // うみ・みずうみの みずの たかさ
 const isStair = id => id === STAIR_W || id === STAIR_S;
 const B = {
   1:  { n: "かたい いし", t: [15, 15, 15], hard: true },
@@ -302,17 +306,20 @@ const B = {
   26: { n: "ふみきり" },
   27: { n: "しんごう" },
   28: { n: "どうろ", t: [49, 3, 3] },
+  29: { n: "みず", t: [51, 51, 51] },
+  30: { n: "プールの タイル", t: [52, 52, 52] },
   200: { n: "でんしゃ" }
 };
 const CATS = [
   { e: "🧱", n: "ブロック", items: [2, 3, 4, 5, 8, 6, 9, 10, 7, 11, 12, 13, 14, SNOW, VOLC, ROAD] },
   { e: "🏠", n: "いえ", items: [DOOR, STAIR_W, STAIR_S, LADDER, LAMP, 10, 8, 9, 11] },
+  { e: "💧", n: "みず", items: [WATER, PTILE, 5, 4, 11, LADDER, LAMP, STAIR_S] },
   { e: "🚃", n: "でんしゃ", items: [RAIL, TRAIN, SIGNAL, FUMI, ROAD, PLAT, SIGN, LAMP, STAIR_S] }
 ];
 const SOLID = new Uint8Array(256);
-for (const k2 in B) { const n = +k2; if (n > 0 && ((n < DOOR && !B[n].cut) || n === ROAD)) SOLID[n] = 1; }
+for (const k2 in B) { const n = +k2; if (n > 0 && ((n < DOOR && !B[n].cut) || n === ROAD || n === PTILE)) SOLID[n] = 1; }
 const isOpaque = id => SOLID[id] === 1;
-const isSpc = id => id >= DOOR && id !== OUT && id !== ROAD;   // ふつうの しかくじゃない もの
+const isSpc = id => id >= DOOR && id !== OUT && id !== ROAD && id !== WATER && id !== PTILE;   // ふつうの しかくじゃない もの
 const isDev = id => id === FUMI || id === SIGNAL;
 const passes = id => id === 0 || (id !== OUT && !isOpaque(id));
 const DV = [[0, 1], [-1, 0], [0, -1], [1, 0]];   // むき 0:+z 1:-x 2:-z 3:+x
@@ -523,6 +530,12 @@ tile(48, (x, y) => {
 });
 tile(49, () => rnd() < .06 ? [112, 112, 118] : k([80, 82, 88], .9 + rnd() * .15));
 tile(50, (x) => k([184, 188, 196], x % 5 === 0 ? .85 : .97 + rnd() * .05));
+// みず・プールの タイル
+tile(51, (x, y) => {
+  const w = Math.sin((x + y * .6) * .9) + Math.sin(y * 1.3 - x * .4);
+  return w > 1.35 ? [150, 210, 255] : k([44, 120, 214], .92 + rnd() * .1);
+});
+tile(52, (x, y) => (x % 8 === 0 || y % 8 === 0) ? [236, 246, 250] : k([120, 206, 236], .95 + rnd() * .06));
 
 /* ===== WebGL ===== */
 const cv = document.getElementById("c");
@@ -541,12 +554,12 @@ gl.attachShader(prog, sh(gl.VERTEX_SHADER,
   "void main(){gl_Position=m*vec4(p,1.);vu=u;vl=l;vs=s;vb=b;fd=gl_Position.w;wp=p.xz;}"));
 gl.attachShader(prog, sh(gl.FRAGMENT_SHADER,
   "precision highp float;uniform sampler2D t;uniform vec3 fc;uniform vec3 sl;uniform float em;uniform float fo;" +
-  "uniform vec2 cp;uniform float lr;uniform float fn;uniform float ff;varying vec2 wp;" +
+  "uniform vec2 cp;uniform float lr;uniform float fn;uniform float ff;uniform float al;varying vec2 wp;" +
   "varying vec2 vu;varying float vl;varying float vs;varying float vb;varying float fd;" +
   "void main(){if(lr>0.&&distance(wp,cp)<lr)discard;vec4 c=texture2D(t,vu);if(c.a<.5)discard;" +
   "vec3 li=max(max(sl*vs,vec3(1.35,1.1,.78)*vb),vec3(.05));vec3 col=c.rgb*vl*li;" +
   "if(em>0.)col=mix(fc,c.rgb,em);" +
-  "float f=clamp((fd-fn)/(ff-fn),0.,1.)*fo;gl_FragColor=vec4(mix(col,fc,f),1.);}"));
+  "float f=clamp((fd-fn)/(ff-fn),0.,1.)*fo;gl_FragColor=vec4(mix(col,fc,f),al);}"));
 gl.linkProgram(prog);
 gl.useProgram(prog);
 const aP = gl.getAttribLocation(prog, "p"), aU = gl.getAttribLocation(prog, "u"), aL = gl.getAttribLocation(prog, "l");
@@ -554,7 +567,7 @@ const aS = gl.getAttribLocation(prog, "s"), aB = gl.getAttribLocation(prog, "b")
 const uM = gl.getUniformLocation(prog, "m"), uFC = gl.getUniformLocation(prog, "fc"), uSL = gl.getUniformLocation(prog, "sl");
 const uEM = gl.getUniformLocation(prog, "em"), uFO = gl.getUniformLocation(prog, "fo");
 const uCP = gl.getUniformLocation(prog, "cp"), uLR = gl.getUniformLocation(prog, "lr");
-const uFN = gl.getUniformLocation(prog, "fn"), uFF = gl.getUniformLocation(prog, "ff");
+const uFN = gl.getUniformLocation(prog, "fn"), uFF = gl.getUniformLocation(prog, "ff"), uAL = gl.getUniformLocation(prog, "al");
 for (const a of [aP, aU, aL, aS, aB]) gl.enableVertexAttribArray(a);
 
 const tex = gl.createTexture();
@@ -803,13 +816,31 @@ function railFace(o, x, y, z) {
 }
 
 /* ===== くかくの かたち（メッシュ） ===== */
+// みずの めん（となりが みず か かべ なら かかない。いちばん うえは すこし ひくく）
+function waterFaces(o, x, y, z) {
+  const up = get(x, y + 1, z), ht = up === WATER ? 1 : .875;
+  for (const F of FACES) {
+    const nb = get(x + F.n[0], y + F.n[1], z + F.n[2]);
+    if (nb === WATER || (isOpaque(nb) && F.n[1] <= 0) || (F.n[1] > 0 && isOpaque(up))) continue;
+    const L2 = lightAt(x + F.n[0], y + F.n[1], z + F.n[2]);
+    const vs = [];
+    for (const c of CORN) {
+      const lp = [0, 0, 0];
+      lp[F.d] = F.s > 0 ? 1 : 0; lp[F.a] = c[0]; lp[F.b] = c[1];
+      vs.push([x + lp[0], y + lp[1] * ht, z + lp[2], uvOf(F, lp, 51)]);
+    }
+    for (const i of [0, 1, 2, 0, 2, 3]) pushV(o, vs[i][0], vs[i][1], vs[i][2], vs[i][3], F.sh * .5 + .5, L2[0], L2[1]);
+  }
+}
 function buildChunk(c) {
+  const ow = [];
   const o = [], X0 = c.cx * CS, Z0 = c.cz * CS, b = c.b;
   const top = Math.min(H, c.maxY + 1);
   for (let y = 0; y < top; y++) for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
     const id = b[(y * CS + lz) * CS + lx];
     if (!id) continue;
     const x = X0 + lx, z = Z0 + lz;
+    if (id === WATER) { waterFaces(ow, x, y, z); continue; }
     if (isSpc(id)) {
       if (id === RAIL) { railFace(o, x, y, z); continue; }
       if (isDev(id)) continue;
@@ -834,6 +865,12 @@ function buildChunk(c) {
   gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.STATIC_DRAW);
   c.n = o.length / 8; c.dirty = false;
+  if (ow.length || c.wbuf) {
+    if (!c.wbuf) c.wbuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.wbuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ow), gl.STATIC_DRAW);
+  }
+  c.wn = ow.length / 8;
 }
 function scanTop(c, lx, lz) {
   let y = H - 1;
@@ -891,19 +928,25 @@ function fujiH(x, z) {
   if (r < 7) h -= (7 - r) * .8;                            // てっぺんの くぼみ（かこう）
   return h + (vnoise(x / 9, z / 9, seed + 21) - .5) * 3 * (r / FR);
 }
+const LAKE = [405, 335, 40, 30];                          // みずうみ（まんなか x, z と はば）
+function lakeT(x, z) { return Math.hypot((x - LAKE[0]) / LAKE[2], (z - LAKE[1]) / LAKE[3]); }
 function heightAt(x, z) {
-  const w = townW(x, z), h = baseH(x, z) + fujiH(x, z);
-  return Math.max(3, Math.min(H - 6, Math.round(GROUND + (h - GROUND) * w)));
+  const w = townW(x, z);
+  let h = baseH(x, z) + fujiH(x, z);
+  h = GROUND + (h - GROUND) * w;
+  const t = lakeT(x, z);
+  if (t < 1.3) { const deep = WL - 1 - 5 * Math.max(0, 1 - t * t) + (vnoise(x / 6, z / 6, seed + 31) - .5) * 2; h = lerp(deep, h, sstep(.75, 1.3, t)); }
+  return Math.max(3, Math.min(H - 6, Math.round(h)));
 }
 function surfaceAt(x, z, h) {
   const n = (hash(x, z, seed + 3) - .5) * 4;
   if (h > 80 + n) return SNOW;
   if (h > 58 + n) return VOLC;
-  if (h <= 19) return 5;
+  if (h <= WL + 1) return 5;
   return 2;
 }
 function treeDens(x, z, h) {
-  if (townW(x, z) < .999 || h > 54 || h <= 19) return 0;
+  if (townW(x, z) < .999 || h > 54 || h <= WL + 1) return 0;
   const r = Math.hypot(x - FX, z - FZ);
   return (r < FR * .9 && r > FR * .35) ? .75 : .3;
 }
@@ -958,9 +1001,25 @@ function paintHut(put) {
   put(x0 + 2, g + 3, z0 + 2, LAMP);
 }
 
+// プール（ひだりは あさい、みぎは ふかい）
+const POOL = [214, 330, 226, 342];
+function paintPool(put) {
+  const g = GROUND, [x0, z0, x1, z1] = POOL, mid = (x0 + x1) >> 1;
+  for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+    const ring = x < x0 || x > x1 || z < z0 || z > z1, edge = x === x0 || x === x1 || z === z0 || z === z1;
+    if (ring) { put(x, g, z, PTILE); continue; }
+    const bot = x < mid ? g - 2 : g - 3;
+    for (let y = g - 4; y <= g; y++) {
+      if (edge || y <= bot) put(x, y, z, y < bot - 1 && !edge ? 4 : PTILE);
+      else put(x, y, z, WATER);
+    }
+  }
+  for (let y = g - 2; y <= g; y++) put(x1 - 1, y, (z0 + z1) >> 1, LADDER, 3);
+  for (const [x, z] of [[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x0 - 1, z1 + 1], [x1 + 1, z1 + 1]]) put(x, g + 1, z, LAMP);
+}
 function genChunk(cx, cz) {
   const c = { cx, cz, b: new Uint8Array(CV), m: null, L: null, lit: false, stale: false,
-              top: new Uint8Array(CS * CS), lamps: new Set(), devs: new Set(), buf: null, n: 0, dirty: true, maxY: 0 };
+              top: new Uint8Array(CS * CS), lamps: new Set(), devs: new Set(), buf: null, wbuf: null, wn: 0, n: 0, dirty: true, maxY: 0 };
   chunks[cz * NC + cx] = c;
   const X0 = cx * CS, Z0 = cz * CS, b = c.b;
   const inC = (x, y, z) => x >= X0 && x < X0 + CS && z >= Z0 && z < Z0 + CS && y >= 0 && y < H;
@@ -981,6 +1040,7 @@ function genChunk(cx, cz) {
       else id = s === 5 ? 5 : 3;
       b[lidx(lx, y, lz)] = id;
     }
+    for (let y = h + 1; y <= WL; y++) b[lidx(lx, y, lz)] = WATER;
   }
   // き
   const TG = 7;
@@ -1009,6 +1069,7 @@ function genChunk(cx, cz) {
     for (const g of SIGNALS) put(g[0], RAIL_Y, g[1], SIGNAL, g[2]);
     for (const st of STATIONS) paintStation(st, put);
     paintHut(put);
+    paintPool(put);
   }
   // じぶんで かえた ところ
   const e = edits.get(cz * NC + cx);
@@ -1034,7 +1095,7 @@ function buildLod() {
   const LG = 4, NG = W / LG, hs = new Int16Array(NG * NG), ss = new Uint8Array(NG * NG);
   for (let gz = 0; gz < NG; gz++) for (let gx = 0; gx < NG; gx++) {
     const x = gx * LG + 2, z = gz * LG + 2, h = heightAt(x, z);
-    hs[gz * NG + gx] = h; ss[gz * NG + gx] = surfaceAt(x, z, h);
+    hs[gz * NG + gx] = Math.max(h, WL); ss[gz * NG + gx] = h < WL ? WATER : surfaceAt(x, z, h);
   }
   const o = [];
   const quad = (p, t, l) => {
@@ -1081,7 +1142,7 @@ function warpTo(x, z, yaw) {
 function cellBoxes(x, y, z, out) {
   const id = get(x, y, z);
   if (id === 0) return;
-  if (id === LADDER || id === RAIL) return;   // はしご・せんろは とおりぬけられる
+  if (id === LADDER || id === RAIL || id === WATER) return;   // はしご・せんろは とおりぬけられる
   if (isSpc(id)) out.push(...worldBoxes(x, y, z));
   else out.push({ min: [x, y, z], max: [x + 1, y + 1, z + 1] });
 }
@@ -1273,7 +1334,7 @@ function pick(cx, cy) {
   for (let i = 0; i < 3; i++) d[i] = c.f[i] + c.r[i] * nx * th * asp + c.u[i] * ny * th;
   const L = Math.hypot(d[0], d[1], d[2]);
   lastRay = { o: c.e, d: [d[0] / L, d[1] / L, d[2] / L], max: 8 + (c.dist || 0) };
-  return raycast(lastRay.o, lastRay.d, lastRay.max);
+  return raycast(lastRay.o, lastRay.d, lastRay.max, mode === "break");
 }
 let lastRay = null;
 function rayBox(o, d, b) {
@@ -1288,15 +1349,16 @@ function rayBox(o, d, b) {
   }
   return { t: t0, n: n || [0, 1, 0] };
 }
-function raycast(o, d, maxD) {
+function raycast(o, d, maxD, wHit) {
   let x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
   const st = [Math.sign(d[0]), Math.sign(d[1]), Math.sign(d[2])];
   const td = d.map(v => v ? Math.abs(1 / v) : Infinity);
   const tm = [0, 1, 2].map(i => d[i] > 0 ? (Math.floor(o[i]) + 1 - o[i]) / d[i] : d[i] < 0 ? (o[i] - Math.floor(o[i])) / -d[i] : Infinity);
   let n = [0, 0, 0], t = 0;
   for (let i = 0; i < 96; i++) {
-    const id = get(x, y, z);
+    let id = get(x, y, z);
     if (id === OUT) return null;
+    if (id === WATER && !wHit) id = 0;
     if (!id) {
       // したの ふみきり・しんごうの うえの ほう
       for (const dy of [1, 2]) {
@@ -1340,6 +1402,7 @@ function act(cx, cy, m) {
     setB(h.x, by, h.z, DOOR, nm); setB(h.x, by + 1, h.z, DOOR_TOP, nm);
     sfx.door(nm & 4); return;
   }
+  if (h.id === WATER) { drainWater(h.x, h.y, h.z); return; }
   if (isDev(h.id)) {
     if (m === "break") { setB(h.x, h.y, h.z, 0); sfx.crack(); return; }
     const nm = getM(h.x, h.y, h.z) ^ 4;
@@ -1375,7 +1438,14 @@ function act(cx, cy, m) {
     sfx.pop(300); return;
   }
   const tx = h.x + h.n[0], ty = h.y + h.n[1], tz = h.z + h.n[2];
-  if (get(tx, ty, tz) !== 0 || ty >= H) { sfx.buzz(); return; }
+  const cur = get(tx, ty, tz);
+  if (item === WATER) {
+    let wy = ty;
+    while (wy < H - 1 && get(tx, wy, tz) === WATER) wy++;   // みずの うえに もう1だん
+    if (get(tx, wy, tz) === 0) pourWater(tx, wy, tz); else sfx.buzz();
+    return;
+  }
+  if ((cur !== 0 && cur !== WATER) || ty >= H) { sfx.buzz(); return; }
   if (item === RAIL) {
     if (!isOpaque(get(tx, ty - 1, tz))) { sfx.buzz(); toast("せんろは じめんの うえに おいてね"); return; }
     setB(tx, ty, tz, RAIL); sfx.pop(240); return;
@@ -1425,6 +1495,50 @@ function act(cx, cy, m) {
   sfx.pop(260 + (item * 37) % 200);
 }
 
+/* ===== みず ===== */
+// おいた ところから したへ おちて、かこまれた ひろさ（300マス まで）に ひろがる
+function pourWater(x, y, z) {
+  while (y > 1 && get(x, y - 1, z) === 0) y--;
+  const seen = new Set([x + "," + z]), q = [[x, z]], out = [];
+  let open = false;
+  while (q.length) {
+    const [cx, cz] = q.pop();
+    out.push([cx, cz]);
+    if (out.length > 300) { open = true; break; }
+    for (const [dx, dz] of DV) {
+      const nx = cx + dx, nz = cz + dz, key = nx + "," + nz;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (get(nx, y, nz) !== 0) continue;
+      if (get(nx, y - 1, nz) === 0) { open = true; continue; }
+      q.push([nx, nz]);
+    }
+  }
+  if (open) { setB(x, y, z, WATER); toast("💧 みずを 1つ おいたよ（まわりを かこむと いっぱいに なるよ）"); }
+  else { for (const [cx, cz] of out) setB(cx, y, cz, WATER); toast(out.length > 1 ? "💧 みずが ひろがったよ！" : "💧 みずを おいたよ"); }
+  sfx.splash();
+}
+// つながった みずを ぬく（おおきすぎる ときは 1つだけ）
+function drainWater(x, y, z) {
+  const seen = new Set([x + "," + y + "," + z]), q = [[x, y, z]], out = [];
+  let big = false;
+  while (q.length) {
+    const c = q.pop();
+    out.push(c);
+    if (out.length > 1500) { big = true; break; }
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]) {
+      const n = [c[0] + dx, c[1] + dy, c[2] + dz], key = n.join(",");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (get(n[0], n[1], n[2]) === WATER) q.push(n);
+    }
+  }
+  if (big) { setB(x, y, z, 0); toast("💧 みずを 1つ とったよ"); }
+  else { for (const c of out) setB(c[0], c[1], c[2], 0); toast(out.length > 1 ? "💧 みずを ぬいたよ" : "💧 みずを とったよ"); }
+  sfx.splash();
+}
+const inWater = (x, y, z) => get(Math.floor(x), Math.floor(y), Math.floor(z)) === WATER;
+
 /* ===== おと（WebAudio の ごうせいおん） ===== */
 let actx = null, soundOn = true;
 try { soundOn = localStorage.getItem("tsumitsumi-sound") !== "off"; } catch (e) {}
@@ -1466,6 +1580,7 @@ const sfx = {
   clack: v => { noise(.05, .6 * v, 500); noise(.05, .5 * v, 420, .13); },
   chime: () => { tone("sine", 1318, 1310, .45, .18); tone("sine", 1046, 1040, .7, .18, .32); },
   bell: (v, hi) => { tone("square", hi ? 780 : 740, hi ? 776 : 736, .16, .045 * v); tone("sine", hi ? 1560 : 1480, hi ? 1550 : 1470, .28, .09 * v); },
+  splash: () => { noise(.35, .7, 700); noise(.25, .4, 1600, .05); tone("sine", 320, 140, .25, .12); },
   horn: () => { tone("sawtooth", 330, 322, .55, .05); tone("sawtooth", 415, 405, .55, .045); }
 };
 
@@ -1625,6 +1740,8 @@ for (const b of mapOv.querySelectorAll("[data-warp]")) b.addEventListener("click
   else if (w === "eki2") { endRide(true); P.x = 266.5; P.z = 301.5; P.y = RAIL_Y + 1; P.vx = P.vy = P.vz = 0; P.yaw = 0; P.pitch = -.05; }
   else if (w === "fumoto") warpTo(256, 272, Math.PI);
   else if (w === "top") warpTo(FX + 9, FZ, 0);
+  else if (w === "pool") warpTo(220, 346, Math.PI);
+  else if (w === "lake") warpTo(358, 332, Math.PI / 2);
   else if (w === "fumi") warpTo(ROADX - 5, 427, 2.75);
   else if (w === "train") { if (trains[0]) startRide(trains[0]); else toast("でんしゃが ないよ"); }
   sfx.pop(640); saveSoon();
@@ -1700,6 +1817,7 @@ function touchingLadder() {
         if (get(x, y, z) === LADDER) return true;
   return false;
 }
+let wasSwim = false;
 function update(dt) {
   if (help.classList.contains("show") || confirmOv.classList.contains("show") || mapOv.classList.contains("show")) return;
   if (P.ride) { rideFollow(); walkAmt = 0; return; }
@@ -1710,13 +1828,19 @@ function update(dt) {
   if (keys.KeyA || keys.ArrowLeft) st -= 1;
   const L = Math.hypot(fw, st); if (L > 1) { fw /= L; st /= L; }
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), rx = -fz, rz = fx;
-  const sp = P.fly ? SPEED * 3.2 : SPEED;
+  const swim = !P.fly && inWater(P.x, P.y + .5, P.z);
+  if (swim !== wasSwim) { if (swim && P.vy < -3) sfx.splash(); wasSwim = swim; }
+  const sp = P.fly ? SPEED * 3.2 : swim ? SPEED * .6 : SPEED;
   P.vx = (fx * fw + rx * st) * sp; P.vz = (fz * fw + rz * st) * sp;
   const ladder = !P.fly && touchingLadder();
   if (P.fly) P.vy = ((upHeld ? 1 : 0) - (downHeld ? 1 : 0)) * 6;
   else if (ladder) {
     // はしご: ジャンプか まえで のぼる、うしろか シフトで おりる、なにもしないと つかまっている
     P.vy = (upHeld || fw > .3) ? 3.2 : (downHeld || fw < -.3) ? -3.2 : -.05;
+  } else if (swim) {
+    // みずの なか: ジャンプで うく、なにもしないと ゆっくり しずむ
+    P.vy = upHeld ? Math.min(3.6, P.vy + 14 * dt) : downHeld ? -3 : Math.max(-1.6, P.vy - 8 * dt);
+    if (upHeld && !inWater(P.x, P.y + 1.3, P.z)) P.vy = Math.max(P.vy, 4.2);
   } else {
     if (upHeld && P.on) P.vy = JUMP;
     P.vy = Math.max(-30, P.vy - G * dt);
@@ -1727,6 +1851,7 @@ function update(dt) {
   if (P.fly && hy) P.on = false;
   // かべに ぶつかったら じどうで ジャンプ（1だんなら のぼれる）
   if ((hx || hz) && P.on && !P.fly && !ladder && L > .2) P.vy = JUMP;
+  if ((hx || hz) && swim && L > .2 && !inWater(P.x, P.y + 1.5, P.z)) P.vy = Math.max(P.vy, 6);
   if (P.y < -8) { spawn(); toast("スタートに もどったよ"); }
   const moving = Math.hypot(P.vx, P.vz) > .5 && (P.on || ladder);
   walkAmt += ((moving ? 1 : 0) - walkAmt) * Math.min(1, dt * 10);
@@ -2235,6 +2360,7 @@ function unloadFar(pcx, pcz) {
     if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cz - pcz)) <= R_VIEW + 3) continue;
     if (keep.some(k => Math.abs(k[0] - c.cx) <= 2 && Math.abs(k[1] - c.cz) <= 2)) continue;
     if (c.buf) gl.deleteBuffer(c.buf);
+    if (c.wbuf) gl.deleteBuffer(c.wbuf);
     chunks[i] = null;
   }
 }
@@ -2260,15 +2386,17 @@ function render() {
   }
   if ((frameNo++ & 63) === 0) unloadFar(pcx, pcz);
 
-  gl.clearColor(S.col[0], S.col[1], S.col[2], 1);
-  gl.uniform3f(uFC, S.col[0], S.col[1], S.col[2]);
+  const under = inWater(c.e[0], c.e[1], c.e[2]);
+  const fcol = under ? mix3([.03, .07, .16], [.16, .42, .66], S.day) : S.col;
+  gl.clearColor(fcol[0], fcol[1], fcol[2], 1);
+  gl.uniform3f(uFC, fcol[0], fcol[1], fcol[2]);
   gl.uniform3f(uSL, S.sl[0], S.sl[1], S.sl[2]);
-  gl.uniform1f(uFN, 90); gl.uniform1f(uFF, 380);
+  gl.uniform1f(uFN, under ? 0 : 90); gl.uniform1f(uFF, under ? 24 : 380); gl.uniform1f(uAL, 1);
   gl.uniform2f(uCP, c.e[0], c.e[2]); gl.uniform1f(uLR, 0);
   gl.viewport(0, 0, cv.width, cv.height);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.uniformMatrix4fv(uM, false, new Float32Array(mul(persp(FOV, cv.width / cv.height, .1, 460), viewMat(c))));
-  drawSky(c, S);
+  if (!under) drawSky(c, S);
   if (lodN) {
     gl.uniform1f(uLR, (R_VIEW - 1) * CS);
     gl.bindBuffer(gl.ARRAY_BUFFER, lodBuf); attribs();
@@ -2277,17 +2405,26 @@ function render() {
   }
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   const lim = Math.cos(Math.min(Math.PI, Math.atan(Math.tan(FOV / 2) * cv.width / cv.height) + .6));
+  const wet = [];
   for (const [, cx, cz] of want) {
     const ch = chunks[cz * NC + cx];
     if (!ch || !ch.n || !ch.buf) continue;
     const vx = cx * CS + 8 - c.e[0], vz = cz * CS + 8 - c.e[2], dl = Math.hypot(vx, vz);
     if (dl > 26 && (vx * fx + vz * fz) / dl < lim) continue;
+    if (ch.wn) wet.push(ch);
     gl.bindBuffer(gl.ARRAY_BUFFER, ch.buf); attribs();
     gl.drawArrays(gl.TRIANGLES, 0, ch.n);
   }
   if (camMode && showSelf && c.dist > .8 && !P.ride) drawSelf();
   drawTrains();
   drawDevices(c);
+  // みず（すきとおる。さいごに かく）
+  if (wet.length) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.uniform1f(uAL, under ? .5 : .66);
+    for (const ch of wet) { gl.bindBuffer(gl.ARRAY_BUFFER, ch.wbuf); attribs(); gl.drawArrays(gl.TRIANGLES, 0, ch.wn); }
+    gl.uniform1f(uAL, 1); gl.depthMask(true); gl.disable(gl.BLEND);
+  }
   if (hover && !ptrs.size) drawHover(hover);
 }
 
