@@ -240,7 +240,8 @@
       <li>🌊 「ながれる みず」「ながれる マグマ」を おくと、そこから ながれだして ひくい ほうへ おちて いくよ。たきも つくれる。もとを こわすと ながれも きえる</li>
       <li>🔥 マグマは ひかって あたりを てらす。さわると「あちちっ！」で もとの ばしょに もどる。みずと ぶつかると かたまって いしに なるよ。ふじさんの てっぺんにも あるよ</li>
       <li>🚧 ふみきりは でんしゃが ちかづくと カンカン なって しゃだんきが おりる。せんろの そばに おこう</li>
-      <li>🏙️ にしの うみべには みなとみらいの まち。とても たかい ビル、かんらんしゃ、ほの かたちの ホテル、あかれんがの そうこ、ほばんせん。よるは まどが ひかるよ。🎡 かんらんしゃは ゆっくり まわっていて、ゴンドラを タップすると のれる🗺️ の「みなとみらい」で いける</li>
+      <li>🏙️ うみべには みなとみらいの まち（ほんものの ちずに にせて あるよ）。ランドマークタワー、クイーンズスクエアの みっつの ビル、パシフィコの みかづきの ホテル、コスモワールドの かんらんしゃ、あかレンガそうこ、にっぽんまる、うみの うえを わたる きしゃみち。よるは まどが ひかるよ。🗺️ の「みなとみらい」で いける</li>
+      <li>🎡 かんらんしゃは ゆっくり まわっていて、ゴンドラを タップすると のれる</li>
       <li>🚄 しんかんせん のぞみ（14りょう）が たかい せんろを はしるよ。りょうはしに えき。のぞみを タップすると のれる。🗺️ の「しんかんせんの えき」で いける。🚃 の ならびから じぶんで おくことも できる</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
     </ul>
@@ -261,6 +262,7 @@
     <button class="big" data-warp="lake">🏞️ みずうみ</button>
     <button class="big" data-warp="taki">🌊 かわと たき</button>
     <button class="big" data-warp="mm">🏙️ みなとみらい</button>
+    <button class="big" data-warp="wheel">🎡 かんらんしゃ</button>
     <button class="big" data-warp="shin">🚄 しんかんせんの えき</button>
     <button class="big" data-warp="fumi">🚧 ふみきり</button>
     <button class="big" data-warp="train">🚃 でんしゃに のる</button>
@@ -991,15 +993,22 @@ function craterLv() {
   return craterV;
 }
 const inCrater = (x, z) => Math.hypot(x - FX, z - FZ) < 8.5;
-// みなとみらい（にしの うみべの まち）: たいらな じめんと うみ
-const CLAND = [60, 296, 179, 480];
+// みなとみらい（ほんものの ちずに にせた うみべの まち）
+// むき: きた = +z、ひがし = -x（うみは きたと ひがし）。1マス ≒ 6m。ランドマークタワーが (180, 380)
+const MMB = [0, 296, 209, 511];                      // まちの はんい（x0, z0, x1, z1）
 function cityW(x, z) {
-  const dx = Math.max(CLAND[0] - x, 0, x - CLAND[2]), dz = Math.max(CLAND[1] - z, 0, z - CLAND[3]);
+  const dx = Math.max(MMB[0] - x, 0, x - MMB[2]), dz = Math.max(MMB[1] - z, 0, z - MMB[3]);
   return sstep(0, 18, Math.hypot(dx, dz));
 }
-// うみまでの きょり（うみの なかは 0）: にしの うみ x<60,z>=280 と みなみの うみ z>480,x<200
-function seaD(x, z) {
-  return Math.min(Math.hypot(Math.max(x - 59, 0), Math.max(280 - z, 0)), Math.hypot(Math.max(x - 199, 0), Math.max(481 - z, 0)));
+const inR = (x, z, r) => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3];
+// りく: まんなかの ちく・パシフィコ・しんこう（コスモワールドと あかれんが）・さくらぎちょうの がわ
+const MM_LAND = [[107, 358, 209, 488], [60, 418, 106, 480], [2, 330, 101, 400], [167, 296, 209, 511]];
+const MM_DOCK = [149, 356, 163, 372];                // にっぽんまるの いる ドック
+function mmWater(x, z) {
+  if (x < MMB[0] || x > MMB[2] || z < 307 || z > MMB[3]) return false;
+  if (inR(x, z, MM_DOCK)) return true;
+  for (const r of MM_LAND) if (inR(x, z, r)) return false;
+  return true;
 }
 function heightRaw(x, z) {
   const w = Math.min(townW(x, z), cityW(x, z));
@@ -1007,12 +1016,7 @@ function heightRaw(x, z) {
   h = GROUND + (h - GROUND) * w;
   const t = lakeT(x, z);
   if (t < 1.3) { const deep = WL - 1 - 5 * Math.max(0, 1 - t * t) + (vnoise(x / 6, z / 6, seed + 31) - .5) * 2; h = lerp(deep, h, sstep(.75, 1.3, t)); }
-  const sd = seaD(x, z);
-  if (sd < 14) {
-    const floor = WL - 6 + (vnoise(x / 7, z / 7, seed + 41) - .5) * 3;
-    if (sd <= 0) h = floor;
-    else h = lerp(floor + 5, h, Math.max(sstep(0, 13, sd), 1 - cityW(x, z)));   // まちの きしは まっすぐな かべ
-  }
+  if (mmWater(x, z)) h = WL - 6 + (vnoise(x / 7, z / 7, seed + 41) - .5) * 3;   // みなとの うみ（きしは まっすぐな かべ）
   return Math.max(3, Math.min(H - 6, Math.round(h)));
 }
 /* ===== かわ（ふじさんから みずうみへ。とちゅうに たき） ===== */
@@ -1079,9 +1083,10 @@ function treeDens(x, z, h) {
   return (r < FR * .9 && r > FR * .35) ? .75 : .3;
 }
 
-/* ===== みなとみらい（ビル・かんらんしゃ・ホテル・れんがの そうこ・ほばんせん） ===== */
-const CITY = { x0: 36, z0: 296, w: 164, d: 185 };
-const WHEEL = { x: 80, z: 458, y: GROUND + 23, r: 19, n: 24, turn: 80 };   // かんらんしゃ（まんなかの マス・はんけい・ゴンドラの かず・1しゅうの びょう）
+/* ===== みなとみらい（ほんものの ちずに にせて ならべる） ===== */
+const CITY = { x0: 0, z0: 296, w: 210, d: 216 };
+const WHEEL = { x: 80, z: 390, y: GROUND + 23, r: 19, n: 24, turn: 80 };   // コスモワールドの かんらんしゃ（まんなかの マス・はんけい・ゴンドラの かず・1しゅうの びょう）
+const MM_AIR = 254;                                   // ほって くうきに する しるし
 let cityBuf = null, cityTop = null;
 function cityBuild() {
   if (cityBuf) return cityBuf;
@@ -1092,15 +1097,28 @@ function cityBuild() {
     if (x < 0 || z < 0 || x >= CW || z >= CD || y < 1 || y >= H) return;
     buf[(x * CD + z) * H + y] = id;
   };
-  const at = (x, y, z) => buf[((x - CX) * CD + (z - CZ)) * H + y];
+  const at = (x, y, z) => {
+    if (x < CX || z < CZ || x >= CX + CW || z >= CZ + CD) return 0;
+    const v = buf[((x - CX) * CD + (z - CZ)) * H + y]; return v === MM_AIR ? 0 : v;
+  };
   const ih = (x, z, k) => hash(x, z, 9100 + k);           // せかいの たねに よらない
-  const isRX = x => (x >= 100 && x <= 102) || (x >= 140 && x <= 142);
-  const isRZ = z => (z >= 340 && z <= 342) || (z >= 398 && z <= 400) || (z >= 448 && z <= 450);
-  const park = (x, z) => (x >= 62 && x <= 98 && z >= 436 && z <= 472) || (x >= 104 && x <= 138 && z >= 452 && z <= 474);
-  // じめん: みち・こうえん・ほどう
-  for (let x = CLAND[0]; x <= CLAND[2]; x++) for (let z = CLAND[1]; z <= CLAND[3]; z++)
-    set(x, g, z, isRX(x) || isRZ(z) ? ROAD : park(x, z) ? 2 : 4);
-  for (let x = CLAND[2] + 1; x <= 196; x++) for (let z = 340; z <= 342; z++) set(x, g, z, ROAD);   // まちへ つづく みち
+  const land = (x, z) => !mmWater(x, z);
+  const box = (x0, z0, x1, z1, y0, y1, id) => { for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) set(x, y, z, id); };
+  // みち（ROAD）・こうえん（くさ）・ほどう（いし）
+  const roadAt = (x, z) => (z >= 394 && z <= 396 && x >= 60 && x <= 198) || (z >= 434 && z <= 436 && x >= 107 && x <= 198) ||
+                           (x >= 164 && x <= 166 && z >= 373 && z <= 488) || (x >= 40 && x <= 42 && z >= 330 && z <= 400);
+  const PARKS = [[107, 455, 147, 487], [125, 358, 147, 372], [168, 398, 184, 432], [2, 330, 6, 400], [32, 330, 46, 352]];
+  const parkAt = (x, z) => PARKS.some(r => inR(x, z, r));
+  for (let x = 0; x <= 198; x++) for (let z = 300; z <= 511; z++) {
+    if (!land(x, z)) continue;
+    let id = roadAt(x, z) ? ROAD : parkAt(x, z) ? 2 : 4;
+    if (id === 4 && (!land(x + 1, z) || !land(x - 1, z) || !land(x, z + 1) || !land(x, z - 1))) id = 11;   // きしの ふち
+    set(x, g, z, id);
+  }
+  // はし: こくさいばし（しんこう ⇔ パシフィコ）、うんがの はし
+  box(82, 400, 85, 418, g, g, 8);
+  box(101, 374, 107, 376, g, g, 8);
+  box(101, 394, 107, 396, g, g, ROAD);
   // ビル: まわりは ガラスと はしら、なかは あかり（よるに まどが ひかる）
   const tower = (x0, z0, x1, z1, ys, yt, wall, k) => {
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
@@ -1117,96 +1135,123 @@ function cityBuild() {
       }
     }
   };
-  // とても たかい ビル（だんだんに ほそく なる）と したの たてもの
-  tower(106, 402, 138, 446, g + 1, g + 6, 11, 9);
-  tower(120, 408, 135, 423, g + 1, 80, 11, 1);
-  tower(121, 409, 134, 422, 81, 92, 11, 2);
-  tower(122, 410, 133, 421, 93, 100, 11, 3);
-  for (let y = 101; y <= 104; y++) for (let x = 123; x <= 132; x++) for (let z = 411; z <= 420; z++)
-    if (x === 123 || x === 132 || z === 411 || z === 420) set(x, y, z, y === 104 ? 4 : 11);
-  for (let y = 101; y <= 107; y++) set(127, y, 415, 4);
-  set(127, 108, 415, LAMP);
-  // みっつ ならんだ ビル（うみに むかって ひくく なる）
-  for (const [x0, x1, top, k] of [[169, 178, 72, 11], [157, 166, 62, 12], [145, 154, 52, 13]]) {
-    tower(x0, 404, x1, 418, g + 1, top, 13, k);
-    tower(x0 + 1, 405, x1 - 1, 417, top + 1, top + 3, 11, k + 20);
-    tower(x0 + 2, 406, x1 - 2, 416, top + 4, top + 5, 11, k + 40);
+  // ランドマークタワー（だんだん ほそく なる）と ランドマークプラザ
+  tower(174, 366, 196, 393, g + 1, g + 6, 11, 9);
+  tower(174, 374, 185, 385, g + 1, 80, 11, 1);
+  tower(175, 375, 184, 384, 81, 92, 11, 2);
+  tower(176, 376, 183, 383, 93, 100, 11, 3);
+  for (let y = 101; y <= 104; y++) for (let x = 177; x <= 182; x++) for (let z = 377; z <= 382; z++)
+    if (x === 177 || x === 182 || z === 377 || z === 382) set(x, y, z, y === 104 ? 4 : 11);
+  for (let y = 101; y <= 107; y++) set(179, y, 379, 4);
+  set(179, 108, 379, LAMP);
+  // ドックヤードガーデン（むかしの いしの ドック。だんだんに さがる）
+  for (let x = 167; x <= 173; x++) for (let z = 372; z <= 387; z++) {
+    const k = Math.min(x - 167, 173 - x, z - 372, 387 - z), dep = Math.min(4, k + 1);
+    for (let y = g - dep + 1; y <= g; y++) set(x, y, z, MM_AIR);
+    set(x, g - dep, z, 4);
   }
-  // ふつうの ビル
+  // クイーンズスクエア（みっつの ビルが うみに むかって ひくく なる）
+  tower(124, 400, 160, 431, g + 1, g + 5, 4, 10);
+  for (const [x0, z0, top, k] of [[151, 402, 73, 11], [138, 412, 68, 12], [125, 422, 63, 13]]) {
+    tower(x0, z0, x0 + 8, z0 + 8, g + 1, top, 4, k);
+    tower(x0 + 1, z0 + 1, x0 + 7, z0 + 7, top + 1, top + 3, 4, k + 20);
+    tower(x0 + 2, z0 + 2, x0 + 6, z0 + 6, top + 4, top + 5, 11, k + 40);
+  }
+  // よこはま びじゅつかん（まんなかに とう）
+  tower(186, 410, 198, 432, g + 1, g + 6, 11, 31);
+  box(190, 419, 194, 423, g + 7, g + 13, 11);
+  box(191, 420, 193, 422, g + 14, g + 14, 4);
+  // パシフィコよこはま: みかづきの ホテル・こくりつ だいホール・てんじじょう
+  for (let z = 425; z <= 447; z++) {
+    const t = (z - 425) / 22, xc = Math.round(82 - Math.sin(Math.PI * t) * 6), top = Math.round(g + 14 + Math.sin(Math.PI * t) * 26);
+    for (let x = xc - 2; x <= xc + 2; x++) for (let y = g + 1; y <= top; y++) {
+      const fl = (y - g) % 3 === 0;
+      const edge = x === xc - 2 || x === xc + 2 || y === top || z === 425 || z === 447;
+      set(x, y, z, edge ? (fl || z % 6 === 0 || y === top ? 11 : 10) : fl ? 4 : (ih(z >> 1, y * 31, 11) < .16 ? LAMP : 13));
+    }
+  }
+  tower(89, 420, 101, 433, g + 1, g + 10, 11, 32);
+  tower(70, 452, 104, 476, g + 1, g + 8, 11, 33);
+  // まんなかの ちくの ビル
   const split = (a0, a1) => {
-    const n = Math.max(1, Math.floor((a1 - a0 + 4) / 14)), st = (a1 - a0 + 4) / n, r = [];
+    const n = Math.max(1, Math.floor((a1 - a0 + 4) / 13)), st = (a1 - a0 + 4) / n, r = [];
     for (let i = 0; i < n; i++) r.push([a0 + Math.round(i * st), a0 + Math.round((i + 1) * st) - 4]);
     return r;
   };
   const WALLS = [11, 11, 13, 4, 9];
   let k = 50;
-  for (const [bx0, bz0, bx1, bz1] of [[104, 298, 138, 338], [144, 298, 178, 338], [104, 344, 138, 396], [144, 344, 178, 396], [144, 452, 178, 478], [64, 300, 98, 304]]) {
+  for (const [bx0, bz0, bx1, bz1, hmin, hspan] of [[108, 438, 146, 452, 10, 26], [150, 438, 162, 487, 12, 30], [168, 438, 197, 487, 14, 34],
+                                                   [108, 379, 162, 392, 8, 16], [172, 322, 197, 364, 8, 22], [186, 489, 209, 511, 14, 30]]) {
     for (const [x0, x1] of split(bx0, bx1)) for (const [z0, z1] of split(bz0, bz1)) {
       k++;
-      const r = ih(x0, z0, 7);
-      if (r < .12 || x1 - x0 < 4 || z1 - z0 < 4) continue;
-      tower(x0, z0, x1, z1, g + 1, g + 12 + Math.floor(ih(x0, z0, 8) * 30), WALLS[Math.floor(ih(x0, z0, 9) * 5)], k);
+      if (ih(x0, z0, 7) < .12 || x1 - x0 < 4 || z1 - z0 < 4) continue;
+      tower(x0, z0, x1, z1, g + 1, g + hmin + Math.floor(ih(x0, z0, 8) * hspan), WALLS[Math.floor(ih(x0, z0, 9) * 5)], k);
     }
   }
-  // ほの かたちの ホテル
-  for (let x = 66; x <= 96; x++) {
-    const t = (x - 66) / 30, zc = Math.round(334 - t * 16 - Math.sin(Math.PI * t) * 7), top = Math.round(g + 12 + Math.sin(Math.PI * t) * 30);
-    for (let z = zc - 2; z <= zc + 2; z++) for (let y = g + 1; y <= top; y++) {
-      const fl = (y - g) % 3 === 0;
-      const edge = z === zc - 2 || z === zc + 2 || y === top || x === 66 || x === 96;
-      set(x, y, z, edge ? (fl || x % 6 === 0 || y === top ? 11 : 10) : fl ? 4 : (ih(x >> 1, y * 31, 11) < .16 ? LAMP : 13));
-    }
-  }
-  // あかれんがの そうこ
-  for (const [x0, x1] of [[64, 73], [80, 89]]) {
-    const z0 = 352, z1 = 392, top = g + 9;
+  // ワールドポーターズ（しんこうの おおきな みせ）
+  tower(56, 360, 78, 378, g + 1, g + 7, 11, 34);
+  // あかレンガそうこ（1ごうかんと 2ごうかん）
+  for (const [x0, z0, x1, z1] of [[8, 340, 15, 354], [20, 334, 28, 362]]) {
+    const top = g + 9;
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = g + 1; y <= top + 1; y++) {
       const ex = x === x0 || x === x1, ez = z === z0 || z === z1;
       let id;
       if (y === top + 1) id = (ex || ez) ? 0 : 4;
       else if (y === top) id = 4;
       else if (ex || ez) {
-        const yy = (y - g - 1) % 4, win = (ex ? z % 4 === 2 : x % 3 === 1) && !(ex && ez);
+        const yy = (y - g - 1) % 4, win = (ex ? z % 3 === 1 : x % 3 === 1) && !(ex && ez);
         id = win && (yy === 1 || yy === 2) ? 10 : 9;
-        if (ez && (x === ((x0 + x1) >> 1) || x === ((x0 + x1) >> 1) + 1) && y <= g + 3) id = 10;
-      } else id = (ex || ez) ? 9 : (y % 4 === 2 && ih(x, z * 7 + y, 12) < .25 ? LAMP : 8);
-      set(x, y, z, id);
+        if (ex && (z === ((z0 + z1) >> 1) || z === ((z0 + z1) >> 1) + 1) && y <= g + 3) id = 10;
+      } else id = y % 4 === 2 && ih(x, z * 7 + y, 12) < .25 ? LAMP : 8;
+      if (id) set(x, y, z, id);
     }
   }
-  // おおきな ホール
-  tower(66, 404, 96, 430, g + 1, g + 9, 11, 30);
   // ここまでを とおくの けしき（LOD）に つかう
   cityTop = new Uint8Array(CW * CD * 2);
   for (let x = 0; x < CW; x++) for (let z = 0; z < CD; z++) {
     let y = H - 1;
-    while (y > 0 && buf[(x * CD + z) * H + y] === 0) y--;
-    if (y > g) { const id = buf[(x * CD + z) * H + y]; cityTop[(x * CD + z) * 2] = y; cityTop[(x * CD + z) * 2 + 1] = id === 10 || id === LAMP ? 13 : id; }
+    while (y > 0 && (buf[(x * CD + z) * H + y] === 0 || buf[(x * CD + z) * H + y] === MM_AIR)) y--;
+    if (y > g) { const id = buf[(x * CD + z) * H + y]; cityTop[(x * CD + z) * 2] = y; cityTop[(x * CD + z) * 2 + 1] = id === 10 ? 13 : id === LAMP ? 11 : id; }
   }
-  // かんらんしゃの あしと まんなか（わと ゴンドラは まわるので まいかい かく: drawWheel）
+  // コスモワールド: かんらんしゃの あしと まんなか（わと ゴンドラは まわるので まいかい かく: drawWheel）
   const WX = WHEEL.x, WZ = WHEEL.z, WY = WHEEL.y;
   for (const dz of [-2, 2]) for (const sd of [-1, 1]) for (let i = 0; i <= 60; i++) {
     const t = i / 60; set(Math.round(WX + sd * 11 * (1 - t)), Math.round(g + 1 + (WY - g - 1) * t), WZ + dz, 11);
   }
   for (let dz = -2; dz <= 2; dz++) set(WX, WY, WZ + dz, 4);
   for (let x = WX - 2; x <= WX + 2; x++) for (let z = WZ - 1; z <= WZ + 1; z++) set(x, g + 1, z, 8);   // のりば
-  // ほばんせん（うみに うかぶ ふね）
-  const SX = 47;
-  for (let z = 398; z <= 434; z++) {
-    const hw = Math.max(1, Math.round(3 * Math.min(1, (z - 398) / 8 + .3, (434 - z) / 3 + .4)));
+  // コスモワールド: ジェットコースター（しかくく 1しゅう、たかさが かわる）
+  {
+    const R = [84, 368, 100, 386], path = [];
+    for (let x = R[0]; x < R[2]; x++) path.push([x, R[1]]);
+    for (let z = R[1]; z < R[3]; z++) path.push([R[2], z]);
+    for (let x = R[2]; x > R[0]; x--) path.push([x, R[3]]);
+    for (let z = R[3]; z > R[1]; z--) path.push([R[0], z]);
+    path.forEach(([x, z], i) => {
+      const y = g + 2 + Math.round(3 + 3 * Math.sin(i / path.length * Math.PI * 6));
+      set(x, y, z, 12);
+      if (i % 4 === 0) for (let yy = g + 1; yy < y; yy++) set(x, yy, z, 11);
+    });
+    for (const [x, z, c] of [[90, 376, 14], [94, 378, 13], [90, 380, 12]]) box(x, z, x + 2, z + 2, g + 1, g + 2, c);   // おみせ
+  }
+  // にっぽんまる（4ほんマストの ほばんせん。ドックに うかぶ）
+  const SX = 156, Z0 = 344, Z1 = 370;
+  for (let z = Z0; z <= Z1; z++) {
+    const hw = Math.max(1, Math.round(3 * Math.min(1, (z - Z0) / 7 + .3, (Z1 - z) / 3 + .4)));
     for (let y = 16; y <= 23; y++) {
       const w2 = y <= 17 ? hw - 1 : hw;
       for (let x = SX - w2; x <= SX + w2; x++) {
-        const side = x === SX - w2 || x === SX + w2 || z === 398 || z === 434;
+        const side = x === SX - w2 || x === SX + w2 || z === Z0 || z === Z1;
         if (y === 23) { if (side) set(x, y, z, 11); continue; }
         if (y === 22) { set(x, y, z, side ? 11 : 8); continue; }
         set(x, y, z, side ? (y === 19 ? 12 : y < 19 ? 13 : 11) : 8);
       }
     }
   }
-  for (let z = 390; z < 398; z++) set(SX, 22 + Math.round((398 - z) / 3), z, 6);
-  for (const [mz, mt] of [[406, 40], [416, 45], [426, 40]]) {
+  for (let z = Z0 - 6; z < Z0; z++) set(SX, 22 + Math.round((Z0 - z) / 3), z, 6);
+  for (const [mz, mt] of [[349, 40], [355, 44], [361, 42], [366, 36]]) {
     for (let y = 23; y <= mt; y++) set(SX, y, mz, 6);
-    const yards = mt === 45 ? [28, 34, 40] : [28, 33, 38];
+    const yards = mt >= 42 ? [28, 34, 40] : mt >= 40 ? [28, 33, 38] : [28, 33];
     yards.forEach((yy, i) => {
       const hw = 5 - i;
       for (let x = SX - hw; x <= SX + hw; x++) set(x, yy, mz, 8);
@@ -1215,11 +1260,35 @@ function cityBuild() {
     });
     set(SX, mt + 1, mz, 12);
   }
-  for (let x = SX + 4; x <= 59; x++) for (let z = 415; z <= 417; z++) set(x, x <= 55 ? 22 : 23, z, 8);   // わたりいた
-  // こうえんの き
-  for (let x = 64; x <= 136; x += 6) for (let z = 438; z <= 472; z += 6) {
+  for (let x = SX + 4; x <= 163; x++) for (let z = 359; z <= 361; z++) set(x, x <= 160 ? 22 : 23, z, 8);   // わたりいた
+  // きしゃみち（さくらぎちょう から しんこうへ うみの うえを ななめに わたる。とちゅうに 3つの てっきょう）
+  {
+    const A = [167, 316], Bp = [101, 366], L = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+    const dx = (Bp[0] - A[0]) / L, dz = (Bp[1] - A[1]) / L, px = -dz, pz = dx;
+    for (let t = -2; t <= L + 2; t += .4) {
+      const cx = A[0] + dx * t, cz = A[1] + dz * t;
+      for (let o = -1.6; o <= 1.6; o += .4) {
+        const x = Math.round(cx + px * o), z = Math.round(cz + pz * o);
+        if (mmWater(x, z)) set(x, g, z, 8);
+      }
+      if (Math.round(t * 10) % 80 === 0 && mmWater(Math.round(cx), Math.round(cz))) for (let y = WL - 6; y < g; y++) set(Math.round(cx), y, Math.round(cz), 4);
+      for (const f of [.22, .5, .78]) {                    // てっきょう（トラス）
+        const kk = t - L * f;
+        if (Math.abs(kk) > 6) continue;
+        for (const sgn of [-1, 1]) {
+          const x = Math.round(cx + px * 2.2 * sgn), z = Math.round(cz + pz * 2.2 * sgn);
+          const post = Math.abs(Math.round(kk)) % 3 === 0;
+          if (Math.abs(kk) <= 5) set(x, g + 4, z, 13);
+          if (post) for (let y = g + 1; y <= g + 4; y++) set(x, y, z, 13);
+        }
+        if (Math.abs(Math.round(kk)) % 3 === 0) for (let o = -2.2; o <= 2.2; o += .4) set(Math.round(cx + px * o), g + 4, Math.round(cz + pz * o), 13);
+      }
+    }
+  }
+  // き（こうえん）
+  for (const [x0, z0, x1, z1] of PARKS) for (let x = x0 + 1; x <= x1 - 1; x += 5) for (let z = z0 + 1; z <= z1 - 1; z += 5) {
     const tx = x + Math.floor(ih(x, z, 20) * 3), tz = z + Math.floor(ih(x, z, 21) * 3);
-    if (!park(tx, tz) || ih(x, z, 22) < .35 || (tx < 104 && Math.abs(tz - WZ) < 6) || at(tx, g + 1, tz)) continue;
+    if (!parkAt(tx, tz) || !land(tx, tz) || ih(x, z, 22) < .3 || at(tx, g + 1, tz)) continue;
     for (let dy = 2; dy <= 5; dy++) {
       const r = dy >= 4 ? 1 : 2;
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++)
@@ -1227,17 +1296,17 @@ function cityBuild() {
     }
     for (let dy = 1; dy <= 4; dy++) set(tx, g + dy, tz, 6);
   }
-  // がいとう（みちと きしべ）
+  // がいとう（みちぞいと きしべ）
   const lampPost = (x, z) => {
-    if (x < CLAND[0] || x > CLAND[2] || z < CLAND[1] || z > CLAND[3] || isRX(x) || isRZ(z)) return;
+    if (!land(x, z) || roadAt(x, z) || at(x, g, z) === 8) return;
     for (let y = g + 1; y <= g + 4; y++) if (at(x, y, z)) return;
     for (let y = g + 1; y <= g + 3; y++) set(x, y, z, 4);
     set(x, g + 4, z, LAMP);
   };
-  for (let z = 300; z <= 478; z += 10) for (const x of [99, 103, 139, 143]) lampPost(x, z);
-  for (let x = 64; x <= 178; x += 10) for (const z of [339, 343, 397, 401, 447, 451]) lampPost(x, z);
-  for (let z = 302; z <= 478; z += 12) if (z < 412 || z > 420) lampPost(61, z);
-  for (let x = 66; x <= 178; x += 12) lampPost(x, 479);
+  for (let x = 60; x <= 198; x += 10) for (const z of [393, 397, 433, 437]) lampPost(x, z);
+  for (let z = 374; z <= 488; z += 10) for (const x of [163, 167]) lampPost(x, z);
+  for (let x = 1; x <= 198; x++) for (let z = 300; z <= 511; z++)
+    if (land(x, z) && (x * 7 + z * 3) % 23 === 0 && (!land(x + 1, z) || !land(x - 1, z) || !land(x, z + 1) || !land(x, z - 1))) lampPost(x, z);
   cityBuf = buf;
   return buf;
 }
@@ -1313,7 +1382,7 @@ const STATIONS = [
 ];
 // どうろと ふみきり・しんごう（[x, z, むき]）
 const ROADX = 292;
-const MMW = [99, 479, Math.atan2(11, -59)];        // みなとみらいへの ワープ（x, z, むき）
+const MMW = [130, 303, 0];        // さくらぎちょうの きしから みなとを みわたす        // みなとみらいへの ワープ（x, z, むき）
 const GATES = [[ROADX - 1, 298, 3], [ROADX + 3, 302, 1], [ROADX - 1, 422, 3], [ROADX + 3, 418, 1]];
 const SIGNALS = [[311, 334, 0], [311, 392, 0], [201, 326, 2], [201, 384, 2]];
 function paintStation(st, put) {
@@ -1421,7 +1490,7 @@ function genChunk(cx, cz) {
     for (let z = Math.max(Z0, CITY.z0); z < Math.min(Z0 + CS, CITY.z0 + CITY.d); z++)
       for (let x = Math.max(X0, CITY.x0); x < Math.min(X0 + CS, CITY.x0 + CITY.w); x++) {
         const base = ((x - CITY.x0) * CITY.d + (z - CITY.z0)) * H;
-        for (let y = 1; y < H; y++) { const v = cb[base + y]; if (v) b[lidx(x - X0, y, z - Z0)] = v; }
+        for (let y = 1; y < H; y++) { const v = cb[base + y]; if (v) b[lidx(x - X0, y, z - Z0)] = v === MM_AIR ? 0 : v; }
       }
   }
   // じぶんで かえた ところ
@@ -2264,6 +2333,7 @@ for (const b of mapOv.querySelectorAll("[data-warp]")) b.addEventListener("click
   }
   else if (w === "fumi") warpTo(ROADX - 5, 427, 2.75);
   else if (w === "mm") warpTo(MMW[0], MMW[1], MMW[2]);
+  else if (w === "wheel") warpTo(94, 419, Math.PI);   // パシフィコの きしから うみごしに みる
   else if (w === "shin") { endRide(true); P.x = 118.5; P.z = SHIN.z + 2.5; P.y = SHIN.y + 1; P.vx = P.vy = P.vz = 0; P.yaw = Math.PI * 1.5 + .25; P.pitch = -.05; }
   else if (w === "train") { if (trains[0]) startRide(trains[0]); else toast("でんしゃが ないよ"); }
   sfx.pop(640); saveSoon();
