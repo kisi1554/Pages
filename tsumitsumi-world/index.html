@@ -235,6 +235,7 @@
       <li>🛤️ したの ならびの いちばん ひだりを おすと しゅるいが かわる（ブロック／いえ／でんしゃ）。せんろを ならべて でんしゃを おこう</li>
       <li>🚦 しんごうは でんしゃが とおると あか → きいろ → みどり。あかの まえで でんしゃは とまるよ。タップすると「とまれ」に できる</li>
       <li>💧 みずを おくと かこんだ ところに ひろがるよ。プールや いけを つくろう。みずの なかでは およげる（ジャンプで うく）。「こわす」で みずを タップすると ぬける</li>
+      <li>🌊 ふじさんから みずうみへ かわが ながれているよ。とちゅうには たき。🗺️ の「かわと たき」で いける</li>
       <li>🌋 ボタンで ふじさんが ふんか！ ようがんが とびだして、マグマが やまを ながれおちる。おわると ひえて いわに なるよ（P キーでも）</li>
       <li>🌊 「ながれる みず」「ながれる マグマ」を おくと、そこから ながれだして ひくい ほうへ おちて いくよ。たきも つくれる。もとを こわすと ながれも きえる</li>
       <li>🔥 マグマは ひかって あたりを てらす。さわると「あちちっ！」で もとの ばしょに もどる。みずと ぶつかると かたまって いしに なるよ。ふじさんの てっぺんにも あるよ</li>
@@ -256,6 +257,7 @@
     <button class="big" data-warp="top">🗻 ふじさんの てっぺん</button>
     <button class="big" data-warp="pool">🏊 プール</button>
     <button class="big" data-warp="lake">🏞️ みずうみ</button>
+    <button class="big" data-warp="taki">🌊 かわと たき</button>
     <button class="big" data-warp="fumi">🚧 ふみきり</button>
     <button class="big" data-warp="train">🚃 でんしゃに のる</button>
     <button class="big sub" id="mapNo">やめる</button>
@@ -969,7 +971,7 @@ function craterLv() {
   return craterV;
 }
 const inCrater = (x, z) => Math.hypot(x - FX, z - FZ) < 8.5;
-function heightAt(x, z) {
+function heightRaw(x, z) {
   const w = townW(x, z);
   let h = baseH(x, z) + fujiH(x, z);
   h = GROUND + (h - GROUND) * w;
@@ -977,15 +979,66 @@ function heightAt(x, z) {
   if (t < 1.3) { const deep = WL - 1 - 5 * Math.max(0, 1 - t * t) + (vnoise(x / 6, z / 6, seed + 31) - .5) * 2; h = lerp(deep, h, sstep(.75, 1.3, t)); }
   return Math.max(3, Math.min(H - 6, Math.round(h)));
 }
+/* ===== かわ（ふじさんから みずうみへ。とちゅうに たき） ===== */
+const RIVER = [[296, 168], [318, 200], [340, 228], [362, 252], [380, 276], [394, 298], [402, 312]];
+const RHW = 2.5, FALL = 7;            // かわの はばの はんぶん・たきの たかさ
+const RS = [];                        // 1マスごとの てん
+(function () {
+  for (let k = 0; k < RIVER.length - 1; k++) {
+    const [ax, az] = RIVER[k], [bx, bz] = RIVER[k + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az));
+    for (let i = 0; i < n; i++) RS.push([ax + (bx - ax) * i / n, az + (bz - az) * i / n]);
+  }
+  RS.push(RIVER[RIVER.length - 1]);
+})();
+const RFALL = Math.floor(RS.length * .13);
+const RBOX = [Math.min(...RS.map(p => p[0])) - 12, Math.min(...RS.map(p => p[1])) - 12, Math.max(...RS.map(p => p[0])) + 12, Math.max(...RS.map(p => p[1])) + 12];
+let rpK = null, rpV = null;
+// みずの たかさ: のぼらないように、たきで がくっと さがる
+function riverProf() {
+  if (rpK === seed) return rpV;
+  const wl = [], wt = [];
+  for (let i = 0; i < RS.length; i++) {
+    const hr = heightRaw(Math.round(RS[i][0]), Math.round(RS[i][1]));
+    let v = i ? Math.min(wl[i - 1], hr) : hr;
+    if (i === RFALL) v -= FALL;
+    wl.push(Math.max(WL, v));
+  }
+  for (let i = 0; i < RS.length; i++) wt.push(i >= RFALL && i < RFALL + 2 ? wl[RFALL - 1] : wl[i]);
+  rpK = seed; rpV = { wl, wt };
+  return rpV;
+}
+function riverAt(x, z) {
+  if (x < RBOX[0] || z < RBOX[1] || x > RBOX[2] || z > RBOX[3] || lakeT(x, z) < 1) return null;
+  let best = 1e9, bi = 0;
+  for (let i = 0; i < RS.length; i++) { const dx = RS[i][0] - x, dz = RS[i][1] - z, d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+  const d = Math.sqrt(best);
+  return d > RHW + 9 ? null : { d, i: bi };
+}
+function heightAt(x, z) {
+  const h = heightRaw(x, z), r = riverAt(x, z);
+  if (!r) return h;
+  const R = riverProf(), wt = R.wt[r.i];
+  if (r.d <= RHW) return Math.min(h, R.wl[r.i] - 2);
+  const k = r.d - RHW;
+  if (k <= 1.5) return Math.max(h, wt);
+  // かわに むかって なだらかに さがる（ひくい ところは つつみを つくる）
+  return h > wt ? Math.min(h, wt + Math.round((k - 1) * .9)) : Math.max(h, Math.round(wt - (k - 1.5)));
+}
+// かわの みずの いちばん うえ（かわで なければ -1）
+function riverTop(x, z, pad) {
+  const r = riverAt(x, z);
+  return r && r.d <= RHW + (pad || 0) ? riverProf().wt[r.i] : -1;
+}
 function surfaceAt(x, z, h) {
   const n = (hash(x, z, seed + 3) - .5) * 4;
+  if (riverTop(x, z, .6) >= 0) return 5;
   if (h > 80 + n) return SNOW;
   if (h > 58 + n) return VOLC;
   if (h <= WL + 1) return 5;
   return 2;
 }
 function treeDens(x, z, h) {
-  if (townW(x, z) < .999 || h > 54 || h <= WL + 1) return 0;
+  if (townW(x, z) < .999 || h > 54 || h <= WL + 1 || riverTop(x, z, 6.5) >= 0) return 0;
   const r = Math.hypot(x - FX, z - FZ);
   return (r < FR * .9 && r > FR * .35) ? .75 : .3;
 }
@@ -1080,6 +1133,8 @@ function genChunk(cx, cz) {
       b[lidx(lx, y, lz)] = id;
     }
     for (let y = h + 1; y <= WL; y++) b[lidx(lx, y, lz)] = WATER;
+    const rt = riverTop(x, z);
+    for (let y = h + 1; y <= rt; y++) b[lidx(lx, y, lz)] = WATER;
     if (inCrater(x, z)) { const cl = craterLv(); for (let y = h + 1; y <= cl; y++) b[lidx(lx, y, lz)] = MAGMA; }
   }
   // き
@@ -1137,6 +1192,8 @@ function buildLod() {
   for (let gz = 0; gz < NG; gz++) for (let gx = 0; gx < NG; gx++) {
     const x = gx * LG + 2, z = gz * LG + 2, h = heightAt(x, z);
     hs[gz * NG + gx] = Math.max(h, WL); ss[gz * NG + gx] = h < WL ? WATER : surfaceAt(x, z, h);
+    const rt = riverTop(x, z, 1.5);
+    if (rt >= 0) { hs[gz * NG + gx] = rt; ss[gz * NG + gx] = WATER; }
     if (inCrater(x, z) && h < craterLv()) { hs[gz * NG + gx] = craterLv(); ss[gz * NG + gx] = MAGMA; }
   }
   const o = [];
@@ -1752,6 +1809,7 @@ const sfx = {
   bell: (v, hi) => { tone("square", hi ? 780 : 740, hi ? 776 : 736, .16, .045 * v); tone("sine", hi ? 1560 : 1480, hi ? 1550 : 1470, .28, .09 * v); },
   boom: v => { tone("sine", 90, 26, 1.6, .5 * v); noise(1.2, .9 * v, 180); noise(.5, .6 * v, 900, .05); },
   rumble: v => { noise(1.7, .45 * v, 90); tone("sine", 46, 34, 1.6, .22 * v); },
+  taki: v => { noise(.7, .22 * v, 1400); noise(.6, .16 * v, 520, .2); },
   lava: () => { noise(.4, .5, 300); tone("sine", 90, 60, .4, .2); },
   sizzle: () => { noise(.6, .6, 3200); noise(.4, .4, 5200, .1); },
   ouch: () => { tone("square", 620, 300, .22, .1); tone("square", 520, 260, .22, .08, .18); noise(.3, .4, 2500); },
@@ -1928,6 +1986,12 @@ for (const b of mapOv.querySelectorAll("[data-warp]")) b.addEventListener("click
   else if (w === "top") warpTo(FX + 9, FZ, 0);
   else if (w === "pool") warpTo(220, 346, Math.PI);
   else if (w === "lake") warpTo(358, 332, Math.PI / 2);
+  else if (w === "taki") {
+    const a = RS[RFALL + 12], b = RS[RFALL - 2], q = RS[RFALL + 13];
+    const px = -(q[1] - a[1]), pz = q[0] - a[0], L = Math.hypot(px, pz) || 1;
+    const x = Math.round(a[0] + px / L * (RHW + 5)), z = Math.round(a[1] + pz / L * (RHW + 5));
+    warpTo(x, z, Math.atan2(b[0] - x, b[1] - z));
+  }
   else if (w === "fumi") warpTo(ROADX - 5, 427, 2.75);
   else if (w === "train") { if (trains[0]) startRide(trains[0]); else toast("でんしゃが ないよ"); }
   sfx.pop(640); saveSoon();
@@ -2003,7 +2067,7 @@ function touchingLadder() {
         if (get(x, y, z) === LADDER) return true;
   return false;
 }
-let wasSwim = false, safe = null, hotT = 0;
+let wasSwim = false, safe = null, hotT = 0, tkT = 0;
 function touchMagma() {
   for (let y = Math.floor(P.y + .05); y <= Math.floor(P.y + HT - .1); y++)
     for (let z = Math.floor(P.z - R); z <= Math.floor(P.z + R); z++)
@@ -2053,6 +2117,12 @@ function update(dt) {
     if (hotT <= 0) { sfx.ouch(); toast("🔥 あちちっ！ マグマは あついよ"); }
     hotT = 1; document.getElementById("hot").classList.add("show");
   } else if (P.on || P.fly) safe = [P.x, P.y, P.z];
+  tkT -= dt;
+  if (tkT <= 0) {
+    tkT = .45;
+    const f = RS[RFALL], d = Math.hypot(P.x - f[0], P.z - f[1]);
+    if (d < 40) sfx.taki(1 - d / 40);
+  }
   if (hotT > 0) { hotT -= dt; if (hotT < .8) document.getElementById("hot").classList.remove("show"); }
   const moving = Math.hypot(P.vx, P.vz) > .5 && (P.on || ladder);
   walkAmt += ((moving ? 1 : 0) - walkAmt) * Math.min(1, dt * 10);
