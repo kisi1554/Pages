@@ -240,7 +240,7 @@
       <li>🌊 「ながれる みず」「ながれる マグマ」を おくと、そこから ながれだして ひくい ほうへ おちて いくよ。たきも つくれる。もとを こわすと ながれも きえる</li>
       <li>🔥 マグマは ひかって あたりを てらす。さわると「あちちっ！」で もとの ばしょに もどる。みずと ぶつかると かたまって いしに なるよ。ふじさんの てっぺんにも あるよ</li>
       <li>🚧 ふみきりは でんしゃが ちかづくと カンカン なって しゃだんきが おりる。せんろの そばに おこう</li>
-      <li>🏙️ にしの うみべには みなとみらいの まち。とても たかい ビル、かんらんしゃ、ほの かたちの ホテル、あかれんがの そうこ、ほばんせん。よるは まどが ひかるよ。🗺️ の「みなとみらい」で いける</li>
+      <li>🏙️ にしの うみべには みなとみらいの まち。とても たかい ビル、かんらんしゃ、ほの かたちの ホテル、あかれんがの そうこ、ほばんせん。よるは まどが ひかるよ。🎡 かんらんしゃは ゆっくり まわっていて、ゴンドラを タップすると のれる🗺️ の「みなとみらい」で いける</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
     </ul>
     <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）／V で みかた／N で ひる・よる／C で しゅるい／M で ワープ／P で ふんか</p>
@@ -1063,6 +1063,7 @@ function treeDens(x, z, h) {
 
 /* ===== みなとみらい（ビル・かんらんしゃ・ホテル・れんがの そうこ・ほばんせん） ===== */
 const CITY = { x0: 36, z0: 296, w: 164, d: 185 };
+const WHEEL = { x: 80, z: 458, y: GROUND + 23, r: 19, n: 24, turn: 80 };   // かんらんしゃ（まんなかの マス・はんけい・ゴンドラの かず・1しゅうの びょう）
 let cityBuf = null, cityTop = null;
 function cityBuild() {
   if (cityBuf) return cityBuf;
@@ -1163,26 +1164,13 @@ function cityBuild() {
     while (y > 0 && buf[(x * CD + z) * H + y] === 0) y--;
     if (y > g) { const id = buf[(x * CD + z) * H + y]; cityTop[(x * CD + z) * 2] = y; cityTop[(x * CD + z) * 2 + 1] = id === 10 || id === LAMP ? 13 : id; }
   }
-  // かんらんしゃ
-  const WX = 80, WZ = 458, WY = g + 23, WRR = 19;
+  // かんらんしゃの あしと まんなか（わと ゴンドラは まわるので まいかい かく: drawWheel）
+  const WX = WHEEL.x, WZ = WHEEL.z, WY = WHEEL.y;
   for (const dz of [-2, 2]) for (const sd of [-1, 1]) for (let i = 0; i <= 60; i++) {
     const t = i / 60; set(Math.round(WX + sd * 11 * (1 - t)), Math.round(g + 1 + (WY - g - 1) * t), WZ + dz, 11);
   }
   for (let dz = -2; dz <= 2; dz++) set(WX, WY, WZ + dz, 4);
-  for (let i = 0; i < 12; i++) {
-    const a = i / 12 * Math.PI * 2;
-    for (let r = 1; r < WRR; r++) set(Math.round(WX + Math.cos(a) * r), Math.round(WY + Math.sin(a) * r), WZ, 11);
-  }
-  for (let i = 0; i < 480; i++) { const a = i / 480 * Math.PI * 2; set(Math.round(WX + Math.cos(a) * WRR), Math.round(WY + Math.sin(a) * WRR), WZ, 11); }
-  for (let i = 0; i < 24; i++) {
-    const a = (i + .5) / 24 * Math.PI * 2;
-    set(Math.round(WX + Math.cos(a) * WRR), Math.round(WY + Math.sin(a) * WRR), WZ, LAMP);
-  }
-  for (let i = 0; i < 24; i++) {
-    const a = i / 24 * Math.PI * 2, gx = Math.round(WX + Math.cos(a) * (WRR + 1)), gy = Math.round(WY + Math.sin(a) * (WRR + 1)) - 2, col = [12, 13, 14, 11][i % 4];
-    if (gy <= g + 1) continue;
-    for (let dy = 0; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) if (!at(gx, gy + dy, WZ + dz)) set(gx, gy + dy, WZ + dz, dy === 1 && dz === 0 ? 10 : col);
-  }
+  for (let x = WX - 2; x <= WX + 2; x++) for (let z = WZ - 1; z <= WZ + 1; z++) set(x, g + 1, z, 8);   // のりば
   // ほばんせん（うみに うかぶ ふね）
   const SX = 47;
   for (let z = 398; z <= 434; z++) {
@@ -1707,6 +1695,8 @@ function act(cx, cy, m) {
   const h = pick(cx, cy);
   const th = lastRay && pickTrain(lastRay.o, lastRay.d, lastRay.max);
   if (th && (!h || th.t < h.t)) { trainAct(th.tr, m); return; }
+  const gh = lastRay && pickWheel(lastRay.o, lastRay.d, lastRay.max);
+  if (gh && (!h || gh.t < h.t)) { boardWheel(gh.i); return; }
   if (!h) return;
   if (h.door) {
     const by = doorBottom(h);
@@ -2680,6 +2670,12 @@ function startRide(tr) {
   toast("🚃 でんしゃに のったよ！"); sfx.pop(620);
 }
 function rideFollow() {
+  if (P.ride.wheel) {
+    const g = gondolaPos(P.ride.i);
+    P.x = g.x; P.z = WC()[2]; P.y = g.y - .8 - .5;      // めの たかさを ゴンドラの なかに
+    P.vx = P.vy = P.vz = 0; P.on = true;
+    return;
+  }
   const c = carPoses(P.ride)[0];
   P.x = c.x + Math.sin(c.yaw) * .7; P.z = c.z + Math.cos(c.yaw) * .7; P.y = c.y + .4;
   P.vx = P.vy = P.vz = 0; P.on = true;
@@ -2689,6 +2685,10 @@ function endRide(silent) {
   if (!tr) return;
   P.ride = null; updUp();
   if (silent) return;
+  if (tr.wheel) {        // のりばの まえに おりる
+    P.x = WHEEL.x + .5; P.z = WHEEL.z - 3 + .5; P.y = GROUND + 1; P.yaw = 0;
+    toast("🚶 おりたよ"); sfx.pop(420); return;
+  }
   const c = carPoses(tr)[0], sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw), yb = Math.floor(c.y);
   for (const dd of [1.4, 2.4]) for (const side of [1, -1]) for (const y of [yb + 1, yb]) {
     const x = Math.floor(c.x + sx * side * dd), z = Math.floor(c.z + sz * side * dd);
@@ -2697,6 +2697,82 @@ function endRide(silent) {
     }
   }
   P.y = c.y + 2.2; toast("🚶 おりたよ");
+}
+/* ===== かんらんしゃ（まわる・のれる） ===== */
+let wheelA = 0, wheelTop = false;
+const WC = () => [WHEEL.x + .5, WHEEL.y + .5, WHEEL.z + .5];
+function gondolaPos(i) {      // ゴンドラの まんなか（いつも まっすぐ ぶらさがる）
+  const [cx, cy, cz] = WC(), a = wheelA + i / WHEEL.n * Math.PI * 2;
+  const px = cx + Math.cos(a) * WHEEL.r, py = cy + Math.sin(a) * WHEEL.r;
+  return { px, py, x: px, y: py - 1.15, z: cz, a };
+}
+function updateWheel(dt) {
+  wheelA += dt * Math.PI * 2 / WHEEL.turn;
+  if (wheelA > Math.PI * 2) wheelA -= Math.PI * 2;
+  if (P.ride && P.ride.wheel) {
+    const s2 = Math.sin(gondolaPos(P.ride.i).a);
+    if (s2 > .995 && !wheelTop) { wheelTop = true; toast("✨ てっぺん！ うみと まちが みえるね"); sfx.chime(); }
+    else if (s2 < .9) wheelTop = false;
+  }
+}
+const wheelBuf = gl.createBuffer(), GAX = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], GCOL = [12, 13, 14, 11];
+function drawWheel(cam) {
+  const [cx, cy, cz] = WC();
+  if (Math.hypot(cx - cam.e[0], cz - cam.e[2]) > 330) return;
+  const o = [], lt = [1, 0], R = WHEEL.r;
+  // わ（2まい）
+  const NS = 48, half = Math.PI * R / NS + .08;
+  for (let k = 0; k < NS; k++) {
+    const t = wheelA + k / NS * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
+    const A = [[-sn, c, 0], [c, sn, 0], [0, 0, 1]];
+    for (const dz of [-1, 1]) rbox(o, [cx + c * R, cy + sn * R, cz + dz], A, [half, .2, .14], 11, lt);
+  }
+  // ほね
+  for (let k = 0; k < 12; k++) {
+    const t = wheelA + (k + .5) / 12 * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
+    const A = [[-sn, c, 0], [c, sn, 0], [0, 0, 1]];
+    for (const dz of [-1, 1]) rbox(o, [cx + c * R / 2, cy + sn * R / 2, cz + dz], A, [.1, R / 2, .1], 11, lt);
+  }
+  // ゴンドラ
+  for (let i = 0; i < WHEEL.n; i++) {
+    const g = gondolaPos(i), col = GCOL[i % 4];
+    rbox(o, [g.px, g.py, cz], GAX, [.09, .09, 1.05], 3, lt);                       // じく
+    rbox(o, [cx + Math.cos(g.a) * R, cy + Math.sin(g.a) * R, cz + 1.12], GAX, [.13, .13, .04], 20, lt, true);   // あかり
+    rbox(o, [cx + Math.cos(g.a) * R, cy + Math.sin(g.a) * R, cz - 1.12], GAX, [.13, .13, .04], 20, lt, true);
+    rbox(o, [g.x, g.py - .18, cz], GAX, [.05, .18, .05], 3, lt);                    // つりひも
+    const b = g.y - .8;
+    rbox(o, [g.x, b + .06, cz], GAX, [.72, .06, .66], col, lt);                     // ゆか
+    rbox(o, [g.x, b + 1.52, cz], GAX, [.78, .08, .72], col, lt);                    // やね
+    rbox(o, [g.x - .68, b + .35, cz], GAX, [.04, .25, .66], col, lt);               // こしかべ
+    rbox(o, [g.x + .68, b + .35, cz], GAX, [.04, .25, .66], col, lt);
+    rbox(o, [g.x, b + .35, cz - .62], GAX, [.72, .25, .04], col, lt);
+    rbox(o, [g.x, b + .35, cz + .62], GAX, [.72, .25, .04], col, lt);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])                   // はしら（まどは あいている）
+      rbox(o, [g.x + sx * .68, b + 1.02, cz + sz * .62], GAX, [.04, .42, .04], 11, lt);
+  }
+  gl.enable(gl.CULL_FACE);
+  gl.bindBuffer(gl.ARRAY_BUFFER, wheelBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW);
+  attribs();
+  gl.drawArrays(gl.TRIANGLES, 0, o.length / 8);
+  gl.disable(gl.CULL_FACE);
+}
+function pickWheel(o, d, max) {
+  const [cx, cy, cz] = WC();
+  if (Math.hypot(cx - o[0], cy - o[1], cz - o[2]) > WHEEL.r + max + 3) return null;
+  let best = null;
+  for (let i = 0; i < WHEEL.n; i++) {
+    if (P.ride && P.ride.wheel && P.ride.i === i) continue;
+    const g = gondolaPos(i);
+    const r = rayBox(o, d, { min: [g.x - .78, g.y - .8, cz - .72], max: [g.x + .78, g.y + .8, cz + .72] });
+    if (r && r.t <= max && (!best || r.t < best.t)) best = { i, t: r.t };
+  }
+  return best;
+}
+function boardWheel(i) {
+  if (P.fly) { P.fly = false; document.body.classList.remove("fly"); flyBtn.classList.remove("on"); }
+  P.ride = { wheel: true, i }; wheelTop = false; updUp(); rideFollow();
+  toast("🎡 かんらんしゃに のったよ！ ゆっくり まわるよ"); sfx.pop(620);
 }
 const trainSave = tr => { const p = pointAt(tr, tr.s - .5); return [Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2]), tr.sign]; };
 
@@ -3028,6 +3104,7 @@ function render() {
   }
   if (camMode && showSelf && c.dist > .8 && !P.ride) drawSelf();
   drawTrains();
+  drawWheel(c);
   drawDevices(c);
   drawEruption(c);
   // みず（すきとおる。さいごに かく）
@@ -3044,7 +3121,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const paused = help.classList.contains("show");
-  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); tod = (tod + dt / DAY_LEN) % 1; }
+  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); updateWheel(dt); tod = (tod + dt / DAY_LEN) % 1; }
   update(dt);
   render();
   requestAnimationFrame(frame);
