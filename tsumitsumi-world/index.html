@@ -80,6 +80,22 @@
   #rb .pill.on { background: #ffb703; color: #1d2b3a; }
   #down { display: none; }
   body.fly #down { display: inline-flex; }
+  #drvBtn, #accBtn, #brkBtn { display: none; }
+  body.train #drvBtn { display: inline-flex; }
+  body.train #flyBtn { display: none; }
+  body.drive #accBtn, body.drive #brkBtn { display: inline-flex; }
+  #drvBtn.on { background: #ffb703; color: #1d2b3a; }
+  #accBtn { background: rgba(40,150,80,.8); }
+  #brkBtn { background: rgba(200,60,50,.8); }
+  #drvHud {
+    position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top)); transform: translateX(-50%); display: none;
+    padding: 6px 16px; border-radius: 16px; background: rgba(255,255,255,.92); font-size: 17px; font-weight: bold;
+    text-align: center; pointer-events: none; white-space: nowrap; z-index: 3;
+  }
+  body.drive #drvHud { display: block; }
+  #drvBar { height: 10px; width: 220px; margin: 4px auto 0; border-radius: 5px; background: #dde3ea; overflow: hidden; position: relative; }
+  #drvBar i { position: absolute; top: 0; bottom: 0; left: 0; background: #2e9c5a; }
+  #drvBar b { position: absolute; top: -2px; bottom: -2px; width: 4px; left: 50%; margin-left: -2px; background: #e33; }
 
   #side {
     position: fixed; left: calc(8px + env(safe-area-inset-left)); top: calc(76px + env(safe-area-inset-top));
@@ -204,9 +220,13 @@
   <button class="pill" id="timeBtn" aria-label="ひるとよる">☀️</button>
   <button class="pill" id="mapBtn" aria-label="ワープ">🗺️</button>
   <button class="pill" id="fujiBtn" aria-label="ふじさんの ふんか">🌋</button>
+  <button class="pill" id="hanaBtn" aria-label="はなび">🎆</button>
 </div>
 <div id="joy"><div id="knob"></div></div>
 <div id="rb">
+  <button class="pill" id="drvBtn">🎮 うんてん</button>
+  <button class="pill" id="accBtn">⏩ すすむ</button>
+  <button class="pill" id="brkBtn">⏹ ブレーキ</button>
   <button class="pill" id="flyBtn">🕊️ とぶ</button>
   <button class="pill" id="up">⬆ ジャンプ</button>
   <button class="pill" id="down">⬇ おりる</button>
@@ -214,6 +234,7 @@
 <div id="bar"></div>
 <div id="hot"></div>
 <div id="toast"></div>
+<div id="drvHud"><span id="drvTxt"></span><div id="drvBar"><i id="drvFill"></i><b></b></div></div>
 
 <div class="ov show" id="help">
   <div class="card">
@@ -248,6 +269,10 @@
       <li>🏮 もとまち・ちゅうかがいの ちかくには ちゅうかがい（もんと かんていびょう）、やましたこうえん、ひかわまる、おおさんばし、マリンタワー</li>
       <li>🚡 ロープウェイは さくらぎちょう から うみを こえて うんがパークへ。キャビンを タップすると のれる</li>
       <li>⛴️ シーバスは よこはまえき ひがしぐち → ぷかりさんばし → あかレンガそうこ → やましたこうえん を いったり きたり。ふねを タップすると のれる</li>
+      <li>🎮 でんしゃに のると「うんてん」ボタン。⏩で すすむ、⏹で ブレーキ（W・S キーでも）。えきの とまる いちに ぴったり とめると ⭐が もらえるよ</li>
+      <li>🌉 ベイブリッジは だいこくふとうへ わたる おおきな はし。くるまが はしっていて、はしの うえを あるいて わたれる</li>
+      <li>🚌 よこはま えきには えきビルと バスターミナル。おおきな かいだんで とうかいどうせんの ホームへ のぼれる</li>
+      <li>🎆 ボタンで はなび たいかい！ よるに すると きれい。みなとには かもめが とび、さかなが はねるよ</li>
       <li>🚄 しんかんせん のぞみ（14りょう）が たかい せんろを はしるよ。りょうはしに えき。のぞみを タップすると のれる。🗺️ の「しんかんせんの えき」で いける。🚃 の ならびから じぶんで おくことも できる</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
     </ul>
@@ -277,6 +302,8 @@
     <button class="big" data-warp="yama">🗼 やましたこうえん・マリンタワー</button>
     <button class="big" data-warp="rope">🚡 ロープウェイ</button>
     <button class="big" data-warp="boat">⛴️ シーバスの のりば</button>
+    <button class="big" data-warp="bay">🌉 ベイブリッジ</button>
+    <button class="big" data-warp="ystb">🚌 よこはま えきビル・バスターミナル</button>
     <button class="big" data-warp="fumi">🚧 ふみきり</button>
     <button class="big" data-warp="train">🚃 でんしゃに のる</button>
     <button class="big sub" id="mapNo">やめる</button>
@@ -1052,7 +1079,7 @@ function cityW(x, z) {
 }
 const inR = (x, z, r) => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3];
 // りく: まんなかの ちく・パシフィコ・しんこう（コスモワールドと あかれんが）・さくらぎちょうの がわ
-const MM_LAND = [[107, 358, 209, 488], [60, 418, 106, 480], [2, 330, 101, 400], [167, 296, 209, 511]];
+const MM_LAND = [[107, 358, 209, 488], [60, 418, 106, 480], [2, 330, 101, 400], [167, 296, 209, 511], [0, 490, 30, 511]];   // さいごは だいこくふとう
 const MM_DOCK = [149, 356, 163, 372];                // にっぽんまるの いる ドック
 function mmWater(x, z) {
   if (x < MMB[0] || x > MMB[2] || z < 307 || z > MMB[3]) return false;
@@ -1146,6 +1173,8 @@ const YPARK = [2, 290, 60, 305], CHINA = [56, 238, 124, 278];
 const WHEEL = { x: 80, z: 390, y: GROUND + 23, r: 19, n: 24, turn: 80 };   // コスモワールドの かんらんしゃ（まんなかの マス・はんけい・ゴンドラの かず・1しゅうの びょう）
 const MM_AIR = 254;                                   // ほって くうきに する しるし
 let cityBuf = null, cityTop = null;
+const cityMeta = new Map();                           // まちの かいだんの むき（x,y,z → メタ）
+const BAY = { z: 505, y: 39, tw: [50, 128] };          // ベイブリッジ（みちの たかさ・とうの x）
 function cityBuild() {
   if (cityBuf) return cityBuf;
   const CX = CITY.x0, CZ = CITY.z0, CW = CITY.w, CD = CITY.d, g = GROUND;
@@ -1160,12 +1189,13 @@ function cityBuild() {
     const v = buf[((x - CX) * CD + (z - CZ)) * H + y]; return v === MM_AIR ? 0 : v;
   };
   const ih = (x, z, k) => hash(x, z, 9100 + k);           // せかいの たねに よらない
+  const setM = (x, y, z, m) => cityMeta.set(x + "," + y + "," + z, m);
   const land = (x, z) => !mmWater(x, z);
   const box = (x0, z0, x1, z1, y0, y1, id) => { for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) set(x, y, z, id); };
   // みち（ROAD）・こうえん（くさ）・ほどう（いし）
   const roadAt = (x, z) => (z >= 394 && z <= 396 && x >= 60 && x <= 198) || (z >= 434 && z <= 436 && x >= 107 && x <= 198) ||
                            (x >= 164 && x <= 166 && z >= 373 && z <= 488) || (x >= 40 && x <= 42 && z >= 330 && z <= 400);
-  const PARKS = [[107, 455, 147, 487], [125, 358, 147, 372], [168, 398, 184, 432], [2, 330, 6, 400], [32, 330, 46, 352], YPARK];
+  const PARKS = [[107, 455, 147, 487], [125, 358, 147, 372], [168, 398, 184, 432], [2, 330, 6, 400], [32, 330, 46, 352], YPARK, [1, 502, 8, 510]];
   const parkAt = (x, z) => PARKS.some(r => inR(x, z, r));
   for (let x = 0; x <= 198; x++) for (let z = 300; z <= 511; z++) {
     if (!land(x, z)) continue;
@@ -1400,6 +1430,47 @@ function cityBuild() {
     for (let o = -2.8; o <= 2.8; o += .4) set(Math.floor(cx + RG.px * o), top, Math.floor(cz + RG.pz * o), 11);
     set(bx, top + 1, bz, LAMP);
   }
+  // ===== よこはま ベイブリッジ（だいこくふとう ⇔ みなとの きた。ふたつの H がたの とう） =====
+  {
+    const BZ = BAY.z, DY = BAY.y - 1;
+    const road = (x, h, f) => {
+      for (let z = BZ - 3; z <= BZ + 3; z++) {
+        const edge = z === BZ - 3 || z === BZ + 3;
+        set(x, h, z, edge ? 11 : f >= 0 ? STAIR_S : ROAD);
+        if (!edge && f >= 0) setM(x, h, z, f);
+        if (edge) set(x, h + 1, z, x % 2 === 0 ? 11 : 10);
+      }
+    };
+    for (let x = 24; x <= 166; x++) {
+      road(x, DY, -1);
+      for (let z = BZ - 3; z <= BZ + 3; z++) set(x, DY - 1, z, 11);
+      if (x % 3 === 0) for (const z of [BZ - 3, BZ + 3]) set(x, DY - 2, z, 11);
+      if (x % 8 === 4) for (const z of [BZ - 3, BZ + 3]) set(x, DY + 2, z, LAMP);
+    }
+    for (let x = 167; x <= 179; x++) {            // きたの のぼりざか
+      const h = DY - (x - 166);
+      for (let y = g + 1; y < h; y++) for (let z = BZ - 3; z <= BZ + 3; z++) set(x, y, z, 4);
+      road(x, h, dirToF(-1, 0));
+    }
+    for (let x = 11; x <= 23; x++) {              // だいこくふとうの のぼりざか
+      const h = DY - (24 - x);
+      for (let y = g + 1; y < h; y++) for (let z = BZ - 3; z <= BZ + 3; z++) set(x, y, z, 4);
+      road(x, h, dirToF(1, 0));
+    }
+    for (const px of [27, 37, 90, 147, 158]) {     // はしげた
+      const y0 = mmWater(px, BZ) ? WL - 7 : g + 1;
+      for (let y = y0; y <= DY - 2; y++) for (let dx = 0; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) set(px + dx, y, BZ + dz, 11);
+    }
+    for (const tx of BAY.tw) {                     // とう
+      for (const lz of [BZ - 5, BZ + 4]) for (let y = WL - 7; y <= 72; y++) for (let dx = 0; dx <= 1; dx++) for (let dz = 0; dz <= 1; dz++) set(tx + dx, y, lz + dz, 11);
+      for (const y of [DY - 3, DY - 2, 56, 57, 71, 72]) for (let z = BZ - 5; z <= BZ + 5; z++) for (let dx = 0; dx <= 1; dx++) set(tx + dx, y, z, 11);
+      set(tx, 73, BZ - 5, LAMP); set(tx, 73, BZ + 5, LAMP);
+    }
+    // だいこく パーキングエリア
+    tower(2, 492, 10, 499, g + 1, g + 4, 11, 77);
+    set(6, g + 2, 491, SIGN);
+    for (const [x, z] of [[14, 494], [22, 494], [28, 498], [14, 510]]) { for (let y = g + 1; y <= g + 3; y++) set(x, y, z, 4); set(x, g + 4, z, LAMP); }
+  }
   // ここまでを とおくの けしき（LOD）に つかう
   cityTop = new Uint8Array(CW * CD * 2);
   for (let x = 0; x < CW; x++) for (let z = 0; z < CD; z++) {
@@ -1575,6 +1646,42 @@ function paintShin(put, X0, Z0, L) {
     put(x, SY + 1, SZ + 3, 0);
     put(x + 1, SY + 1, SZ - 2, 6); put(x + 1, SY + 2, SZ - 2, SIGN);
   }
+}
+// よこはま えきビル・バスターミナル・とうかいどうせんへの おおきな かいだん
+const YST = { x0: 244, x1: 290, z0: 498, z1: 509 }, BUS = { x0: 217, z0: 500, x1: 237, z1: 508 };
+function paintYokoSt(put) {
+  const g = GROUND;
+  for (let x = 212; x <= 242; x++) for (let z = 496; z <= 511; z++) {
+    const ring = x >= BUS.x0 - 1 && x <= BUS.x1 + 1 && z >= BUS.z0 - 1 && z <= BUS.z1 + 1 && !(x > BUS.x0 + 1 && x < BUS.x1 - 1 && z > BUS.z0 + 1 && z < BUS.z1 - 1);
+    put(x, g, z, ring ? ROAD : 4);
+  }
+  for (const bx of [222, 228, 234]) {             // バスてい
+    for (let y = g + 1; y <= g + 3; y++) put(bx, y, 503, 11);
+    for (let x = bx - 1; x <= bx + 1; x++) for (let z = 503; z <= 504; z++) put(x, g + 4, z, 13);
+    put(bx, g + 2, 504, SIGN);
+  }
+  const { x0, x1, z0, z1 } = YST;
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const edge = x === x0 || x === x1 || z === z0 || z === z1;
+    put(x, g, z, 4);
+    for (let y = g + 1; y <= g + 10; y++) {
+      if (y === g + 10) { put(x, y, z, 11); continue; }
+      if (!edge) { put(x, y, z, y === g + 9 && (x - x0) % 6 === 3 && (z - z0) % 4 === 2 ? LAMP : 0); continue; }
+      if (z === z0 && x >= 253 && x <= 261 && y <= g + 3) { put(x, y, z, 0); continue; }   // いりぐち
+      const col = (x - x0) % 4 === 0 || y === g + 5 || (x === x0 || x === x1) && (z - z0) % 4 === 0;
+      put(x, y, z, col ? 11 : 10);
+    }
+  }
+  for (let x = 254; x <= 260; x++) put(x, g + 5, z0 - 1, 13);                         // ひさし
+  put(257, g + 6, z0, SIGN); put(258, g + 6, z0, SIGN);
+  // ホームへの かいだん（+x へ のぼる）
+  for (let i = 0; i <= 11; i++) {
+    const x = 269 + i, y = g + 1 + i;
+    for (let z = 494; z <= 495; z++) { put(x, y, z, STAIR_S, dirToF(1, 0)); for (let yy = g + 1; yy < y; yy++) put(x, yy, z, 4); }
+    put(x, y + 1, 496, 10);
+  }
+  for (let x = 281; x <= 283; x++) { for (let z = 493; z <= 495; z++) put(x, TOKA.y, z, PLAT); put(x, TOKA.y + 1, 493, 0); put(x, TOKA.y + 1, 496, 10); }
+  put(282, TOKA.y + 3, 495, LAMP);
 }
 // さくらぎちょう えき（まちの せんろ x=200 の みなとみらい がわ。たてむきの ホーム）
 const SKG = { x: 200, z0: 312, z1: 340 };
@@ -1763,13 +1870,19 @@ function genChunk(cx, cz) {
   // しんかんせん
   if (X0 + CS > SHIN.x0 - 2 && X0 < SHIN.x1 + 2 && Z0 + CS > SHIN.z - 6 && Z0 < SHIN.z + 6) paintShin(put, X0, Z0);
   if (X0 + CS > TOKA.x0 - 2 && X0 < TOKA.x1 + 2 && Z0 + CS > TOKA.z - 6 && Z0 < TOKA.z + 6) paintShin(put, X0, Z0, TOKA);
+  if (X0 + CS > 210 && X0 < 292 && Z0 + CS > 490) paintYokoSt(put);
   // みなとみらい
   if (X0 + CS > CITY.x0 && X0 < CITY.x0 + CITY.w && Z0 + CS > CITY.z0 && Z0 < CITY.z0 + CITY.d) {
     const cb = cityBuild();
     for (let z = Math.max(Z0, CITY.z0); z < Math.min(Z0 + CS, CITY.z0 + CITY.d); z++)
       for (let x = Math.max(X0, CITY.x0); x < Math.min(X0 + CS, CITY.x0 + CITY.w); x++) {
         const base = ((x - CITY.x0) * CITY.d + (z - CITY.z0)) * H;
-        for (let y = 1; y < H; y++) { const v = cb[base + y]; if (v) b[lidx(x - X0, y, z - Z0)] = v === MM_AIR ? 0 : v; }
+        for (let y = 1; y < H; y++) {
+          const v = cb[base + y];
+          if (!v) continue;
+          b[lidx(x - X0, y, z - Z0)] = v === MM_AIR ? 0 : v;
+          if (v === STAIR_S) { const m = cityMeta.get(x + "," + y + "," + z); if (m) put(x, y, z, v, m); }
+        }
       }
   }
   // みなとみらいせん（ちかてつ）
@@ -1944,9 +2057,22 @@ function holdBtn(el, on, off) {
 }
 holdBtn(document.getElementById("up"), () => { if (P.ride) endRide(); else upHeld = true; }, () => upHeld = false);
 holdBtn(document.getElementById("down"), () => downHeld = true, () => downHeld = false);
+holdBtn(document.getElementById("accBtn"), () => drive.acc = true, () => drive.acc = false);
+holdBtn(document.getElementById("brkBtn"), () => drive.brk = true, () => drive.brk = false);
+document.getElementById("drvBtn").addEventListener("click", () => {
+  setDrive(!drive.on);
+  toast(drive.on ? "🎮 うんてんモード！ ⏩で はしって ⏹で とめる。えきの いちに ぴったり とめよう" : "🤖 じどう うんてんに もどしたよ");
+  sfx.pop(drive.on ? 640 : 420);
+});
+document.getElementById("hanaBtn").addEventListener("click", () => { ensureAudio(); startFireworks(); });
 const flyBtn = document.getElementById("flyBtn");
 flyBtn.addEventListener("click", toggleFly);
-function updUp() { document.getElementById("up").textContent = P.ride ? "🚪 おりる" : P.fly ? "⬆ のぼる" : "⬆ ジャンプ"; }
+function updUp() {
+  document.getElementById("up").textContent = P.ride ? "🚪 おりる" : P.fly ? "⬆ のぼる" : "⬆ ジャンプ";
+  const tr = !!(P.ride && P.ride.T);
+  document.body.classList.toggle("train", tr);
+  if (!tr && drive.on) setDrive(false);
+}
 function toggleFly() {
   if (P.ride) return;
   P.fly = !P.fly; P.vy = 0;
@@ -2575,7 +2701,7 @@ function save() {
     const e = [];
     for (const [ci, m] of edits) { const a = []; for (const [li, v] of m) a.push(li, v); e.push([ci, a]); }
     localStorage.setItem(KEY, JSON.stringify({
-      seed, e, tr: trains.map(trainSave), nz: 1, mm: 1, tk: 1,
+      seed, e, tr: trains.map(trainSave), nz: 1, mm: 1, tk: 1, ds: drive.stars,
       p: [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +P.yaw.toFixed(3), +P.pitch.toFixed(3), P.fly ? 1 : 0, sel, +tod.toFixed(4), camMode, showSelf ? 1 : 0, cat]
     }));
   } catch (err) {}
@@ -2594,7 +2720,7 @@ function load() {
     if (typeof s.p[8] === "number") camMode = s.p[8] % 3;
     if (s.p[9] === 0) showSelf = false;
     if (typeof s.p[10] === "number") cat = s.p[10] % CATS.length;
-    savedTrains = s.tr || []; savedNz = !!s.nz; savedMm = !!s.mm; savedTk = !!s.tk;
+    savedTrains = s.tr || []; savedNz = !!s.nz; savedMm = !!s.mm; savedTk = !!s.tk; savedStars = s.ds | 0;
     return true;
   } catch (err) { return false; }
 }
@@ -2645,6 +2771,8 @@ for (const b of mapOv.querySelectorAll("[data-warp]")) b.addEventListener("click
   else if (w === "yama") warpTo(59, 302, -1.82);
   else if (w === "rope") place(RG.A[0] + .5 + RG.px * 3.5, GROUND + 1, RG.A[1] + .5 + RG.pz * 3.5, Math.atan2(RG.ux, RG.uz));
   else if (w === "boat") place(169.5, GROUND + 1, 497.5, -Math.PI / 2);
+  else if (w === "bay") place(95.5, GROUND + 1, 478.5, .08);
+  else if (w === "ystb") place(240.5, GROUND + 1, 489.5, .45);
   else if (w === "train") { if (trains[0]) startRide(trains[0]); else toast("でんしゃが ないよ"); }
   sfx.pop(640); saveSoon();
 });
@@ -3078,25 +3206,27 @@ function updateTrains(dt) {
       tr.held = true; tr.v = 0; continue;
     }
     if (tr.held) { tr.held = false; if (nearP(tr) < 40 || P.ride === tr) sfx.horn(); }
-    const K = kd(tr);
-    tr.v = tr.kind === 1 || tr.kind === 3 ? Math.min(K.v, (tr.v || 0) + 3.2 * dt, 1.5 + Math.sqrt(2 * 3.6 * railAhead(tr, 40))) : K.v;
+    const K = kd(tr), drv = drive.on && P.ride === tr;
+    if (drv) tr.v = driveV(tr, K, dt);
+    else tr.v = tr.kind === 1 || tr.kind === 3 ? Math.min(K.v, (tr.v || 0) + 3.2 * dt, 1.5 + Math.sqrt(2 * 3.6 * railAhead(tr, 40))) : K.v;
     const ds = tr.v * dt * sk;
     if (tr.sign > 0) {
       const prev = tr.s;
       tr.s += ds;
-      while (tr.s > total(tr)) if (!extendFront(tr)) { tr.s = total(tr); tr.sign = -1; tr.wait = 2; break; }
-      for (const st of tr.stops) if (st.dir === 1 && prev < st.s && tr.s >= st.s) { tr.s = st.s; st.dir = 0; arrive(tr); break; }
+      while (tr.s > total(tr)) if (!extendFront(tr)) { tr.s = total(tr); tr.sign = -1; tr.wait = 2; tr.v = 0; break; }
+      for (const st of tr.stops) if (!drv && st.dir === 1 && prev < st.s && tr.s >= st.s) { tr.s = st.s; st.dir = 0; arrive(tr); break; }
     } else {
       let prevT = tr.s - tlen(tr);
       tr.s -= ds;
       while (tr.s - tlen(tr) < 0) {
         const add = extendBack(tr);
-        if (!add) { tr.s = Math.min(tlen(tr), total(tr)); tr.sign = 1; tr.wait = 2; break; }
+        if (!add) { tr.s = Math.min(tlen(tr), total(tr)); tr.sign = 1; tr.wait = 2; tr.v = 0; break; }
         prevT += add;
       }
       const tail = tr.s - tlen(tr);
-      for (const st of tr.stops) if (st.dir === -1 && prevT > st.s && tail <= st.s) { tr.s = st.s + tlen(tr); st.dir = 0; arrive(tr); break; }
+      for (const st of tr.stops) if (!drv && st.dir === -1 && prevT > st.s && tail <= st.s) { tr.s = st.s + tlen(tr); st.dir = 0; arrive(tr); break; }
     }
+    if (drv) driveCheck(tr);
     tr.acc += ds;
     if (tr.acc > 2.6) {
       tr.acc = 0;
@@ -3105,6 +3235,50 @@ function updateTrains(dt) {
     }
     trimTrain(tr);
   }
+}
+/* ===== うんてんモード（じぶんで はしらせて えきに ぴったり とめる） ===== */
+const drive = { on: false, acc: false, brk: false, stars: 0, d: null };
+function driveV(tr, K, dt) {
+  const acc = drive.acc || keys.KeyW || keys.ArrowUp, brk = drive.brk || keys.KeyS || keys.ArrowDown;
+  let v = tr.v || 0;
+  if (brk) v -= 5 * dt;
+  else if (acc) v += (K.v > 12 ? 3.2 : 2.4) * dt;
+  else v -= .3 * dt;
+  return Math.max(0, Math.min(K.v * 1.2, v));
+}
+function driveCheck(tr) {
+  const p = tr.sign > 0 ? tr.s : tr.s - tlen(tr);
+  let best = null, bd = 1e9;
+  for (const st of tr.stops) if (st.dir === tr.sign) { const d = (st.s - p) * tr.sign; if (d > -6 && d < bd) { bd = d; best = st; } }
+  drive.d = best ? bd : null;
+  if (!best) return;
+  if (bd < -5) { best.dir = 0; toast("💨 とおりすぎちゃった… つぎの えきで がんばろう"); sfx.buzz(); return; }
+  const acc = drive.acc || keys.KeyW || keys.ArrowUp;
+  if (tr.v > 0 || acc || Math.abs(bd) > 5) return;
+  best.dir = 0;
+  const e = Math.abs(bd), n = e < .5 ? 3 : e < 1.5 ? 2 : e < 3 ? 1 : 0;
+  drive.stars += n; saveSoon();
+  arrive(tr);
+  const name = stName(tr) || "えき";
+  toast((n === 3 ? "🎯 ぴったり！ " : n === 2 ? "👍 じょうず！ " : n === 1 ? "🙂 おしい！ " : "😅 もうすこし… ") + "⭐".repeat(n) + "　" + name);
+  if (n === 3) { tone("sine", 784, 784, .15, .12); tone("sine", 988, 988, .15, .12, .12); tone("sine", 1318, 1318, .3, .12, .24); }
+}
+function updateDriveHud() {
+  const tr = P.ride;
+  if (!drive.on || !tr || !tr.T) return;
+  const kmh = Math.round((tr.v || 0) * 8), d = drive.d;
+  let t = "🚦 " + kmh + " km/h";
+  if (tr.wait > 0) t += "　🚉 とまっているよ";
+  else if (d !== null && d < 80) t += "　🎯 とまる いちまで " + Math.max(0, Math.round(d * 6)) + " m";
+  else t += "　⏩ つぎの えきへ";
+  document.getElementById("drvTxt").textContent = t + "　⭐" + drive.stars;
+  const f = d === null || d >= 80 ? 0 : Math.max(0, Math.min(1, .5 - d / 60));
+  document.getElementById("drvFill").style.width = (f * 100) + "%";
+}
+function setDrive(on) {
+  drive.on = on; drive.acc = drive.brk = false;
+  document.body.classList.toggle("drive", on);
+  document.getElementById("drvBtn").classList.toggle("on", on);
 }
 // すすむ さきに せんろが あと どれだけ あるか（のぞみの ブレーキ）
 function railAhead(tr, max) {
@@ -3555,10 +3729,184 @@ function drawBoats(o, cam) {
     rbox(o, at(2.5, 1.3), AX, [.12, .12, .05], 20, lt, true);          // あかり
   }
 }
+/* ===== はなび ===== */
+const fw = { queue: 0, t: 0, rockets: [], parts: [], cx: 0, cz: 0, by: WL };
+const FW_COL = [12, 14, 13, 11, 7, 53, 20];
+function startFireworks() {
+  if (fw.queue > 0) { toast("🎆 いま はなびの さいちゅう だよ"); return; }
+  const inCity = P.x < 215 && P.z > 230 && P.y < 70;
+  if (inCity) { fw.cx = 122; fw.cz = 342; }
+  else { fw.cx = Math.max(10, Math.min(W - 10, P.x + Math.sin(P.yaw) * 45)); fw.cz = Math.max(10, Math.min(D - 10, P.z + Math.cos(P.yaw) * 45)); }
+  fw.by = Math.max(WL + 1, heightAt(Math.round(fw.cx), Math.round(fw.cz)) + 1);
+  fw.queue = 16; fw.t = 0;
+  toast("🎆 はなび たいかい！ そらを みてね（よるだと もっと きれい）");
+}
+function fwVol(x, y, z) { return Math.max(0, 1 - Math.hypot(x - P.x, y - P.y, z - P.z) / 220); }
+function updateFireworks(dt) {
+  if (fw.queue > 0) {
+    fw.t -= dt;
+    if (fw.t <= 0) {
+      fw.queue--; fw.t = .45 + Math.random() * .9;
+      const r = { x: fw.cx + (Math.random() - .5) * 50, z: fw.cz + (Math.random() - .5) * 50, y: fw.by, vy: 24 + Math.random() * 6, t: 0, life: 1.1 + Math.random() * .5,
+                  col: FW_COL[Math.floor(Math.random() * FW_COL.length)], col2: FW_COL[Math.floor(Math.random() * FW_COL.length)], kind: Math.floor(Math.random() * 3) };
+      fw.rockets.push(r);
+      const v = fwVol(r.x, r.y, r.z);
+      if (v > 0) tone("sine", 500, 1600, 1.0, .05 * v);
+    }
+  }
+  for (let i = fw.rockets.length - 1; i >= 0; i--) {
+    const r = fw.rockets[i];
+    r.t += dt; r.y += r.vy * dt; r.vy -= 9 * dt;
+    if (r.t < r.life) continue;
+    fw.rockets.splice(i, 1);
+    const n = r.kind === 2 ? 36 : 56;
+    for (let k = 0; k < n; k++) {
+      let dx, dy, dz;
+      if (r.kind === 2) { const a = k / n * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a) * .35; dz = Math.sin(a); }
+      else { dy = Math.random() * 2 - 1; const a = Math.random() * Math.PI * 2, q = Math.sqrt(1 - dy * dy); dx = Math.cos(a) * q; dz = Math.sin(a) * q; }
+      const sp = 9 + Math.random() * (r.kind === 1 ? 6 : 2);
+      fw.parts.push({ x: r.x, y: r.y, z: r.z, vx: dx * sp, vy: dy * sp, vz: dz * sp, t: 0, life: 1.6 + Math.random() * .7, col: k % 2 && r.kind === 1 ? r.col2 : r.col });
+    }
+    const v = fwVol(r.x, r.y, r.z);
+    if (v > 0) { const dl = Math.hypot(r.x - P.x, r.z - P.z) / 340; noise(.7, .8 * v, 220, dl); tone("sine", 90, 40, .6, .35 * v, dl); noise(.5, .25 * v, 3000, dl + .25); }
+  }
+  for (let i = fw.parts.length - 1; i >= 0; i--) {
+    const p = fw.parts[i];
+    p.t += dt;
+    if (p.t > p.life) { fw.parts.splice(i, 1); continue; }
+    const k = Math.pow(.3, dt);
+    p.vx *= k; p.vy = p.vy * k - 4 * dt; p.vz *= k;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+  }
+}
+function drawFireworks(o) {
+  for (const r of fw.rockets) {
+    rbox(o, [r.x, r.y, r.z], GAX, [.18, .18, .18], 20, [1, 0], true);
+    rbox(o, [r.x, r.y - .8, r.z], GAX, [.06, .6, .06], 53, [1, 0], true);
+  }
+  for (const p of fw.parts) { const h = .5 * (1 - p.t / p.life) + .08; rbox(o, [p.x, p.y, p.z], GAX, [h, h, h], p.col, [1, 0], true); }
+}
+/* ===== かもめ・さかな ===== */
+const GULLS = [];
+[[130, 330, 26, 36], [70, 450, 20, 32], [100, 495, 30, 44], [30, 318, 18, 32], [150, 460, 22, 40], [90, 296, 24, 38], [60, 505, 16, 30]].forEach(([x, z, r, h], k) => {
+  for (let j = 0; j < 2; j++) GULLS.push({ cx: x, cz: z, r: r * (j ? .7 : 1), h: h + j * 3, w: (j ? -1 : 1) * (.22 + k * .02), ph: k * 1.7 + j * 2.1 });
+});
+let seaT = 0, fishT = 2, cryT = 5;
+const fishes = [];
+function gullPos(g2) {
+  const a = seaT * g2.w + g2.ph, sg = Math.sign(g2.w);
+  return { x: g2.cx + Math.cos(a) * g2.r, y: g2.h + Math.sin(seaT * .7 + g2.ph) * 1.5, z: g2.cz + Math.sin(a) * g2.r, yaw: Math.atan2(-Math.sin(a) * sg, Math.cos(a) * sg) };
+}
+function updateSea(dt) {
+  seaT += dt;
+  fishT -= dt;
+  if (fishT <= 0) {
+    fishT = 1.2 + Math.random() * 2.5;
+    for (let k = 0; k < 8 && fishes.length < 4; k++) {
+      const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 22, x = Math.floor(P.x + Math.cos(a) * r), z = Math.floor(P.z + Math.sin(a) * r);
+      const ci = (z >> 4) * NC + (x >> 4);
+      if (x < 0 || z < 0 || x >= W || z >= D || !chunks[ci]) continue;
+      if (get(x, WL, z) !== WATER || get(x, WL + 1, z) !== 0) continue;
+      fishes.push({ x: x + .5, z: z + .5, t: 0, T: .9 + Math.random() * .5, yaw: Math.random() * 6.28, col: [13, 4, 11, 12][Math.floor(Math.random() * 4)], sp: false });
+      const v = Math.max(0, 1 - r / 30); noise(.18, .35 * v, 1400); break;
+    }
+  }
+  for (let i = fishes.length - 1; i >= 0; i--) {
+    const f = fishes[i]; f.t += dt;
+    if (f.t > f.T * .9 && !f.sp) { f.sp = true; const v = Math.max(0, 1 - Math.hypot(f.x - P.x, f.z - P.z) / 30); if (v > 0) noise(.25, .45 * v, 900); }
+    if (f.t > f.T) fishes.splice(i, 1);
+  }
+  cryT -= dt;
+  if (cryT <= 0) {
+    cryT = 4 + Math.random() * 8;
+    let bd = 1e9;
+    for (const g2 of GULLS) { const p = gullPos(g2); bd = Math.min(bd, Math.hypot(p.x - P.x, p.y - P.y, p.z - P.z)); }
+    if (bd < 45) { const v = 1 - bd / 45; tone("triangle", 1500, 950, .22, .06 * v); tone("triangle", 1450, 900, .26, .05 * v, .28); }
+  }
+}
+function drawSea(o, cam) {
+  const lt = [1, 0], U = [0, 1, 0];
+  for (const g2 of GULLS) {
+    const p = gullPos(g2);
+    if (Math.hypot(p.x - cam.e[0], p.z - cam.e[2]) > 220) continue;
+    const F = [Math.sin(p.yaw), 0, Math.cos(p.yaw)], R = [F[2], 0, -F[0]], AX = [R, U, F];
+    rbox(o, [p.x, p.y, p.z], AX, [.14, .12, .4], 11, lt);
+    rbox(o, [p.x + F[0] * .45, p.y + .08, p.z + F[2] * .45], AX, [.1, .1, .12], 11, lt);
+    rbox(o, [p.x + F[0] * .6, p.y + .05, p.z + F[2] * .6], AX, [.04, .03, .07], 14, lt);
+    const glide = Math.sin(seaT * .5 + g2.ph) > -.2 ? 1 : .15, fa = Math.sin(seaT * 7 + g2.ph * 3) * .55 * glide;
+    for (const sd of [1, -1]) {
+      const Wv = [R[0] * sd * Math.cos(fa), Math.sin(fa), R[2] * sd * Math.cos(fa)];
+      const Nv = [Wv[1] * F[2] - Wv[2] * F[1], Wv[2] * F[0] - Wv[0] * F[2], Wv[0] * F[1] - Wv[1] * F[0]];
+      rbox(o, [p.x + Wv[0] * .5, p.y + Wv[1] * .5, p.z + Wv[2] * .5], [Wv, Nv, F], [.42, .03, .2], 11, lt);
+      rbox(o, [p.x + Wv[0] * 1.0, p.y + Wv[1] * 1.0, p.z + Wv[2] * 1.0], [Wv, Nv, F], [.1, .035, .15], 47, lt);
+    }
+  }
+  for (const f of fishes) {
+    const k = f.t / f.T, F = [Math.sin(f.yaw), 0, Math.cos(f.yaw)], R = [F[2], 0, -F[0]];
+    const x = f.x + F[0] * (k - .5) * 2.4, z = f.z + F[2] * (k - .5) * 2.4, y = WL + .8 + Math.sin(Math.PI * k) * 2.2;
+    const pitch = Math.cos(Math.PI * k) * .9, Fp = [F[0] * Math.cos(pitch), Math.sin(pitch), F[2] * Math.cos(pitch)];
+    const Up = [Fp[1] * R[2] - Fp[2] * R[1], Fp[2] * R[0] - Fp[0] * R[2], Fp[0] * R[1] - Fp[1] * R[0]];
+    rbox(o, [x, y, z], [R, Up, Fp], [.12, .14, .36], f.col, lt);
+    rbox(o, [x - Fp[0] * .42, y - Fp[1] * .42, z - Fp[2] * .42], [R, Up, Fp], [.03, .16, .08], f.col, lt);
+  }
+}
+/* ===== ベイブリッジの くるま・バスターミナルの バス ===== */
+const CARS = [];
+for (let i = 0; i < 12; i++) CARS.push({ x: 6 + i * 15 + (i % 3) * 4, lane: i % 2 ? -1 : 1, v: 6 + (i * 7 % 5), col: [12, 13, 14, 11, 4, 47][i % 6] });
+const carY = x => Math.max(GROUND + 1, Math.min(BAY.y, BAY.y - 24 + x, BAY.y + 166 - x));
+const BUSL = 2 * (BUS.x1 - BUS.x0 + BUS.z1 - BUS.z0);
+const buses = [{ u: 0, wait: 0 }, { u: BUSL / 2, wait: 0 }];
+function busPos(u) {
+  u = ((u % BUSL) + BUSL) % BUSL;
+  const a = BUS.x1 - BUS.x0, b = BUS.z1 - BUS.z0;
+  if (u < a) return [BUS.x0 + u + .5, BUS.z0 + .5, Math.PI / 2];
+  if ((u -= a) < b) return [BUS.x1 + .5, BUS.z0 + u + .5, 0];
+  if ((u -= b) < a) return [BUS.x1 - u + .5, BUS.z1 + .5, -Math.PI / 2];
+  u -= a; return [BUS.x0 + .5, BUS.z1 - u + .5, Math.PI];
+}
+function updateTraffic(dt) {
+  for (const c of CARS) { c.x += c.lane * c.v * dt; if (c.x > 184) c.x = 6; if (c.x < 6) c.x = 184; }
+  for (const b of buses) {
+    if (b.wait > 0) { b.wait -= dt; continue; }
+    const pu = b.u; b.u += 3 * dt;
+    if (Math.floor(pu / 9) !== Math.floor(b.u / 9) && Math.random() < .4) b.wait = 3;
+    if (b.u > BUSL) b.u -= BUSL;
+  }
+}
+function drawTraffic(o, cam) {
+  const U = [0, 1, 0];
+  if (Math.hypot(95 - cam.e[0], BAY.z - cam.e[2]) < 260) for (const c of CARS) {
+    const y = carY(c.x), z = BAY.z + (c.lane > 0 ? -1.2 : 1.2), F = [c.lane, 0, 0], R = [0, 0, -c.lane], AX = [R, U, F];
+    const L2 = lightAt(Math.floor(c.x), Math.floor(y) + 1, Math.floor(z)), lt = [L2[0], Math.max(L2[1], .2)];
+    rbox(o, [c.x, y + .4, z], AX, [.55, .3, 1.0], c.col, lt);
+    rbox(o, [c.x - c.lane * .1, y + .9, z], AX, [.48, .22, .55], 47, lt);
+    for (const sd of [-1, 1]) rbox(o, [c.x + c.lane * 1.0, y + .45, z + sd * .32], AX, [.1, .08, .03], 20, lt, true);
+  }
+  if (Math.hypot(227 - cam.e[0], 504 - cam.e[2]) < 160) for (const b of buses) {
+    const [x, z, yaw] = busPos(b.u), F = [Math.sin(yaw), 0, Math.cos(yaw)], R = [F[2], 0, -F[0]], AX = [R, U, F], y = GROUND + 1;
+    const L2 = lightAt(Math.floor(x), y + 1, Math.floor(z)), lt = [L2[0], Math.max(L2[1], .2)];
+    rbox(o, [x, y + .95, z], AX, [.7, .75, 2.1], 11, lt);
+    rbox(o, [x, y + .45, z], AX, [.72, .1, 2.12], 13, lt);
+    rbox(o, [x, y + 1.25, z], AX, [.71, .22, 2.0], 47, lt);
+    rbox(o, [x + F[0] * 2.1, y + .5, z + F[2] * 2.1], AX, [.4, .08, .03], 20, lt, true);
+  }
+  // ベイブリッジの ケーブル
+  if (Math.hypot(95 - cam.e[0], BAY.z - cam.e[2]) < 300) {
+    const lt = [1, 0];
+    const seg = (p, q) => {
+      const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], L = Math.hypot(dx, dy, dz);
+      const u = [dx / L, dy / L, dz / L], hl = Math.hypot(u[0], u[2]) || 1, v = [-u[2] / hl, 0, u[0] / hl];
+      const w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      rbox(o, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], [u, v, w], [L / 2, .06, .06], 11, lt);
+    };
+    for (const tx of BAY.tw) for (const [lz, dz] of [[BAY.z - 4, BAY.z - 2.5], [BAY.z + 5, BAY.z + 3.5]]) for (let d = 6; d <= 34; d += 4) for (const sg of [-1, 1])
+      seg([tx + 1, 69 - d * .15, lz], [tx + 1 + sg * d, BAY.y + .7, dz]);
+  }
+}
 const harborBuf = gl.createBuffer();
 function drawHarbor(cam) {
   const o = [];
-  drawDoors(o, cam); drawRope(o, cam); drawBoats(o, cam);
+  drawDoors(o, cam); drawRope(o, cam); drawBoats(o, cam); drawFireworks(o); drawSea(o, cam); drawTraffic(o, cam);
   if (!o.length) return;
   gl.enable(gl.CULL_FACE);
   gl.bindBuffer(gl.ARRAY_BUFFER, harborBuf);
@@ -3915,13 +4263,13 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const paused = help.classList.contains("show");
-  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); updateWheel(dt); updateRope(dt); updateBoats(dt); updateDoors(dt); tod = (tod + dt / DAY_LEN) % 1; }
+  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); updateWheel(dt); updateRope(dt); updateBoats(dt); updateDoors(dt); updateFireworks(dt); updateSea(dt); updateTraffic(dt); updateDriveHud(); tod = (tod + dt / DAY_LEN) % 1; }
   update(dt);
   render();
   requestAnimationFrame(frame);
 }
 
-let savedTrains = null, savedNz = false, savedMm = false, savedTk = false;
+let savedTrains = null, savedNz = false, savedMm = false, savedTk = false, savedStars = 0;
 if (!load()) spawn(); else coolFuji(true);
 buildLod();
 if (savedTrains) {
@@ -3931,6 +4279,7 @@ if (savedTrains) {
   if (!savedTk) addTrainAt(300, TOKA.y, TOKA.z, false, 1, 3);    // とうかいどうせんも
 }
 else addDefaultTrains();
+drive.stars = savedStars;
 renderBar(); select(sel); updViewBtns(); updUp(); toastEl.classList.remove("show");
 requestAnimationFrame(frame);
 })();
