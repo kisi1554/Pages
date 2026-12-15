@@ -474,6 +474,37 @@ queen|queen|👸|じょおうさま|thing
       localStorage.setItem(HUB, JSON.stringify(a.slice(-3000)));
     } catch (e) { /* */ }
   };
+  /* おぼえた ことば ノート: たんごごとの せいかい・まちがいを localStorage "eigo-hiroba:words" に ためる。
+   * EC.learn(たんご, ok) … ok は「1かいめで せいかい できたか」。1もんに 1かい よぶ。
+   * たんごは EC.WORDS の もの か { en, e(えもじ), ja } */
+  const WKEY = "eigo-hiroba:words";
+  EC.wordsRead = function () {
+    try { const o = JSON.parse(localStorage.getItem(WKEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+  };
+  EC.learn = function (w, ok) {
+    if (!w || !w.en) return;
+    try {
+      const all = EC.wordsRead(), k = String(w.id || w.en).toLowerCase();
+      const r = all[k] || { ok: 0, ng: 0, h: "" };
+      r.en = w.en; if (w.e) r.e = w.e; if (w.ja) r.ja = w.ja; if (w.c) r.c = w.c; if (w.n != null) r.n = w.n;
+      if (w.id && EC.word(w.id)) r.id = w.id;
+      r[ok ? "ok" : "ng"]++;
+      r.h = (r.h + (ok ? "1" : "0")).slice(-6);
+      r.t = Date.now(); r.a = EC.app;
+      all[k] = r;
+      const ks = Object.keys(all);
+      if (ks.length > 1200) ks.sort((x, y) => (all[x].t || 0) - (all[y].t || 0)).slice(0, ks.length - 1200).forEach((x) => delete all[x]);
+      localStorage.setItem(WKEY, JSON.stringify(all));
+    } catch (e) { /* */ }
+  };
+  /** たんごの ようす: "got"（おぼえた）/ "weak"（にがて）/ "try"（れんしゅうちゅう） */
+  EC.wordState = function (r) {
+    if (!r) return "try";
+    if (r.h.slice(-1) === "0" || (r.ng > r.ok && r.h.slice(-2) !== "11")) return "weak";
+    if (r.ok >= 2 && r.h.slice(-2) === "11") return "got";
+    return "try";
+  };
+
   // ひろばから きた ときは「←」で ひろばへ もどる
   function backHref() {
     try { if (sessionStorage.getItem("eigo-from") === "hiroba" && EC.app !== "eigo-hiroba") return "../eigo-hiroba/"; } catch (e) { /* */ }
