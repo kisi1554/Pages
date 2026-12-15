@@ -99,6 +99,13 @@
     text-align: center; pointer-events: none; white-space: nowrap; z-index: 3;
   }
   body.car #carHud { display: block; }
+  #swimHud {
+    position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top)); transform: translateX(-50%); display: none;
+    padding: 8px 18px; border-radius: 16px; background: rgba(255,255,255,.92); font-size: 19px; font-weight: bold;
+    pointer-events: none; white-space: nowrap; z-index: 3;
+  }
+  body.swimtest #swimHud { display: block; }
+  body.swim #down { display: inline-flex; }
   #fuelBar { width: 170px; height: 10px; border-radius: 5px; background: #ddd; margin: 4px auto 0; overflow: hidden; }
   #fuelFill { display: block; height: 100%; width: 100%; background: #2a9d4b; }
   #heliUp, #heliDn, #hornBtn { display: none; }
@@ -256,6 +263,7 @@
 <div id="bar"></div>
 <div id="hot"></div>
 <div id="toast"></div>
+<div id="swimHud"><span id="swimTxt"></span></div>
 <div id="carHud"><span id="carTxt"></span><div id="fuelBar"><i id="fuelFill"></i></div></div>
 <div id="drvHud"><span id="drvTxt"></span><div id="drvBar"><i id="drvFill"></i><b></b></div></div>
 
@@ -310,6 +318,8 @@
       <li>🦁 どうぶつえん: どうぶつを タップすると なきごえが きこえるよ</li>
       <li>🌸 ボタンで きせつが かわる（はる・なつ・あき・ふゆ）</li>
       <li>🏊 ティップネス キッズ よこはま: プールで およげるよ（きいろい プールぼうし）。🟥 あかい だいを えらんで プールを タップすると しずんで あさく なる。「こわす」で タップすると うきあがる</li>
+      <li>🧑‍🏫 プールの コーチを タップすると しんきゅう テスト（けのび・バタあし・クロール・もぐって たからひろい）。ごうかくすると ぼうしの いろが ふえる。ビートばん・ヘルパーも つかえるよ</li>
+      <li>🚿 プールの いりぐちで シャワー、🩱 こういしつに しばらく いると みずぎに きがえる。みずの なかでは「⬇ もぐる」</li>
     </ul>
     <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）／V で みかた／N で ひる・よる／C で しゅるい／M で ワープ／P で ふんか</p>
     <p class="pc">つくったものは じどうで セーブされるよ。</p>
@@ -317,6 +327,18 @@
   </div>
 </div>
 
+<div class="ov" id="swimOv">
+  <div class="card">
+    <h1>🏊 ティップネス キッズ</h1>
+    <p class="pc">🧑‍🏫 コーチ「しんきゅう テストに ごうかく すると、ぼうしの いろが ふえるよ！」</p>
+    <div id="swimList"></div>
+    <p style="margin-top:16px"><b>🧢 ぼうしの いろ</b></p>
+    <div class="row" id="capRow"></div>
+    <p style="margin-top:16px"><b>🏄 どうぐ</b>（うきやすく なる）</p>
+    <div class="row" id="toolRow"></div>
+    <button class="big sub" id="swimNo">とじる</button>
+  </div>
+</div>
 <div class="ov" id="recOv">
   <div class="card">
     <h1>🏆 うんてんの きろく</h1>
@@ -2052,6 +2074,10 @@ function paintTip(put) {
   for (let y = g - 1; y <= g; y++) for (const z of [445, 454]) { put(px0, y, z, LADDER, dirToF(-1, 0)); put(px1, y, z, LADDER, dirToF(1, 0)); }
   // ロビー: うけつけ・あかい だいの おきば
   for (let x = 240; x <= 246; x++) put(x, g + 1, 464, 11);
+  for (let z = 462; z <= 467; z++) for (let y = g + 1; y <= g + 8; y++) if (!(z >= 464 && z <= 465 && y <= g + 3)) put(258, y, z, 11);   // こういしつの かべ
+  for (let x = 260; x <= 271; x++) for (let y = g + 1; y <= g + 3; y++) put(x, y, 467, (x - 260) % 3 === 2 && y === g + 2 ? 11 : 13);  // ロッカー
+  for (let x = 263; x <= 268; x++) put(x, g + 1, 464, 8);                                                          // ベンチ
+  put(265, g + 4, 465, LAMP);
   put(243, g + 2, 464, LAMP);
   for (const [x, z] of [[237, 457], [238, 457], [237, 458], [238, 458]]) { put(x, g + 1, z, PDAI); put(x, g + 2, z, PDAI); }
   for (let x = 252; x <= 256; x++) put(x, g + 4, z1 + 1, 12);                                                    // いりぐちの やね
@@ -2322,6 +2348,7 @@ document.getElementById("wxBtn").addEventListener("click", () => { ensureAudio()
 document.getElementById("recBtn").addEventListener("click", () => { showRec(); sfx.pop(560); });
 document.getElementById("ssBtn").addEventListener("click", () => { ensureAudio(); season = (season + 1) % 4; paintSeason(); toast(SS_NAME[season]); sfx.pop(520); saveSoon(); });
 document.getElementById("recNo").addEventListener("click", () => document.getElementById("recOv").classList.remove("show"));
+document.getElementById("swimNo").addEventListener("click", () => document.getElementById("swimOv").classList.remove("show"));
 document.getElementById("hornBtn").addEventListener("click", () => { tone("square", 440, 440, .35, .06); tone("square", 554, 554, .35, .05); });
 holdBtn(document.getElementById("heliUp"), () => drive.hu = true, () => drive.hu = false);
 holdBtn(document.getElementById("heliDn"), () => drive.hd = true, () => drive.hd = false);
@@ -2506,7 +2533,7 @@ function act(cx, cy, m) {
   const ph = lastRay && pickPlane(lastRay.o, lastRay.d, Math.max(lastRay.max, 24));
   if (ph && (!h || ph.t < h.t)) { boardPlane(ph.reset); return; }
   const coh = lastRay && pickCoach(lastRay.o, lastRay.d, 20);
-  if (coh && (!h || coh.t < h.t)) { toast("🧑‍🏫 コーチ「ピッ！ きいろい ぼうしの みんな、がんばって およごう！ あかい だいで あさく できるよ」"); tone("square", 2400, 2300, .35, .05); return; }
+  if (coh && (!h || coh.t < h.t)) { tone("square", 2400, 2300, .35, .05); if (swT.k) endSwimTest(false); renderSwimOv(); swimOv.classList.add("show"); return; }
   const ah = lastRay && pickAnimal(lastRay.o, lastRay.d, 40);
   if (ah && (!h || ah.t < h.t || h.id === 10 || h.id === 7)) { tapAnimal(ah.a); return; }
   const bh = lastRay && pickBoat(lastRay.o, lastRay.d, lastRay.max);
@@ -2986,7 +3013,7 @@ function save() {
     const e = [];
     for (const [ci, m] of edits) { const a = []; for (const [li, v] of m) a.push(li, v); e.push([ci, a]); }
     localStorage.setItem(KEY, JSON.stringify({
-      seed, e, tr: trains.map(trainSave), nz: 1, mm: 1, tk: 1, ds: drive.stars, dr: drive.rec, wx, pk: drive.pk | 0, sg: drive.sg | 0, ss: season,
+      seed, e, tr: trains.map(trainSave), nz: 1, mm: 1, tk: 1, ds: drive.stars, dr: drive.rec, wx, pk: drive.pk | 0, sg: drive.sg | 0, ss: season, sw: { badge: SWS.badge, best: SWS.best, cap: SWS.cap, kb: SWS.kb, hp: SWS.hp, suit: SWS.suit },
       p: [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +P.yaw.toFixed(3), +P.pitch.toFixed(3), P.fly ? 1 : 0, sel, +tod.toFixed(4), camMode, showSelf ? 1 : 0, cat]
     }));
   } catch (err) {}
@@ -3005,7 +3032,7 @@ function load() {
     if (typeof s.p[8] === "number") camMode = s.p[8] % 3;
     if (s.p[9] === 0) showSelf = false;
     if (typeof s.p[10] === "number") cat = s.p[10] % CATS.length;
-    savedTrains = s.tr || []; savedNz = !!s.nz; savedMm = !!s.mm; savedTk = !!s.tk; savedStars = s.ds | 0; savedRec = s.dr && typeof s.dr === "object" ? s.dr : {}; savedWx = (s.wx | 0) % 3; savedPk = Math.min(3, s.pk | 0); savedSg = s.sg | 0; savedSs = typeof s.ss === "number" ? (s.ss | 0) % 4 : 1;
+    savedTrains = s.tr || []; savedNz = !!s.nz; savedMm = !!s.mm; savedTk = !!s.tk; savedStars = s.ds | 0; savedRec = s.dr && typeof s.dr === "object" ? s.dr : {}; savedWx = (s.wx | 0) % 3; savedPk = Math.min(3, s.pk | 0); savedSg = s.sg | 0; savedSs = typeof s.ss === "number" ? (s.ss | 0) % 4 : 1; savedSw = s.sw && typeof s.sw === "object" ? s.sw : null;
     return true;
   } catch (err) { return false; }
 }
@@ -3150,7 +3177,7 @@ function touchMagma() {
   return false;
 }
 function update(dt) {
-  if (help.classList.contains("show") || confirmOv.classList.contains("show") || mapOv.classList.contains("show")) return;
+  if (help.classList.contains("show") || confirmOv.classList.contains("show") || mapOv.classList.contains("show") || swimOv.classList.contains("show")) return;
   if (P.ride) { rideFollow(); walkAmt = 0; return; }
   let fw = -joy.y, st = joy.x;
   if (keys.KeyW || keys.ArrowUp) fw += 1;
@@ -3160,8 +3187,13 @@ function update(dt) {
   const L = Math.hypot(fw, st); if (L > 1) { fw /= L; st /= L; }
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), rx = -fz, rz = fx;
   const swim = !P.fly && inWater(P.x, P.y + .5, P.z);
-  if (swim !== wasSwim) { if (swim && P.vy < -3) sfx.splash(); wasSwim = swim; }
-  const sp = P.fly ? SPEED * 3.2 : swim ? SPEED * .6 : SPEED;
+  if (swim !== wasSwim) {
+    if (swim && P.vy < -3) sfx.splash();
+    wasSwim = swim;
+    document.body.classList.toggle("swim", swim); document.getElementById("down").textContent = swim ? "⬇ もぐる" : "⬇ おりる";
+    if (swim && inTip(P.x, P.y, P.z) && !SWS.showered && !swT.hinted) { swT.hinted = true; toast("🧑‍🏫 コーチ「はいる まえに シャワーを あびようね」"); }
+  }
+  const sp = P.fly ? SPEED * 3.2 : swim ? SPEED * (SWS.kb ? .75 : .6) : SPEED;
   P.vx = (fx * fw + rx * st) * sp; P.vz = (fz * fw + rz * st) * sp;
   const ladder = !P.fly && touchingLadder();
   if (P.fly) P.vy = ((upHeld ? 1 : 0) - (downHeld ? 1 : 0)) * 6;
@@ -3172,7 +3204,7 @@ function update(dt) {
     // みずの なか: ジャンプで うく、なにもしないと ゆっくり しずむ
     P.vy = upHeld ? Math.min(3.6, P.vy + 14 * dt) : downHeld ? -3 : Math.max(-1.6, P.vy - 8 * dt);
     if (upHeld && !inWater(P.x, P.y + 1.3, P.z)) P.vy = Math.max(P.vy, 4.2);
-    if (L > .2 && !upHeld && !downHeld) P.vy = inWater(P.x, P.y + 1.15, P.z) ? Math.max(P.vy, 1.4) : Math.min(P.vy, 0);   // およいでいると うく
+    if ((L > .2 || SWS.kb || SWS.hp) && !upHeld && !downHeld) P.vy = inWater(P.x, P.y + 1.15, P.z) ? Math.max(P.vy, 1.4) : Math.min(P.vy, 0);   // およいでいると（ビートばん・ヘルパーなら いつも）うく
   } else {
     if (upHeld && P.on) P.vy = JUMP;
     P.vy = Math.max(-30, P.vy - G * dt);
@@ -3203,7 +3235,7 @@ function update(dt) {
   swimAmt += ((swimMove ? 1 : 0) - swimAmt) * Math.min(1, dt * 6);
   if (swimMove) { swimPh += dt * 5; swimSndT -= dt; if (swimSndT <= 0) { swimSndT = .55; noise(.18, .07, 1400); } }
   const it = inTip(P.x, P.y, P.z);
-  if (it && !wasTip) { toast("🏊 ティップネス キッズ よこはま へ ようこそ！ きいろい プールぼうしを かぶったよ"); sfx.chime(); }
+  if (it && !wasTip) { toast("🏊 ティップネス キッズ よこはま へ ようこそ！ プールぼうしを かぶったよ（コーチを タップすると しんきゅう テスト）"); sfx.chime(); }
   wasTip = it;
   const moving = Math.hypot(P.vx, P.vz) > .5 && (P.on || ladder);
   walkAmt += ((moving ? 1 : 0) - walkAmt) * Math.min(1, dt * 10);
@@ -3308,13 +3340,18 @@ function drawSelf() {
   selfPitch = swimAmt * 1.4;
   const crawl = swimAmt > .3, kick = Math.sin(swimPh * 2.2) * .5 * swimAmt;
   // [まえ, うしろ, よこ, うえ, した]
-  part(o, lt, [-.12, .72, 0], [.22, .72, .24], sw + kick, [27, 27, 27, 27, 27]);
-  part(o, lt, [.12, .72, 0], [.22, .72, .24], -sw - kick, [27, 27, 27, 27, 27]);
-  part(o, lt, [0, 1.32, 0], [.5, .6, .28], 0, [26, 26, 26, 26, 26]);
-  part(o, lt, [-.34, 1.3, 0], [.18, .6, .2], crawl ? swimPh : -sw, [26, 26, 26, 26, 29]);
-  part(o, lt, [.34, 1.3, 0], [.18, .6, .2], crawl ? swimPh + Math.PI : sw, [26, 26, 26, 26, 29]);
+  const LG = SWS.suit ? 29 : 27, BD = SWS.suit ? 13 : 26, AR2 = SWS.suit ? 29 : 26, rep5 = t => [t, t, t, t, t];
+  const armL = crawl ? (SWS.kb ? Math.PI : swimPh) : -sw, armR = crawl ? (SWS.kb ? Math.PI : swimPh + Math.PI) : sw;
+  part(o, lt, [-.12, .72, 0], [.22, .72, .24], sw + kick, rep5(LG));
+  part(o, lt, [.12, .72, 0], [.22, .72, .24], -sw - kick, rep5(LG));
+  if (SWS.suit) part(o, lt, [0, .86, 0], [.48, .22, .26], 0, rep5(13));                // みずぎの パンツ
+  part(o, lt, [0, 1.32, 0], [.5, .6, .28], 0, rep5(BD));
+  part(o, lt, [-.34, 1.3, 0], [.18, .6, .2], armL, [AR2, AR2, AR2, AR2, 29]);
+  part(o, lt, [.34, 1.3, 0], [.18, .6, .2], armR, [AR2, AR2, AR2, AR2, 29]);
+  if (SWS.hp) { part(o, lt, [-.34, 1.3, 0], [.28, .22, .28], armL, rep5(12)); part(o, lt, [.34, 1.3, 0], [.28, .22, .28], armR, rep5(12)); }   // ヘルパー
   part(o, lt, [0, 1.74, 0], [.42, .42, .42], 0, [24, 28, 25, 28, 29]);
-  if (cap) part(o, lt, [0, 1.8, -.01], [.47, .25, .47], 0, [46, 46, 46, 46, 46]);     // きいろい プールぼうし
+  if (cap) part(o, lt, [0, 1.8, -.01], [.47, .25, .47], 0, rep5(CAPS[SWS.cap].t));   // プールぼうし
+  if (SWS.kb) { if (crawl) part(o, lt, [0, 2.55, 0], [.56, .5, .07], 0, rep5(13)); else part(o, lt, [0, 1.55, .3], [.5, .45, .06], 0, rep5(13)); }   // ビートばん
   selfPitch = 0;
   gl.bindBuffer(gl.ARRAY_BUFFER, selfBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.DYNAMIC_DRAW); attribs();
@@ -4630,6 +4667,123 @@ function drawSwimmers(o, cam) {
   // コースロープ
   for (const zr of [447, 450, 453]) for (let x = TPOOL.x0 + .25; x < TPOOL.x1 + 1; x += .5) rbox(o, [x, g + .88, zr], GAX, [.2, .08, .08], Math.floor(x * 2) % 4 < 2 ? 12 : 11, lt);
 }
+/* ===== しんきゅう テスト・たからひろい・どうぐ・ぼうしの いろ ===== */
+const SW_TESTS = [
+  { id: "k", n: "けのび 3m", e: "🥉", goal: 3, lim: 20 },
+  { id: "b", n: "バタあし 5m", e: "🥈", goal: 5, lim: 25 },
+  { id: "c", n: "クロール 25m", e: "🥇", goal: 25, lim: 60 },
+  { id: "m", n: "もぐって たからひろい（リング 5こ）", e: "💍", goal: 5, lim: 90 }
+];
+const CAPS = [{ n: "きいろ", e: "🟡", t: 46 }, { n: "あか", e: "🔴", t: 12, need: "k" }, { n: "あお", e: "🔵", t: 13, need: "b" }, { n: "みどり", e: "🟢", t: 70, need: "m" }, { n: "しろ", e: "⚪", t: 11, need: "c" }];
+const SWS = { badge: {}, best: {}, cap: 0, kb: false, hp: false, suit: false, showered: false };
+const swT = { k: null, t: 0, d: 0, cd: 0, rings: [], got: 0, inSh: false, spray: 0, lockT: 0, changed: false, hinted: false };
+const SX0 = 241.3, swimOv = document.getElementById("swimOv");
+function startSwimTest(id) {
+  swimOv.classList.remove("show");
+  const T = SW_TESTS.find(q => q.id === id);
+  swT.k = T; swT.t = -3; swT.d = 0; swT.got = 0; swT.cd = 4;
+  place(SX0, GROUND - .9, 448.5, Math.PI / 2);
+  swT.rings = [];
+  if (id === "m") {
+    while (swT.rings.length < 5) {
+      const x = 241 + Math.floor(Math.random() * 27), z = 444 + Math.floor(Math.random() * 12);
+      if (!swT.rings.some(r => Math.abs(r.x - x) + Math.abs(r.z - z) < 3) && !(x < 244 && Math.abs(z - 448) < 2)) swT.rings.push({ x, z, got: false, col: [12, 14, 13, 70, 53][swT.rings.length] });
+    }
+  }
+  document.body.classList.add("swimtest");
+}
+function endSwimTest(ok) {
+  const T = swT.k; swT.k = null; swT.rings = []; document.body.classList.remove("swimtest");
+  if (!ok) return;
+  const tm = +swT.t.toFixed(1), first = !SWS.badge[T.id], cap = CAPS.find(c => c.need === T.id);
+  SWS.badge[T.id] = 1;
+  if (!SWS.best[T.id] || tm < SWS.best[T.id]) SWS.best[T.id] = tm;
+  toast("🎉 ごうかく！ " + T.e + " " + T.n + "（" + tm + " びょう）" + (first && cap ? "　" + cap.e + " " + cap.n + "の ぼうしが もらえたよ！" : ""));
+  [0, 4, 7, 12].forEach((n2, i) => { const f = 523 * Math.pow(2, n2 / 12); tone("square", f, f, .16, .06, i * .14); });
+  saveSoon();
+}
+function failSwimTest(msg) { toast("😢 " + msg + "。コーチを タップして もういちど！"); tone("sine", 400, 220, .4, .07); endSwimTest(false); }
+function ringY(x, z) { let y = GROUND; while (y > 1 && get(x, y, z) === WATER) y--; return y + 1; }
+function updateSwim(dt) {
+  // シャワー（ロビーから プールへの いりぐち）
+  const inSh = !P.ride && P.x > 251.5 && P.x < 257.5 && P.z > 460.2 && P.z < 462.8 && P.y < GROUND + 3;
+  if (inSh && !swT.inSh) { toast("🚿 シャワーで からだを あらったよ。さっぱり！"); noise(1.6, .08, 2500); SWS.showered = true; }
+  swT.inSh = inSh; if (inSh) swT.spray = 1.6; else swT.spray = Math.max(0, swT.spray - dt);
+  // こういしつ（しばらく いると きがえる）
+  const inLock = !P.ride && P.x > 259 && P.x < 272 && P.z > 462 && P.z < 467.5 && P.y < GROUND + 3;
+  if (inLock) {
+    swT.lockT += dt;
+    if (swT.lockT > 1 && !swT.changed) { swT.changed = true; SWS.suit = !SWS.suit; toast(SWS.suit ? "🩱 みずぎに きがえたよ！ ロッカーに ふくを しまったよ" : "👕 ふくに きがえたよ"); sfx.pop(640); saveSoon(); }
+  } else { swT.lockT = 0; swT.changed = false; }
+  if (!swT.k) return;
+  const T = swT.k, hud = document.getElementById("swimTxt");
+  swT.t += dt;
+  if (swT.t < 0) {
+    P.x = SX0; P.z = 448.5;
+    const c = Math.ceil(-swT.t);
+    if (c !== swT.cd) { swT.cd = c; toast(T.e + " " + T.n + "　" + (c === 3 ? "よーい…" : c)); tone("sine", 660, 660, .1, .05); }
+    hud.textContent = T.e + " " + T.n + "　よーい…";
+    return;
+  }
+  if (swT.cd !== 0) { swT.cd = 0; toast(T.id === "m" ? "ピッ！ プールの そこの リングを ひろおう（⬇ で もぐる）" : "ピッ！ スタート！ まえへ およごう"); tone("square", 2400, 2300, .3, .05); }
+  if (swT.t > T.lim) { failSwimTest("じかん ぎれ"); return; }
+  if (T.id === "m") {
+    for (const r of swT.rings) if (!r.got && Math.hypot(r.x + .5 - P.x, ringY(r.x, r.z) + .2 - (P.y + .6), r.z + .5 - P.z) < 1.1) {
+      r.got = true; swT.got++; tone("sine", 1200 + swT.got * 150, 1800 + swT.got * 150, .25, .07); toast("💍 " + swT.got + " こ め！");
+    }
+    swT.d = swT.got;
+    hud.textContent = "💍 " + swT.got + " ／ 5　⏱ " + swT.t.toFixed(1);
+    if (swT.got >= 5) endSwimTest(true);
+    return;
+  }
+  const inPool = P.x > 239.5 && P.x < 269.5 && P.z > 443.5 && P.z < 456.5 && P.y < GROUND + 1;
+  if (!inPool) { failSwimTest("プールから でちゃった"); return; }
+  if (P.on && swT.d > 1) { failSwimTest("とちゅうで たっちゃった"); return; }
+  swT.d = Math.max(swT.d, P.x - SX0);
+  hud.textContent = T.e + " " + Math.min(T.goal, swT.d).toFixed(1) + " ／ " + T.goal + " m　⏱ " + swT.t.toFixed(1);
+  if (swT.d >= T.goal) endSwimTest(true);
+}
+function drawSwimExtra(o, cam) {
+  if (Math.hypot(254 - cam.e[0], 452 - cam.e[2]) > 120) return;
+  const g = GROUND, lt = [1, .3];
+  for (const r of swT.rings) if (!r.got) {
+    const y = ringY(r.x, r.z) + .1, cx = r.x + .5, cz = r.z + .5;
+    for (const sd of [-1, 1]) { rbox(o, [cx, y, cz + sd * .3], GAX, [.36, .06, .06], r.col, lt, true); rbox(o, [cx + sd * .3, y, cz], GAX, [.06, .06, .36], r.col, lt, true); }
+  }
+  for (let i = 0; i < 5; i++) rbox(o, [252.5 + i, g + 3.75, 461.5], GAX, [.18, .06, .18], 40, lt);   // シャワー
+  if (swT.spray > 0) for (let k2 = 0; k2 < 40; k2++) {
+    const fall = (seaT * 5 + k2 * .37) % 2.7;
+    rbox(o, [252.5 + (k2 % 5) + Math.sin(k2 * 2.1) * .15, g + 3.65 - fall, 461.5 + Math.cos(k2 * 1.7) * .15], GAX, [.025, .1, .025], 52, [1, 0], true);
+  }
+  for (let i = 0; i < 5; i++) rbox(o, [262.5, g + 1.04 + i * .08, 458.5], GAX, [.28, .035, .22], i % 2 ? 14 : 13, lt);   // ビートばんの おきば
+}
+function renderSwimOv() {
+  const L = document.getElementById("swimList"); L.innerHTML = "";
+  for (const T of SW_TESTS) {
+    const b = document.createElement("button"); b.className = "big"; b.style.fontSize = "19px";
+    b.textContent = (SWS.badge[T.id] ? "✅ " : "") + T.e + " " + T.n + (SWS.best[T.id] ? "（" + SWS.best[T.id] + "びょう）" : "") + "　▶";
+    b.addEventListener("click", () => { ensureAudio(); startSwimTest(T.id); });
+    L.appendChild(b);
+  }
+  const C = document.getElementById("capRow"); C.innerHTML = "";
+  CAPS.forEach((c, i) => {
+    const ok = !c.need || SWS.badge[c.need], b = document.createElement("button");
+    b.className = "big" + (i === SWS.cap ? "" : " sub"); b.style.fontSize = "26px"; b.style.padding = "0";
+    b.textContent = ok ? c.e : "🔒"; b.setAttribute("aria-label", c.n);
+    b.addEventListener("click", () => {
+      if (!ok) { toast("🔒 「" + SW_TESTS.find(q => q.id === c.need).n + "」に ごうかく すると もらえるよ"); sfx.buzz(); return; }
+      SWS.cap = i; renderSwimOv(); toast(c.e + " " + c.n + "の ぼうしに したよ"); sfx.pop(600); saveSoon();
+    });
+    C.appendChild(b);
+  });
+  const R = document.getElementById("toolRow"); R.innerHTML = "";
+  [["kb", "🏄 ビートばん"], ["hp", "🦺 ヘルパー"]].forEach(([k2, n]) => {
+    const b = document.createElement("button"); b.className = "big" + (SWS[k2] ? "" : " sub"); b.style.fontSize = "18px";
+    b.textContent = n + (SWS[k2] ? "：つかう" : "：つかわない");
+    b.addEventListener("click", () => { SWS[k2] = !SWS[k2]; renderSwimOv(); sfx.pop(520); saveSoon(); });
+    R.appendChild(b);
+  });
+}
 function pickCoach(o, d, max) {
   const r = rayBox(o, d, { min: [COACH.x - .4, GROUND + 1, COACH.z - .3], max: [COACH.x + .4, GROUND + 3.2, COACH.z + .3] });
   return r && r.t <= max ? r : null;
@@ -4875,7 +5029,7 @@ function drawAqua(o, cam) {
 const harborBuf = gl.createBuffer();
 function drawHarbor(cam) {
   const o = [];
-  drawDoors(o, cam); drawRope(o, cam); drawBoats(o, cam); drawFireworks(o); drawSea(o, cam); drawTraffic(o, cam); drawVehicles(o, cam); drawWeather(o); drawAqua(o, cam); drawTown(o, cam); drawZoo(o, cam); drawDais(o); drawSwimmers(o, cam);
+  drawDoors(o, cam); drawRope(o, cam); drawBoats(o, cam); drawFireworks(o); drawSea(o, cam); drawTraffic(o, cam); drawVehicles(o, cam); drawWeather(o); drawAqua(o, cam); drawTown(o, cam); drawZoo(o, cam); drawDais(o); drawSwimmers(o, cam); drawSwimExtra(o, cam);
   if (!o.length) return;
   gl.enable(gl.CULL_FACE);
   gl.bindBuffer(gl.ARRAY_BUFFER, harborBuf);
@@ -5232,13 +5386,13 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const paused = help.classList.contains("show");
-  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); updateWheel(dt); updateRope(dt); updateBoats(dt); updateDoors(dt); updateFireworks(dt); updateSea(dt); updateTraffic(dt); updateTown(dt); updateDais(dt); updateDriveHud(); updateCars(dt); updateHeli(dt); updatePlane(dt); updateWeather(dt); tod = (tod + dt / DAY_LEN) % 1; }
+  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); updateWheel(dt); updateRope(dt); updateBoats(dt); updateDoors(dt); updateFireworks(dt); updateSea(dt); updateTraffic(dt); updateTown(dt); updateDais(dt); updateSwim(dt); updateDriveHud(); updateCars(dt); updateHeli(dt); updatePlane(dt); updateWeather(dt); tod = (tod + dt / DAY_LEN) % 1; }
   update(dt);
   render();
   requestAnimationFrame(frame);
 }
 
-let savedTrains = null, savedNz = false, savedMm = false, savedTk = false, savedStars = 0, savedRec = {}, savedWx = 0, savedPk = 0, savedSg = 0, savedSs = 1;
+let savedTrains = null, savedNz = false, savedMm = false, savedTk = false, savedStars = 0, savedRec = {}, savedWx = 0, savedPk = 0, savedSg = 0, savedSs = 1, savedSw = null;
 if (!load()) spawn(); else coolFuji(true);
 buildLod();
 if (savedTrains) {
@@ -5249,6 +5403,12 @@ if (savedTrains) {
 }
 else addDefaultTrains();
 drive.stars = savedStars; drive.rec = savedRec; drive.pk = savedPk; drive.sg = savedSg; setWx(savedWx, true); season = savedSs; paintSeason(true);
+if (savedSw) {
+  if (savedSw.badge && typeof savedSw.badge === "object") SWS.badge = savedSw.badge;
+  if (savedSw.best && typeof savedSw.best === "object") SWS.best = savedSw.best;
+  const ci = savedSw.cap | 0; SWS.cap = ci >= 0 && ci < CAPS.length && (!CAPS[ci].need || SWS.badge[CAPS[ci].need]) ? ci : 0;
+  SWS.kb = !!savedSw.kb; SWS.hp = !!savedSw.hp; SWS.suit = !!savedSw.suit;
+}
 renderBar(); select(sel); updViewBtns(); updUp(); toastEl.classList.remove("show");
 requestAnimationFrame(frame);
 })();
