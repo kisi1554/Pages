@@ -93,6 +93,14 @@
     text-align: center; pointer-events: none; white-space: nowrap; z-index: 3;
   }
   body.drive #drvHud { display: block; }
+  #carHud {
+    position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top)); transform: translateX(-50%); display: none;
+    padding: 6px 16px; border-radius: 16px; background: rgba(255,255,255,.92); font-size: 17px; font-weight: bold;
+    text-align: center; pointer-events: none; white-space: nowrap; z-index: 3;
+  }
+  body.car #carHud { display: block; }
+  #fuelBar { width: 170px; height: 10px; border-radius: 5px; background: #ddd; margin: 4px auto 0; overflow: hidden; }
+  #fuelFill { display: block; height: 100%; width: 100%; background: #2a9d4b; }
   #heliUp, #heliDn, #hornBtn { display: none; }
   body.heli #heliUp, body.heli #heliDn { display: inline-flex; }
   body.car #hornBtn { display: inline-flex; }
@@ -231,6 +239,7 @@
   <button class="pill" id="hanaBtn" aria-label="はなび">🎆</button>
   <button class="pill" id="wxBtn" aria-label="てんき">🌤️</button>
   <button class="pill" id="recBtn" aria-label="うんてんの きろく">🏆</button>
+  <button class="pill" id="ssBtn" aria-label="きせつ">🌻</button>
 </div>
 <div id="joy"><div id="knob"></div></div>
 <div id="rb">
@@ -247,6 +256,7 @@
 <div id="bar"></div>
 <div id="hot"></div>
 <div id="toast"></div>
+<div id="carHud"><span id="carTxt"></span><div id="fuelBar"><i id="fuelFill"></i></div></div>
 <div id="drvHud"><span id="drvTxt"></span><div id="drvBar"><i id="drvFill"></i><b></b></div></div>
 
 <div class="ov show" id="help">
@@ -293,6 +303,12 @@
       <li>🌤️ ボタンで てんきが かわる（はれ → あめ → ゆき）。あめが やむと にじが でるよ</li>
       <li>🚄 しんかんせん のぞみ（14りょう）が たかい せんろを はしるよ。りょうはしに えき。のぞみを タップすると のれる。🗺️ の「しんかんせんの えき」で いける。🚃 の ならびから じぶんで おくことも できる</li>
       <li>🗺️ で えき や ふじさんの てっぺんへ ワープ</li>
+      <li>🛫 くうこう: ひこうきは かっそうろから とびたって、ふじさんや みなとみらいを まわって もどってくるよ</li>
+      <li>⛽ くるまは はしると ガソリンが へるよ。こうさてんの そばの ガソリンスタンドで とまると まんタン</li>
+      <li>🅿️ ちゅうしゃじょうの しろい せんの あいだに まっすぐ とめると ⭐</li>
+      <li>🚦 こうさてんの しんごうが あかの ときは とまろう。くるまが ならぶと じゅうたい！</li>
+      <li>🦁 どうぶつえん: どうぶつを タップすると なきごえが きこえるよ</li>
+      <li>🌸 ボタンで きせつが かわる（はる・なつ・あき・ふゆ）</li>
     </ul>
     <p class="pc">パソコン: W A S D で あるく／スペースで ジャンプ／マウスを ドラッグで みる／クリックで おく・こわす（みぎクリックは いつでも おく）／1〜9 で えらぶ／F で とぶ（シフトで おりる）／V で みかた／N で ひる・よる／C で しゅるい／M で ワープ／P で ふんか</p>
     <p class="pc">つくったものは じどうで セーブされるよ。</p>
@@ -333,6 +349,10 @@
     <button class="big" data-warp="heli">🚁 ヘリポート</button>
     <button class="big" data-warp="plane">✈️ ひこうきに のる</button>
     <button class="big" data-warp="aqua">🐬 すいぞくかんの しま</button>
+    <button class="big" data-warp="air">🛫 くうこう</button>
+    <button class="big" data-warp="zoo">🦁 どうぶつえん</button>
+    <button class="big" data-warp="cross">🚦 こうさてん・ガソリンスタンド</button>
+    <button class="big" data-warp="park">🅿️ ちゅうしゃじょうで くるまに のる</button>
     <button class="big" data-warp="fumi">🚧 ふみきり</button>
     <button class="big" data-warp="train">🚃 でんしゃに のる</button>
     <button class="big sub" id="mapNo">やめる</button>
@@ -358,7 +378,7 @@
 const CS = 16, NC = 32, W = CS * NC, D = W, H = 112, CV = CS * CS * H;
 const OUT = 255, GROUND = 24, RAIL_Y = GROUND + 1;
 const R_VIEW = 7;          // くわしく かく はんい（くかく）
-const AR = 8;              // テクスチャの だんの かず
+const AR = 16;             // テクスチャの だんの かず
 
 /* ===== ブロックの しゅるい ===== */
 const LAMP = 15, SNOW = 16, VOLC = 17, PLAT = 18, SIGN = 19, DOOR = 20, DOOR_TOP = 21,
@@ -419,7 +439,7 @@ const DV = [[0, 1], [-1, 0], [0, -1], [1, 0]];   // むき 0:+z 1:-x 2:-z 3:+x
 
 /* ===== テクスチャ（ぜんぶ その場で かく） ===== */
 const atlas = document.createElement("canvas");
-atlas.width = 128; atlas.height = 128;
+atlas.width = 128; atlas.height = 256;
 const ax = atlas.getContext("2d");
 let rs = 12345;
 const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
@@ -681,6 +701,23 @@ tile(61, (x, y) => {
   return k([206, 210, 216], .95 + rnd() * .05);
 });
 tile(52, (x, y) => (x % 8 === 0 || y % 8 === 0) ? [236, 246, 250] : k([120, 206, 236], .95 + rnd() * .06));
+// どうぶつ・かんばん・はなびら
+tile(64, (x, y) => { const yy = y + ((x >> 2) & 1) * 2; return (x % 4 === 0 || yy % 5 === 0) ? k([246, 222, 160], .95 + rnd() * .05) : k([176, 110, 52], .9 + rnd() * .12); });
+tile(65, (x, y) => ((x + (y >> 2)) >> 1) % 2 ? k([40, 40, 44], .9 + rnd() * .1) : k([240, 240, 236], .95 + rnd() * .05));
+tile(66, () => k([216, 164, 84], .88 + rnd() * .16));
+tile(67, (x, y) => k([150, 150, 160], (y % 5 === 0 ? .85 : .95) + rnd() * .08));
+tile(68, () => k([150, 96, 60], .85 + rnd() * .2));
+tile(69, () => k([240, 186, 170], .95 + rnd() * .05));
+tile(70, () => k([80, 176, 70], .9 + rnd() * .15));
+tile(71, (x, y) => {
+  const pp = (x >= 5 && x <= 6 && y >= 3 && y <= 12) || (x >= 5 && x <= 10 && (y === 3 || y === 4 || y === 7 || y === 8)) || (x >= 9 && x <= 10 && y >= 3 && y <= 8);
+  return (x === 0 || y === 0 || x === 15 || y === 15) ? [240, 240, 240] : pp ? [255, 255, 255] : [40, 90, 200];
+});
+tile(72, (x, y) => {
+  const pp = (x >= 4 && x <= 9 && y >= 4 && y <= 12 && !(x >= 5 && x <= 8 && y >= 5 && y <= 7)) || (x === 11 && y >= 6 && y <= 11) || (x === 10 && y === 6) || (y === 12 && x >= 3 && x <= 10);
+  return (x === 0 || y === 0 || x === 15 || y === 15) ? [240, 240, 240] : pp ? [255, 255, 255] : [220, 50, 40];
+});
+tile(75, () => k([250, 180, 205], .92 + rnd() * .08));
 
 /* ===== WebGL ===== */
 const cv = document.getElementById("c");
@@ -1100,7 +1137,11 @@ const inCrater = (x, z) => Math.hypot(x - FX, z - FZ) < 8.5;
 // むき: きた = +z、ひがし = -x（うみは きたと ひがし）。1マス ≒ 6m。ランドマークタワーが (180, 380)
 const MMB = [0, 296, 209, 511];                      // まちの はんい（x0, z0, x1, z1）
 // たいらに する ところ: みなとみらい・ちゅうかがいと やましたこうえん・よこはまえき
-const FLAT = [MMB, [0, 230, 140, 295], [200, 436, 300, 511]];
+// くうこう（かっそうろは z = rz の よこながの みち）・どうぶつえん
+const AIR = { x0: 350, x1: 502, rz: 429, z0: 388, z1: 478 };
+const ZOO = [420, 200, 500, 276];
+const ZENC = [[424, 242, 454, 272, 3], [466, 242, 496, 272, 2], [424, 204, 454, 230, 5], [466, 204, 496, 215, 2], [466, 219, 496, 230, 4]];
+const FLAT = [MMB, [0, 230, 140, 295], [200, 436, 300, 511], [AIR.x0 - 4, AIR.z0, AIR.x1 + 4, AIR.z1], [414, 194, 506, 292]];
 function cityW(x, z) {
   let m = 1e9;
   for (const r of FLAT) { const dx = Math.max(r[0] - x, 0, x - r[2]), dz = Math.max(r[1] - z, 0, z - r[3]); m = Math.min(m, Math.hypot(dx, dz)); }
@@ -1874,6 +1915,103 @@ function paintPool(put) {
   for (let y = g - 2; y <= g; y++) put(x1 - 1, y, (z0 + z1) >> 1, LADDER, 3);
   for (const [x, z] of [[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x0 - 1, z1 + 1], [x1 + 1, z1 + 1]]) put(x, g + 1, z, LAMP);
 }
+// まちの こうさてん（よこの どうろ）・ガソリンスタンド・ちゅうしゃじょう
+function paintTown2(put) {
+  const g = GROUND;
+  for (let x = 214; x <= 308; x++) for (let z = 360; z <= 362; z++) put(x, g, z, ROAD);
+  for (const z of [357, 358, 364, 365]) for (const x of [292, 294]) put(x, g, z, 11);          // おうだんほどう
+  for (const x of [288, 289, 297, 298]) for (const z of [360, 362]) put(x, g, z, 11);
+  // ガソリンスタンド
+  for (let x = 296; x <= 308; x++) for (let z = 363; z <= 380; z++) put(x, g, z, ROAD);
+  for (let x = 299; x <= 307; x++) for (let z = 368; z <= 374; z++) put(x, g + 5, z, x === 299 || x === 307 || z === 368 || z === 374 ? 12 : (x - 299) % 4 === 2 && (z - 368) % 3 === 0 ? LAMP : 11);
+  for (const z of [368, 374]) for (let y = g + 1; y <= g + 4; y++) put(303, y, z, 4);
+  for (const z of [370, 372]) { put(303, g + 1, z, 12); put(303, g + 2, z, 12); }
+  put(303, g + 1, 371, 11);
+  for (let x = 299; x <= 307; x++) for (let z = 376; z <= 379; z++) for (let y = g + 1; y <= g + 4; y++) {
+    const wall = x === 299 || x === 307 || z === 376 || z === 379;
+    if (y === g + 4) put(x, y, z, 12);
+    else if (wall) put(x, y, z, z === 376 && x >= 302 && x <= 304 && y <= g + 2 ? 0 : z === 376 && y >= g + 2 ? 10 : 11);
+    else if (y === g + 3 && x === 303 && z === 378) put(x, y, z, LAMP);
+  }
+  // ちゅうしゃじょう（しろい せんの あいだに とめる）
+  for (let x = 262; x <= 290; x++) for (let z = 363; z <= 380; z++) put(x, g, z, (x - 264) % 4 === 0 && x <= 288 && z >= 372 && z <= 379 ? 11 : ROAD);
+  for (let x = 262; x <= 290; x++) put(x, g + 1, 381, 7);
+}
+function paintAirport(put, X0, Z0) {
+  const g = GROUND, { x0, x1, rz } = AIR;
+  const xa = Math.max(X0, x0 - 2), xb = Math.min(X0 + CS - 1, x1 + 2), za = Math.max(Z0, AIR.z0), zb = Math.min(Z0 + CS - 1, AIR.z1);
+  const taxiX = x => (x >= 354 && x <= 364) || (x >= 466 && x <= 478);
+  for (let z = za; z <= zb; z++) for (let x = xa; x <= xb; x++) {
+    const dz = z - rz;
+    if (x >= x0 && x <= x1 && Math.abs(dz) <= 5) {                          // かっそうろ
+      let id = ROAD;
+      if (Math.abs(dz) === 5) id = 11;
+      else if (dz === 0 && x > x0 + 14 && x < x1 - 14 && x % 8 < 4) id = 11;
+      else if ((x <= x0 + 8 || x >= x1 - 8) && (dz & 1)) id = 11;
+      put(x, g, z, id); continue;
+    }
+    if (x >= x0 && x <= x1 && Math.abs(dz) === 7 && x % 8 === 0 && !taxiX(x)) { put(x, g + 1, z, LAMP); continue; }
+    if (taxiX(x) && dz > 5 && z < 443) { put(x, g, z, ROAD); continue; }
+    if (x >= 354 && x <= 478 && z >= 443 && z <= 449) { put(x, g, z, z === 446 ? 14 : ROAD); continue; }   // ゆうどうろ
+    if (x >= 380 && x <= 470 && z >= 450 && z <= 462) put(x, g, z, ROAD);                                 // エプロン
+  }
+  // ターミナル
+  for (let x = 385; x <= 465; x++) for (let z = 463; z <= 474; z++) {
+    const wall = x === 385 || x === 465 || z === 463 || z === 474;
+    put(x, g, z, PTILE);
+    for (let y = g + 1; y <= g + 7; y++) {
+      let id = 0;
+      if (y === g + 7) id = wall ? 13 : 11;
+      else if (wall) {
+        if (z === 463 && x >= 422 && x <= 428 && y <= g + 3) id = 0;
+        else if (z === 463 && y >= g + 2) id = (x - 385) % 8 === 0 ? 11 : 10;
+        else id = z === 474 && (y === g + 3 || y === g + 4) && (x - 385) % 4 ? 10 : 11;
+      } else if (y === g + 6 && (x - 385) % 8 === 4 && (z - 463) % 5 === 3) id = LAMP;
+      if (id) put(x, y, z, id);
+    }
+  }
+  put(425, g + 5, 463, SIGN);
+  // かんせいとう（はしごで のぼれる）
+  for (let y = g + 1; y <= g + 21; y++) for (let x = 471; x <= 477; x++) for (let z = 463; z <= 469; z++) {
+    const core = x >= 473 && x <= 475 && z >= 465 && z <= 467, edge = x === 471 || x === 477 || z === 463 || z === 469;
+    if (y <= g + 15) { if (core) put(x, y, z, y % 4 === 0 ? 10 : 4); }
+    else if (y === g + 16) { if (!(x === 474 && z === 464)) put(x, y, z, 11); }
+    else if (y <= g + 19) { if (edge) put(x, y, z, 10); }
+    else if (y === g + 20) put(x, y, z, 11);
+    else if (x === 474 && z === 466) put(x, y, z, LAMP);
+  }
+  for (let y = g + 1; y <= g + 16; y++) put(474, y, 464, LADDER, dirToF(0, 1));
+  for (let x = 380; x <= 470; x += 18) for (let y = g + 1; y <= g + 4; y++) put(x, y, 462, y === g + 4 ? LAMP : 4);
+}
+function paintZoo(put) {
+  const g = GROUND, [x0, z0, x1, z1] = ZOO;
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    if (x === x0 || x === x1 || z === z0 || z === z1) {
+      if (z === z1 && x >= 457 && x <= 463) { put(x, g, z, 5); continue; }
+      put(x, g + 1, z, 7); put(x, g + 2, z, 7); continue;
+    }
+    if ((x >= 458 && x <= 462) || (z >= 234 && z <= 238)) { put(x, g, z, 5); continue; }
+    for (const [a, b, c, d, fl] of ZENC) if (x >= a && x <= c && z >= b && z <= d) {
+      put(x, g, z, fl);
+      if (x === a || x === c || z === b || z === d) put(x, g + 1, z, (x - a) % 5 === 0 && (z - b) % 5 === 0 ? 6 : 10);
+      break;
+    }
+  }
+  for (let z = 246; z <= 252; z++) for (let x = 428; x <= 435; x++) { put(x, g, z, WATER); put(x, g - 1, z, 3); }   // ぞうの いけ
+  for (const [tx, tz] of [[472, 250], [490, 265], [485, 247]]) {                                              // キリンの き
+    for (let y = g + 1; y <= g + 7; y++) put(tx, y, tz, 6);
+    for (let y = g + 6; y <= g + 8; y++) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++)
+      if (Math.abs(dx) + Math.abs(dz) < (y === g + 8 ? 2 : 4) && (dx || dz || y === g + 8)) put(tx + dx, y, tz + dz, 7);
+  }
+  const mound = (cx, cz, n) => { for (let l = 1; l <= n; l++) { const r = n + 1 - l; for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) put(cx + dx, g + l, cz + dz, 4); } };
+  mound(442, 214, 3); mound(481, 225, 4);
+  for (const [bx, bz] of [[470, 207], [473, 212], [492, 208], [489, 213], [477, 206], [486, 206]]) for (let y = g + 1; y <= g + 5; y++) put(bx, y, bz, 7);   // ささ
+  for (let y = g + 1; y <= g + 5; y++) { put(456, y, z1, 12); put(464, y, z1, 12); }                       // もん
+  for (let x = 456; x <= 464; x++) put(x, g + 6, z1, x === 460 ? SIGN : 14);
+  put(456, g + 7, z1, LAMP); put(464, g + 7, z1, LAMP);
+  for (const z of [210, 226, 250, 266]) { put(457, g + 1, z, LAMP); put(463, g + 1, z, LAMP); }
+  for (let z = z1 + 1; z <= 289; z++) for (let x = 458; x <= 462; x++) put(x, g, z, 5);                  // しんかんせんの えきへ
+}
 function genChunk(cx, cz) {
   const c = { cx, cz, b: new Uint8Array(CV), m: null, L: null, lit: false, stale: false,
               top: new Uint8Array(CS * CS), lamps: new Set(), devs: new Set(), buf: null, wbuf: null, wn: 0, n: 0, dirty: true, maxY: 0 };
@@ -1931,11 +2069,14 @@ function genChunk(cx, cz) {
     paintSakuragicho(put);
     paintHut(put);
     paintPool(put);
+    paintTown2(put);
   }
   // しんかんせん
   if (X0 + CS > SHIN.x0 - 2 && X0 < SHIN.x1 + 2 && Z0 + CS > SHIN.z - 6 && Z0 < SHIN.z + 6) paintShin(put, X0, Z0);
   if (X0 + CS > TOKA.x0 - 2 && X0 < TOKA.x1 + 2 && Z0 + CS > TOKA.z - 6 && Z0 < TOKA.z + 6) paintShin(put, X0, Z0, TOKA);
   if (X0 + CS > 210 && X0 < 292 && Z0 + CS > 490) paintYokoSt(put);
+  if (X0 + CS > AIR.x0 - 2 && X0 < AIR.x1 + 3 && Z0 + CS > AIR.z0 && Z0 <= AIR.z1) paintAirport(put, X0, Z0);
+  if (X0 + CS > ZOO[0] && X0 <= ZOO[2] && Z0 + CS > ZOO[1] && Z0 < 290) paintZoo(put);
   // みなとみらい
   if (X0 + CS > CITY.x0 && X0 < CITY.x0 + CITY.w && Z0 + CS > CITY.z0 && Z0 < CITY.z0 + CITY.d) {
     const cb = cityBuild();
@@ -2132,6 +2273,7 @@ document.getElementById("drvBtn").addEventListener("click", () => {
 document.getElementById("hanaBtn").addEventListener("click", () => { ensureAudio(); startFireworks(); });
 document.getElementById("wxBtn").addEventListener("click", () => { ensureAudio(); setWx((wx + 1) % 3); });
 document.getElementById("recBtn").addEventListener("click", () => { showRec(); sfx.pop(560); });
+document.getElementById("ssBtn").addEventListener("click", () => { ensureAudio(); season = (season + 1) % 4; paintSeason(); toast(SS_NAME[season]); sfx.pop(520); saveSoon(); });
 document.getElementById("recNo").addEventListener("click", () => document.getElementById("recOv").classList.remove("show"));
 document.getElementById("hornBtn").addEventListener("click", () => { tone("square", 440, 440, .35, .06); tone("square", 554, 554, .35, .05); });
 holdBtn(document.getElementById("heliUp"), () => drive.hu = true, () => drive.hu = false);
@@ -2314,6 +2456,10 @@ function act(cx, cy, m) {
   if (ch2 && (!h || ch2.t < h.t)) { boardCar(ch2.c); return; }
   const hh = lastRay && pickHeli(lastRay.o, lastRay.d, lastRay.max);
   if (hh && (!h || hh.t < h.t)) { boardHeli(); return; }
+  const ph = lastRay && pickPlane(lastRay.o, lastRay.d, Math.max(lastRay.max, 24));
+  if (ph && (!h || ph.t < h.t)) { boardPlane(ph.reset); return; }
+  const ah = lastRay && pickAnimal(lastRay.o, lastRay.d, 40);
+  if (ah && (!h || ah.t < h.t || h.id === 10 || h.id === 7)) { tapAnimal(ah.a); return; }
   const bh = lastRay && pickBoat(lastRay.o, lastRay.d, lastRay.max);
   if (bh && (!h || bh.t < h.t)) { boardBoat(bh.b); return; }
   if (!h) return;
@@ -2779,7 +2925,7 @@ function save() {
     const e = [];
     for (const [ci, m] of edits) { const a = []; for (const [li, v] of m) a.push(li, v); e.push([ci, a]); }
     localStorage.setItem(KEY, JSON.stringify({
-      seed, e, tr: trains.map(trainSave), nz: 1, mm: 1, tk: 1, ds: drive.stars, dr: drive.rec, wx,
+      seed, e, tr: trains.map(trainSave), nz: 1, mm: 1, tk: 1, ds: drive.stars, dr: drive.rec, wx, pk: drive.pk | 0, sg: drive.sg | 0, ss: season,
       p: [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +P.yaw.toFixed(3), +P.pitch.toFixed(3), P.fly ? 1 : 0, sel, +tod.toFixed(4), camMode, showSelf ? 1 : 0, cat]
     }));
   } catch (err) {}
@@ -2798,7 +2944,7 @@ function load() {
     if (typeof s.p[8] === "number") camMode = s.p[8] % 3;
     if (s.p[9] === 0) showSelf = false;
     if (typeof s.p[10] === "number") cat = s.p[10] % CATS.length;
-    savedTrains = s.tr || []; savedNz = !!s.nz; savedMm = !!s.mm; savedTk = !!s.tk; savedStars = s.ds | 0; savedRec = s.dr && typeof s.dr === "object" ? s.dr : {}; savedWx = (s.wx | 0) % 3;
+    savedTrains = s.tr || []; savedNz = !!s.nz; savedMm = !!s.mm; savedTk = !!s.tk; savedStars = s.ds | 0; savedRec = s.dr && typeof s.dr === "object" ? s.dr : {}; savedWx = (s.wx | 0) % 3; savedPk = Math.min(3, s.pk | 0); savedSg = s.sg | 0; savedSs = typeof s.ss === "number" ? (s.ss | 0) % 4 : 1;
     return true;
   } catch (err) { return false; }
 }
@@ -2853,7 +2999,11 @@ for (const b of mapOv.querySelectorAll("[data-warp]")) b.addEventListener("click
   else if (w === "ystb") place(240.5, GROUND + 1, 489.5, .45);
   else if (w === "car") { place(185.5, GROUND + 1, 507.5, -Math.PI / 2); boardCar(myCars[1]); }
   else if (w === "heli") place(267.5, GROUND + 11, 499.5, 0);
-  else if (w === "plane") boardPlane();
+  else if (w === "plane") boardPlane(true);
+  else if (w === "air") place(434.5, GROUND + 1, 438.5, -.55);
+  else if (w === "zoo") warpTo(460, 282, Math.PI);
+  else if (w === "cross") place(297.5, GROUND + 1, 352.5, -.6);
+  else if (w === "park") { const c = myCars[3]; endRide(true); c.x = 266.5; c.z = 375.5; c.y = GROUND + 1; c.yaw = Math.PI; c.v = 0; place(266.5, GROUND + 1, 375.5, Math.PI); boardCar(c); }
   else if (w === "aqua") warpTo(38, 445, -Math.PI / 2 - .6);
   else if (w === "train") { if (trains[0]) startRide(trains[0]); else toast("でんしゃが ないよ"); }
   sfx.pop(640); saveSoon();
@@ -3491,8 +3641,8 @@ function rideFollow() {
     return;
   }
   if (P.ride.plane) {
-    const p = planePos(planeA);
-    P.x = p.x + Math.sin(p.yaw) * 3.6; P.z = p.z + Math.cos(p.yaw) * 3.6; P.y = p.y - .9; P.yaw = p.yaw; P.pitch = Math.min(P.pitch, -.15);
+    const p = planePose(), cp = Math.cos(p.pitch);
+    P.x = p.x + Math.sin(p.yaw) * 3.6 * cp; P.z = p.z + Math.cos(p.yaw) * 3.6 * cp; P.y = p.y - .9 + Math.sin(p.pitch) * 3.6; P.yaw = p.yaw; P.pitch = Math.min(P.pitch, -.15);
     P.vx = P.vy = P.vz = 0; P.on = true;
     return;
   }
@@ -3535,7 +3685,7 @@ function endRide(silent) {
     toast("🚶 くるまを おりたよ"); sfx.pop(420); return;
   }
   if (tr.heli) { P.x = heli.x + Math.cos(heli.yaw) * 2; P.z = heli.z - Math.sin(heli.yaw) * 2; P.y = heli.y + .2; heli.v = heli.vy = 0; toast("🚶 ヘリコプターを おりたよ"); sfx.pop(420); return; }
-  if (tr.plane) { place(240.5, GROUND + 1, 489.5, .45); toast("🛬 よこはま えきに ついたよ"); sfx.pop(420); return; }
+  if (tr.plane) { const air = planePose().y > GY + 1; place(425.5, GROUND + 1, 459.5, Math.PI); toast(air ? "🪂 パラシュートで くうこうに おりたよ" : "🛬 くうこうで おりたよ"); sfx.pop(420); return; }
   if (tr.rope) {         // ちかい ほうの えきに おりる
     const c = cabinPos(cabinU(tr.i)), dA = Math.hypot(c.x - RG.A[0], c.z - RG.A[1]), dB = Math.hypot(c.x - RG.B[0], c.z - RG.B[1]);
     const k = dA < dB ? -3 : 3, S = dA < dB ? RG.A : RG.B;
@@ -3849,8 +3999,8 @@ function drawBoats(o, cam) {
 }
 /* ===== くるま（タップで のって ジョイスティックで うんてん） ===== */
 const carSolid = id => id !== 0 && id !== WATER && id !== MAGMA && id !== RAIL && id !== LADDER && id !== OUT && (isOpaque(id) || isStair(id) || id === 10 || id === 7 || id === 8);
-const myCars = [[213.5, 498.5, 0, 12], [184.5, 505.5, -Math.PI / 2, 13], [16.5, 496.5, Math.PI / 2, 14], [293.5, 330.5, 0, 11]]
-  .map(([x, z, yaw, col]) => ({ x, z, y: GROUND + 1, yaw, v: 0, col }));
+const myCars = [[213.5, 498.5, 0, 12], [184.5, 505.5, -Math.PI / 2, 13], [16.5, 496.5, Math.PI / 2, 14], [266.5, 375.5, Math.PI, 11], [278.5, 375.5, Math.PI, 46]]
+  .map(([x, z, yaw, col]) => ({ x, z, y: GROUND + 1, yaw, v: 0, col, fuel: 100, parked: true }));
 function carGround(x, z, cy) {
   const bx = Math.floor(x), bz = Math.floor(z), y0 = Math.floor(cy + .01);
   for (let y = y0 + 1; y >= y0 - 10; y--) {
@@ -3873,11 +4023,17 @@ function updateCars(dt) {
   if (fwd > .1) c.v += (c.v < 0 ? 12 : 6) * fwd * dt;
   else if (fwd < -.1) c.v += (c.v > 0 ? 12 : 5) * fwd * dt;
   else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 4 * dt);
-  c.v = Math.max(-5, Math.min(14, c.v));
+  const vmax = c.fuel > 0 ? 14 : 1.5;
+  c.v = Math.max(-Math.min(5, vmax), Math.min(vmax, c.v));
   c.yaw -= st * 1.7 * Math.min(1, Math.abs(c.v) / 4) * Math.sign(c.v) * dt;
   const nx = c.x + Math.sin(c.yaw) * c.v * dt, nz = c.z + Math.cos(c.yaw) * c.v * dt;
   const gy = nx > .5 && nz > .5 && nx < W - .5 && nz < D - .5 ? carGround(nx, nz, c.y) : null;
-  if (gy === null || gy > c.y + 1.05 || !carFree(nx, nz, gy)) {
+  const hitCar = (x, z, y) => {
+    for (const o of NPCS) { const d = Math.hypot(o.x - x, o.z - z); if (d < 1.9 && d < Math.hypot(o.x - c.x, o.z - c.z) && Math.abs(y - GROUND - 1) < 1.5) return true; }
+    for (const o of myCars) { if (o === c) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < 1.9 && d < Math.hypot(o.x - c.x, o.z - c.z) && Math.abs(o.y - y) < 1.5) return true; }
+    return false;
+  };
+  if (gy === null || gy > c.y + 1.05 || !carFree(nx, nz, gy) || hitCar(nx, nz, gy)) {
     if (Math.abs(c.v) > 6) { noise(.15, .4, 300); toast("💥 ぶつかった！"); }
     c.v = 0;
   } else {
@@ -3886,10 +4042,48 @@ function updateCars(dt) {
   }
   c.acc = (c.acc || 0) + Math.abs(c.v) * dt;
   if (c.acc > 3 && Math.abs(c.v) > 1) { c.acc = 0; tone("sawtooth", 55 + Math.abs(c.v) * 6, 50 + Math.abs(c.v) * 6, .12, .025); }
+  c.fuel = Math.max(0, c.fuel - Math.abs(c.v) * dt * .12);
+  carChecks(c, dt);
+  document.getElementById("carTxt").textContent = "🚗 " + Math.round(Math.abs(c.v) * 8) + " km/h　⛽ " + Math.ceil(c.fuel) + "%";
+  const ff = document.getElementById("fuelFill");
+  ff.style.width = c.fuel + "%"; ff.style.background = c.fuel < 20 ? "#e63946" : c.fuel < 50 ? "#f4a261" : "#2a9d4b";
+}
+// ガソリン・ちゅうしゃ・しんごう
+function carChecks(c, dt) {
+  const inGas = c.x > 299 && c.x < 308 && c.z > 368 && c.z < 375;
+  if (inGas && Math.abs(c.v) < .3 && c.fuel < 100) {
+    if (!c.filling) { c.filling = true; toast("⛽ ガソリンを いれているよ…"); }
+    c.fuel = Math.min(100, c.fuel + 30 * dt);
+    c.tick = (c.tick || 0) + dt; if (c.tick > .35) { c.tick = 0; tone("square", 1300, 1300, .05, .03); }
+    if (c.fuel >= 100) { toast("⛽ まんタン！ いってらっしゃい"); sfx.chime(); }
+  } else c.filling = false;
+  if (c.fuel <= 0) { c.emptyT = (c.emptyT || 0) - dt; if (c.emptyT <= 0) { c.emptyT = 7; toast("⛽ ガソリンが からっぽ！ ゆっくり ガソリンスタンドへ（まちの こうさてんの そば）"); } }
+  else if (c.fuel < 20 && !c.lowWarn) { c.lowWarn = true; toast("⛽ ガソリンが すくないよ"); }
+  if (c.fuel > 30) c.lowWarn = false;
+  if (Math.abs(c.v) < .2 && c.z > 373.5 && c.z < 377.5 && c.x > 264 && c.x < 288) {
+    c.parkT = (c.parkT || 0) + dt;
+    if (c.parkT > 1.2 && !c.parked) {
+      c.parked = true;
+      const i = Math.round((c.x - 266.5) / 4), off = Math.abs(c.x - (266.5 + i * 4)), ang = Math.abs(Math.sin(c.yaw));
+      const st = off < .35 && ang < .12 ? 3 : off < .7 && ang < .26 ? 2 : 1;
+      drive.pk = Math.max(drive.pk || 0, st);
+      toast("🅿️ ちゅうしゃ できた！ " + "⭐".repeat(st) + (st === 3 ? "　ぴったり！" : st === 2 ? "　じょうず！" : "　もうすこし まっすぐ")); sfx.chime(); saveSoon();
+    }
+  } else if (Math.abs(c.v) > .5) { c.parkT = 0; c.parked = false; }
+  const ix = c.x > 291.5 && c.x < 295.5 && c.z > 359.5 && c.z < 363.5, dir = Math.abs(Math.sin(c.yaw)) > .7 ? 1 : 0;
+  if (ix && !c.inX && Math.abs(c.v) > .8 && tlight(dir) === 2) { toast("🚨 あかしんごう！ あかの ときは とまってね"); tone("square", 880, 880, .15, .05); tone("square", 660, 660, .15, .05, .18); }
+  c.inX = ix;
+  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+  const appr = dir === 0 ? c.x > 291.5 && c.x < 295.5 && ((fz > 0 && c.z > 349 && c.z < 359.5) || (fz < 0 && c.z > 363.5 && c.z < 374))
+                         : c.z > 359.5 && c.z < 363.5 && ((fx > 0 && c.x > 281 && c.x < 291.5) || (fx < 0 && c.x > 295.5 && c.x < 306));
+  if (appr && Math.abs(c.v) < .2 && tlight(dir) === 2) {
+    c.redT = (c.redT || 0) + dt;
+    if (c.redT > 1 && c.redOk !== sigCyc) { c.redOk = sigCyc; drive.sg = (drive.sg || 0) + 1; toast("👍 あかしんごうで とまれたね！ えらい！"); sfx.chime(); saveSoon(); }
+  } else c.redT = 0;
 }
 function boardCar(c) {
   if (P.fly) { P.fly = false; document.body.classList.remove("fly"); flyBtn.classList.remove("on"); }
-  P.ride = { car: c }; updUp(); rideFollow();
+  P.ride = { car: c }; c.parked = true; c.parkT = 0; updUp(); rideFollow();
   toast("🚗 くるまに のったよ！ ジョイスティックで うんてん（W・A・S・D でも）"); sfx.pop(620);
 }
 function pickCar(o, d, max) {
@@ -3923,31 +4117,87 @@ function updateHeli(dt) {
   if (nx > 2 && nz > 2 && nx < W - 2 && nz < D - 2 && free(nx, ny, nz)) { heli.x = nx; heli.z = nz; } else heli.v = 0;
   heli.y = ny;
 }
-const PLANE = { cx: 262, cz: 300, rx: 190, rz: 172, y: 94, v: 22 };
-const SIGHTS = [[256, 140, "🗻 ふじさんの うえを とんでいるよ！"], [140, 410, "🏙️ みなとみらいの うえ！ かんらんしゃが みえる"], [270, 490, "🚉 よこはま えきの うえ"], [380, 300, "🏞️ したに みずうみと かわ"], [100, 505, "🌉 ベイブリッジが みえるよ"]];
-let planeA = 0, planeSight = -1;
-function planePos(a) {
-  const x = PLANE.cx + Math.cos(a) * PLANE.rx, z = PLANE.cz + Math.sin(a) * PLANE.rz;
-  const dx = -Math.sin(a) * PLANE.rx, dz = Math.cos(a) * PLANE.rz;
-  return { x, z, y: PLANE.y + Math.sin(a * 3) * 5, yaw: Math.atan2(dx, dz) };
+const GY = GROUND + 2.6;          // じめんに いる ときの ひこうきの まんなかの たかさ
+// [x, y, z, はやさ]: りりく → ふじさん → みなとみらい → ちゃくりく → ゆうどうろで もどる
+const ROUTE = [[358, GY, 429.5, 0], [372, GY, 429.5, 8], [410, GY, 429.5, 22], [440, GY + .3, 429.5, 30], [470, GY + 9, 429.5, 32],
+  [496, 48, 410, 32], [492, 64, 360, 32], [440, 76, 290, 32], [372, 92, 200, 30], [300, 112, 140, 28], [230, 112, 120, 28],
+  [168, 100, 170, 30], [120, 92, 260, 32], [96, 86, 380, 32], [140, 80, 470, 32], [220, 72, 470, 30], [280, 48, 440, 28],
+  [318, 38, 429.5, 26], [345, GY + 3, 429.5, 22], [365, GY, 429.5, 18], [400, GY, 429.5, 12], [440, GY, 429.5, 6],
+  [466, GY, 431, 5], [472, GY, 438, 5], [466, GY, 446, 5], [420, GY, 446, 6], [370, GY, 446, 6], [360, GY, 440, 5], [356, GY, 433, 4]];
+const PR = (() => {
+  const n = ROUTE.length, pts = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = ROUTE[(i - 1 + n) % n], p1 = ROUTE[i], p2 = ROUTE[(i + 1) % n], p3 = ROUTE[(i + 2) % n];
+    for (let k = 0; k < 16; k++) {
+      const t = k / 16, t2 = t * t, t3 = t2 * t, q = [];
+      for (let j = 0; j < 4; j++) q.push(j === 3 ? p1[3] + (p2[3] - p1[3]) * t :
+        .5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3));
+      pts.push(q);
+    }
+  }
+  const cum = [0];
+  for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])); }
+  return { pts, cum, L: cum[pts.length] };
+})();
+function prAt(s) {
+  s = ((s % PR.L) + PR.L) % PR.L;
+  let lo = 0, hi = PR.pts.length;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (PR.cum[m] <= s) lo = m; else hi = m; }
+  const a = PR.pts[lo], b = PR.pts[(lo + 1) % PR.pts.length], f = (s - PR.cum[lo]) / (PR.cum[lo + 1] - PR.cum[lo] || 1);
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
 }
+function planePose() {
+  const a = prAt(planeS), b = prAt(planeS + 2), c2 = prAt(planeS - 2), d = prAt(planeS + 8);
+  const y = Math.max(GY, a[1]), dx = b[0] - c2[0], dz = b[2] - c2[2], dy = Math.max(GY, b[1]) - Math.max(GY, c2[1]);
+  const yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  let dyaw = Math.atan2(d[0] - b[0], d[2] - b[2]) - yaw;
+  while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+  while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+  return { x: a[0], y, z: a[2], v: a[3], yaw, pitch, roll: -Math.max(-.5, Math.min(.5, dyaw * 2.2)) * Math.min(1, (y - GY) / 6) };
+}
+const SIGHTS = [[256, 140, "🗻 ふじさんの かこうの うえ！"], [405, 335, "🏞️ したに みずうみ"], [460, 238, "🦁 どうぶつえんが みえるよ"], [110, 400, "🏙️ みなとみらいの うえ！ かんらんしゃが みえる"], [250, 470, "🚉 よこはま えきの ちかく"]];
+const PARKED = [{ x: 400.5, y: GY, z: 455.5, yaw: 0, pitch: 0, roll: 0, s: 12 }, { x: 450.5, y: GY, z: 455.5, yaw: 0, pitch: 0, roll: 0, s: 14 }];
+let planeS = 0, planeHold = 6, planeSight = -1, planeLift = false, planeSnd = 0;
 function updatePlane(dt) {
-  planeA += dt * PLANE.v / ((PLANE.rx + PLANE.rz) / 2);
-  if (planeA > Math.PI * 2) planeA -= Math.PI * 2;
-  if (!(P.ride && P.ride.plane)) return;
-  const p = planePos(planeA);
-  SIGHTS.forEach(([x, z, t], i) => { if (Math.hypot(p.x - x, p.z - z) < 50 && planeSight !== i) { planeSight = i; toast("✈️ " + t); sfx.chime(); } });
+  const riding = P.ride && P.ride.plane;
+  if (planeHold > 0) {
+    planeHold -= dt;
+    if (planeHold <= 0 && riding) { toast("🛫 りりく します！ しっかり つかまってね"); sfx.chime(); }
+    return;
+  }
+  const v = Math.max(2.5, prAt(planeS)[3]);
+  planeS += v * dt;
+  if (planeS >= PR.L) { planeS = 0; planeHold = 6; if (riding) toast("🅿️ くうこうに もどったよ。また とぶよ！"); }
+  if (!riding) return;
+  const p = planePose();
+  if (!planeLift && p.y > GY + 1.5 && planeS < PR.L * .5) { planeLift = true; toast("🛫 とびたったよ！"); }
+  if (planeLift && p.y < GY + .05 && planeS > PR.L * .5) { planeLift = false; toast("🛬 ちゃくりく！ おかえりなさい"); sfx.chime(); }
+  SIGHTS.forEach(([x, z, t], i) => { if (Math.hypot(p.x - x, p.z - z) < 45 && planeSight !== i) { planeSight = i; toast("✈️ " + t); sfx.chime(); } });
+  planeSnd -= dt;
+  if (planeSnd <= 0) { planeSnd = .5; noise(.6, .04 + v * .002, 300 + v * 15); }
 }
 function boardHeli() {
   if (P.fly) { P.fly = false; document.body.classList.remove("fly"); flyBtn.classList.remove("on"); }
   P.ride = { heli: true }; updUp(); rideFollow();
   toast("🚁 ヘリコプター！ ⬆で とびあがって、ジョイスティックで すすむ・まがる"); sfx.pop(620);
 }
-function boardPlane() {
+function boardPlane(reset) {
   endRide(true);
   if (P.fly) { P.fly = false; document.body.classList.remove("fly"); flyBtn.classList.remove("on"); }
-  P.ride = { plane: true }; planeSight = -1; updUp(); rideFollow();
-  toast("✈️ ひこうきに のったよ！ せかいを ぐるっと いっしゅう"); sfx.pop(620);
+  if (reset) { planeS = 0; planeHold = 5; }
+  P.ride = { plane: true }; planeSight = -1; planeLift = planePose().y > GY + 1.5; updUp(); rideFollow();
+  toast(planeHold > 0 ? "✈️ ひこうきに のったよ！ もうすぐ かっそうろから りりく" : "✈️ ひこうきに のったよ！"); sfx.pop(620);
+}
+function pickPlane(o, d, max) {
+  let best = null;
+  const test = (p, reset) => {
+    if (Math.hypot(p.x - o[0], p.z - o[2]) > max + 7) return;
+    const r = rayBox(o, d, { min: [p.x - 5.5, p.y - 1.6, p.z - 5.5], max: [p.x + 5.5, p.y + 1.4, p.z + 5.5] });
+    if (r && r.t <= max && (!best || r.t < best.t)) best = { t: r.t, reset };
+  };
+  if (!(P.ride && P.ride.plane)) test(planePose(), false);
+  for (const q of PARKED) test(q, true);
+  return best;
 }
 function pickHeli(o, d, max) {
   if (P.ride && P.ride.heli) return null;
@@ -3956,18 +4206,7 @@ function pickHeli(o, d, max) {
 }
 function drawVehicles(o, cam) {
   const U = [0, 1, 0];
-  for (const c of myCars) {
-    if (Math.hypot(c.x - cam.e[0], c.z - cam.e[2]) > 160) continue;
-    const F = [Math.sin(c.yaw), 0, Math.cos(c.yaw)], R = [F[2], 0, -F[0]], AX = [R, U, F];
-    const L2 = lightAt(Math.floor(c.x), Math.floor(c.y) + 1, Math.floor(c.z)), lt = [L2[0], Math.max(L2[1], .2)];
-    const me = P.ride && P.ride.car === c;
-    rbox(o, [c.x, c.y + .42, c.z], AX, [.58, .3, 1.05], c.col, lt);
-    if (!(me && camMode === 0)) rbox(o, [c.x - F[0] * .1, c.y + .92, c.z - F[2] * .1], AX, [.5, .22, .58], 47, lt);
-    for (const sd of [-1, 1]) {
-      rbox(o, [c.x + F[0] * 1.05 + R[0] * sd * .35, c.y + .48, c.z + F[2] * 1.05 + R[2] * sd * .35], AX, [.1, .08, .03], 20, lt, true);
-      for (const fb of [-.65, .65]) rbox(o, [c.x + R[0] * sd * .6 + F[0] * fb, c.y + .18, c.z + R[2] * sd * .6 + F[2] * fb], AX, [.06, .18, .18], 47, lt);
-    }
-  }
+  for (const c of myCars) if (Math.hypot(c.x - cam.e[0], c.z - cam.e[2]) < 160) carModel(o, c.x, c.y, c.z, c.yaw, c.col, P.ride && P.ride.car === c);
   const lt = [1, 0];
   if (Math.hypot(heli.x - cam.e[0], heli.z - cam.e[2]) < 260) {
     const F = [Math.sin(heli.yaw), 0, Math.cos(heli.yaw)], R = [F[2], 0, -F[0]], AX = [R, U, F], h = heli;
@@ -3983,19 +4222,42 @@ function drawVehicles(o, cam) {
       rbox(o, [h.x, h.y + 1.86, h.z], [B1, U, B2], [3.2, .03, .14], 47, lt);
     }
   }
-  const p = planePos(planeA);
-  if (Math.hypot(p.x - cam.e[0], p.z - cam.e[2]) < 340) {
-    const F = [Math.sin(p.yaw), 0, Math.cos(p.yaw)], R0 = [F[2], 0, -F[0]], roll = .22;
-    const R = [R0[0] * Math.cos(roll), Math.sin(roll), R0[2] * Math.cos(roll)], Up = [-R0[0] * Math.sin(roll), Math.cos(roll), -R0[2] * Math.sin(roll)], AX = [R, Up, F];
-    const at = (f, u, r) => [p.x + F[0] * f + Up[0] * u + R[0] * r, p.y + Up[1] * u + R[1] * r, p.z + F[2] * f + Up[2] * u + R[2] * r];
-    const me = P.ride && P.ride.plane && camMode === 0;
-    rbox(o, at(0, 0, 0), AX, [.75, .8, 5], 11, lt);
-    rbox(o, at(0, -.25, 0), AX, [.77, .12, 5.02], 13, lt);
-    if (!me) rbox(o, at(4.6, .3, 0), AX, [.6, .3, .4], 47, lt);
-    rbox(o, at(.3, -.3, 0), AX, [6, .1, 1.1], 11, lt);
-    rbox(o, at(-4.3, .2, 0), AX, [2.2, .08, .6], 11, lt);
-    rbox(o, at(-4.4, 1.3, 0), AX, [.08, 1.2, .7], 13, lt);
-    for (const sd of [-1, 1]) { rbox(o, at(.8, -.7, sd * 2.4), AX, [.3, .3, .8], 4, lt); rbox(o, at(.3, -.25, sd * 6), AX, [.08, .08, .08], sd > 0 ? 7 : 12, lt, true); }
+  const p = planePose();
+  if (Math.hypot(p.x - cam.e[0], p.z - cam.e[2]) < 360) planeModel(o, p, 13, P.ride && P.ride.plane && camMode === 0);
+  for (const q of PARKED) if (Math.hypot(q.x - cam.e[0], q.z - cam.e[2]) < 200) planeModel(o, q, q.s, false);
+}
+function carModel(o, x, y, z, yaw, col, me) {
+  const U = [0, 1, 0], F = [Math.sin(yaw), 0, Math.cos(yaw)], R = [F[2], 0, -F[0]], AX = [R, U, F];
+  const L2 = lightAt(Math.floor(x), Math.floor(y) + 1, Math.floor(z)), lt = [L2[0], Math.max(L2[1], .2)];
+  rbox(o, [x, y + .42, z], AX, [.58, .3, 1.05], col, lt);
+  if (!(me && camMode === 0)) rbox(o, [x - F[0] * .1, y + .92, z - F[2] * .1], AX, [.5, .22, .58], 47, lt);
+  for (const sd of [-1, 1]) {
+    rbox(o, [x + F[0] * 1.05 + R[0] * sd * .35, y + .48, z + F[2] * 1.05 + R[2] * sd * .35], AX, [.1, .08, .03], 20, lt, true);
+    rbox(o, [x - F[0] * 1.05 + R[0] * sd * .38, y + .5, z - F[2] * 1.05 + R[2] * sd * .38], AX, [.1, .06, .03], 42, lt, true);
+    for (const fb of [-.65, .65]) rbox(o, [x + R[0] * sd * .6 + F[0] * fb, y + .18, z + R[2] * sd * .6 + F[2] * fb], AX, [.06, .18, .18], 47, lt);
+  }
+}
+function planeModel(o, p, stripe, me) {
+  const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+  const F = [sy * cp, sp, cy * cp], R0 = [cy, 0, -sy];
+  const Up0 = [F[1] * R0[2] - F[2] * R0[1], F[2] * R0[0] - F[0] * R0[2], F[0] * R0[1] - F[1] * R0[0]];
+  const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
+  const R = [0, 1, 2].map(i => R0[i] * cr + Up0[i] * sr), Up = [0, 1, 2].map(i => Up0[i] * cr - R0[i] * sr), AX = [R, Up, F];
+  const L2 = lightAt(Math.floor(p.x), Math.floor(p.y) + 1, Math.floor(p.z)), lt = p.y > GY + 3 ? [1, 0] : [L2[0], Math.max(L2[1], .2)];
+  const at = (f, u, r) => [p.x + F[0] * f + Up[0] * u + R[0] * r, p.y + F[1] * f + Up[1] * u + R[1] * r, p.z + F[2] * f + Up[2] * u + R[2] * r];
+  rbox(o, at(0, 0, 0), AX, [.75, .8, 5], 11, lt);
+  rbox(o, at(0, -.25, 0), AX, [.77, .12, 5.02], stripe, lt);
+  if (!me) {
+    rbox(o, at(4.6, .3, 0), AX, [.6, .3, .4], 47, lt);
+    for (let k = -3; k <= 3; k++) rbox(o, at(k * 1.1, .28, 0), AX, [.78, .1, .16], 47, lt);
+  }
+  rbox(o, at(.3, -.3, 0), AX, [6, .1, 1.1], 11, lt);
+  rbox(o, at(-4.3, .2, 0), AX, [2.2, .08, .6], 11, lt);
+  rbox(o, at(-4.4, 1.3, 0), AX, [.08, 1.2, .7], stripe, lt);
+  for (const sd of [-1, 1]) { rbox(o, at(.8, -.7, sd * 2.4), AX, [.3, .3, .8], 4, lt); rbox(o, at(.3, -.25, sd * 6), AX, [.08, .08, .08], sd > 0 ? 44 : 42, lt, true); }
+  if (p.y < GY + 20) for (const [f, r] of [[3.8, 0], [-.3, 1.2], [-.3, -1.2]]) {
+    rbox(o, at(f, -1.15, r), AX, [.06, .35, .06], 47, lt);
+    rbox(o, at(f, -1.45, r), AX, [.1, .15, .18], 47, lt);
   }
 }
 /* ===== てんき（はれ・あめ・ゆき・にじ） ===== */
@@ -4011,6 +4273,11 @@ function setWx(v, quiet) {
 function updateWeather(dt) {
   wxDim += ((wx === 1 ? .55 : wx === 2 ? .35 : 0) - wxDim) * Math.min(1, dt * .8);
   if (rainbowT > 0) rainbowT -= dt;
+  if (season === 0 || season === 2) for (const d of PETALS) {
+    if (d[1] < P.y - 6 || Math.abs(d[0] - P.x) > 22 || Math.abs(d[2] - P.z) > 22) { d[0] = P.x + (Math.random() - .5) * 44; d[2] = P.z + (Math.random() - .5) * 44; d[1] = P.y + 3 + Math.random() * 14; }
+    d[1] -= 1.5 * dt; d[0] += Math.sin(seaT * 1.7 + d[3]) * 1.3 * dt; d[2] += Math.cos(seaT * 1.3 + d[3]) * .9 * dt;
+    if (isOpaque(get(Math.floor(d[0]), Math.floor(d[1]), Math.floor(d[2])))) d[1] = -999;
+  }
   if (!wx) return;
   const sp = wx === 1 ? 26 : 3;
   for (const d of DROPS) {
@@ -4024,9 +4291,14 @@ function updateWeather(dt) {
   if (wx === 1) { rainSndT -= dt; if (rainSndT <= 0) { rainSndT = .9; noise(1.1, .05, 2600); } }
 }
 function drawWeather(o) {
+  if (season === 0 || season === 2) PETALS.forEach((d, i) => {
+    if (d[1] < -900) return;
+    const a = seaT * 2 + d[3], ca = Math.cos(a), sa = Math.sin(a);
+    rbox(o, d, [[ca, sa * .5, 0], [-sa * .5, ca, .3], [0, -.3, 1]], [.09, .02, .07], season === 0 ? 75 : [12, 53, 14][i % 3], [.9, 0]);
+  });
   if (wx) for (const d of DROPS) if (d[1] > -900) rbox(o, d, GAX, wx === 1 ? [.025, .3, .025] : [.07, .07, .07], wx === 1 ? 52 : 11, [.9, 0], wx === 2);
   if (rainbowT > 0 && sky().day > .5 && !wx) {
-    const COLS = [12, 53, 14, 0, 13, 52], cx = P.x - 95, cz = P.z, cy = WL - 8, Rr = 62;
+    const COLS = [12, 53, 14, 70, 13, 52], cx = P.x - 95, cz = P.z, cy = WL - 8, Rr = 62;
     COLS.forEach((t, k) => {
       const R = Rr - k * 1.6;
       for (let i = 0; i < 40; i++) {
@@ -4035,6 +4307,195 @@ function drawWeather(o) {
       }
     });
   }
+}
+/* ===== きせつ（はる・なつ・あき・ふゆ）: くさと はっぱの えを かきかえる ===== */
+let season = 1;
+const PETALS = [];
+for (let i = 0; i < 90; i++) PETALS.push([0, -999, 0, Math.random() * 6]);
+const SS_NAME = ["🌸 はる： さくらが さいたよ", "🌻 なつ： みどりが いっぱい", "🍁 あき： こうようで まっか", "⛄ ふゆ： まっしろな ゆきげしき"], SS_ICON = ["🌸", "🌻", "🍁", "⛄"];
+function paintSeason(init) {
+  document.getElementById("ssBtn").textContent = SS_ICON[season];
+  if (init && season === 1) return;
+  rs = 777 + season;
+  for (const t of [0, 1, 7]) ax.clearRect((t % 8) * 16, (t >> 3) * 16, 16, 16);
+  const SNOWC = [244, 248, 252];
+  if (season === 3) {
+    tile(0, () => rnd() < .08 ? [214, 228, 246] : k(SNOWC, .95 + rnd() * .05));
+    tile(1, (x, y) => y < grassEdge[x] ? k(SNOWC, .95 + rnd() * .05) : k(DIRT, .8 + rnd() * .3));
+    tile(7, () => rnd() < .3 ? null : rnd() < .6 ? k([236, 242, 250], .9 + rnd() * .1) : k([96, 70, 50], .8 + rnd() * .3));
+  } else {
+    const G = [[118, 198, 92], GRASS, [176, 168, 78]][season];
+    tile(0, () => rnd() < .05 ? (season === 0 ? [250, 200, 220] : season === 2 ? [220, 120, 50] : [160, 220, 110]) : k(G, .85 + rnd() * .25));
+    tile(1, (x, y) => y < grassEdge[x] ? k(G, .85 + rnd() * .25) : k(DIRT, .8 + rnd() * .3));
+    if (season === 0) tile(7, () => rnd() < .13 ? null : rnd() < .14 ? [255, 250, 252] : k([250, 176, 204], .85 + rnd() * .2));
+    else if (season === 2) tile(7, () => rnd() < .13 ? null : k([[226, 70, 40], [240, 140, 30], [246, 196, 50], [200, 50, 40]][Math.floor(rnd() * 4)], .85 + rnd() * .2));
+    else tile(7, () => rnd() < .13 ? null : k([62, 152, 58], .8 + rnd() * .35));
+  }
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+  delete iconC[2]; delete iconC[7];
+  if (!init) renderBar();
+}
+/* ===== まちの こうさてん（くるまの しんごう・じゅうたい） ===== */
+let sigT = 0, sigCyc = 0;
+function tlight(dir) { const t = (sigT + (dir ? 15 : 0)) % 30; return t < 11 ? 0 : t < 14 ? 1 : 2; }   // 0:あお 1:きいろ 2:あか
+function mkTPath(pts, stops) {
+  const cum = [0];
+  for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const st = stops.map(([x, z, dir]) => { let bi = 0, bd = 1e9; pts.forEach((q, i) => { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; bi = i; } }); return { s: cum[bi], dir }; });
+  return { pts, cum, L: cum[pts.length], st };
+}
+const TPATHS = (() => {
+  const ns = [], ew = [];
+  for (let z = 312; z <= 408; z++) ns.push([292.6, z]);
+  for (let k = 1; k < 8; k++) { const a = Math.PI - k * Math.PI / 8; ns.push([293.5 + .9 * Math.cos(a), 408 + .9 * Math.sin(a)]); }
+  for (let z = 408; z >= 312; z--) ns.push([294.4, z]);
+  for (let k = 1; k < 8; k++) { const a = -k * Math.PI / 8; ns.push([293.5 + .9 * Math.cos(a), 312 + .9 * Math.sin(a)]); }
+  for (let x = 222; x <= 304; x++) ew.push([x, 362.4]);
+  for (let k = 1; k < 8; k++) { const a = Math.PI / 2 - k * Math.PI / 8; ew.push([304 + .9 * Math.cos(a), 361.5 + .9 * Math.sin(a)]); }
+  for (let x = 304; x >= 222; x--) ew.push([x, 360.6]);
+  for (let k = 1; k < 8; k++) { const a = -Math.PI / 2 - k * Math.PI / 8; ew.push([222 + .9 * Math.cos(a), 361.5 + .9 * Math.sin(a)]); }
+  return [mkTPath(ns, [[292.6, 355, 0], [294.4, 368, 0]]), mkTPath(ew, [[286, 362.4, 1], [301, 360.6, 1]])];
+})();
+const NPCS = [];
+TPATHS.forEach((tp, pi) => { const n = pi ? 4 : 5; for (let i = 0; i < n; i++) NPCS.push({ p: tp, s: tp.L * i / n, v: 0, col: [12, 13, 14, 11, 46, 4, 9][(i + pi * 3) % 7], x: 0, z: 0, yaw: 0, honk: 0 }); });
+function tpPos(tp, s) {
+  s = ((s % tp.L) + tp.L) % tp.L;
+  let lo = 0, hi = tp.pts.length;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tp.cum[m] <= s) lo = m; else hi = m; }
+  const a = tp.pts[lo], b = tp.pts[(lo + 1) % tp.pts.length], f = (s - tp.cum[lo]) / (tp.cum[lo + 1] - tp.cum[lo] || 1);
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1])];
+}
+for (const n of NPCS) { const q = tpPos(n.p, n.s); n.x = q[0]; n.z = q[1]; n.yaw = q[2]; }
+function updateTown(dt) {
+  sigT += dt; if (sigT >= 30) { sigT -= 30; sigCyc++; }
+  for (const n of NPCS) {
+    const tp = n.p, L = tp.L, fx = Math.sin(n.yaw), fz = Math.cos(n.yaw);
+    let tv = 6, blk = false;
+    for (const m of NPCS) {
+      if (m === n) continue;
+      if (m.p === tp) { const gap = ((m.s - n.s) % L + L) % L; if (gap < 12) tv = Math.min(tv, Math.max(0, (gap - 3) * 1.6)); }
+      else { const rx = m.x - n.x, rz = m.z - n.z, f = rx * fx + rz * fz; if (f > 0 && f < 4 && Math.abs(rx * fz - rz * fx) < 1.4) tv = Math.min(tv, Math.max(0, (f - 2.3) * 1.5)); }
+    }
+    for (const st of tp.st) { const d = ((st.s - n.s) % L + L) % L; if (d < 14) { const l = tlight(st.dir); if (l === 2 || (l === 1 && d > 2.5)) tv = Math.min(tv, Math.max(0, d * 1.3 - .05)); } }
+    const obs = myCars.map(c => [c.x, c.z, c.y]);
+    if (!P.ride) obs.push([P.x, P.z, P.y]);
+    for (const [ox, oz, oy] of obs) {
+      if (Math.abs(oy - GROUND - 1) > 2) continue;
+      const rx = ox - n.x, rz = oz - n.z, f = rx * fx + rz * fz;
+      if (f > 0 && f < 5 && Math.abs(rx * fz - rz * fx) < 1.3) { tv = Math.min(tv, Math.max(0, (f - 2.3) * 1.5)); blk = true; }
+    }
+    n.v += Math.max(-14 * dt, Math.min(5 * dt, tv - n.v)); if (n.v < 0) n.v = 0;
+    n.s = (n.s + n.v * dt) % L;
+    const q = tpPos(tp, n.s); n.x = q[0]; n.z = q[1]; n.yaw = q[2];
+    if (blk && n.v < .1) {
+      n.honk += dt;
+      if (n.honk > 3) { n.honk = 0; const vol = Math.max(0, 1 - Math.hypot(n.x - P.x, n.z - P.z) / 40); if (vol > 0) { tone("square", 440, 440, .25, .05 * vol); tone("square", 554, 554, .25, .04 * vol); } }
+    } else n.honk = 0;
+  }
+}
+// [あたまの x, z, むく ほう x, z, はしらの x, z, どっちの みち]
+const THEADS = [[292.9, 364.4, 0, -1, 291.5, 364.5, 0], [294.1, 358.6, 0, 1, 295.5, 358.5, 0], [296.4, 362.1, -1, 0, 296.5, 363.5, 1], [290.6, 360.9, 1, 0, 290.5, 359.5, 1]];
+function drawTown(o, cam) {
+  if (Math.hypot(293 - cam.e[0], 361 - cam.e[2]) > 200) return;
+  const g = GROUND, U = [0, 1, 0];
+  for (const n of NPCS) carModel(o, n.x, g + 1, n.z, n.yaw, n.col, false);
+  const L2 = lightAt(293, g + 3, 361), lt = [L2[0], Math.max(L2[1], .2)];
+  for (const [hx, hz, nx, nz, px, pz, dir] of THEADS) {
+    const N = [nx, 0, nz], A = [nz, 0, -nx], AX = [A, U, N], l = tlight(dir), hy = g + 4.6;
+    rbox(o, [px, g + 1 + 2.45, pz], GAX, [.08, 2.45, .08], 40, lt);
+    const dx = hx - px, dz = hz - pz, Lh = Math.hypot(dx, dz), u = [dx / Lh, 0, dz / Lh];
+    rbox(o, [(px + hx) / 2, g + 4.85, (pz + hz) / 2], [u, U, [-u[2], 0, u[0]]], [Lh / 2, .05, .05], 40, lt);
+    rbox(o, [hx, hy, hz], AX, [.75, .22, .12], 40, lt);
+    [[44, l === 0], [43, l === 1], [42, l === 2]].forEach(([t, on], k) =>
+      rbox(o, [hx + A[0] * (k - 1) * .48 + N[0] * .13, hy, hz + A[2] * (k - 1) * .48 + N[2] * .13], AX, [.17, .17, .03], on ? t : 45, lt, on));
+  }
+  for (const [x, z, t] of [[297.5, 365.5, 72], [263.5, 364.5, 71]]) {
+    rbox(o, [x, g + 3, z], GAX, [.07, 2, .07], 40, lt);
+    rbox(o, [x, g + 5.6, z], GAX, [.7, .7, .06], t, lt);
+  }
+}
+/* ===== どうぶつえん（タップすると なきごえ） ===== */
+const ZA = [
+  { k: "ele", cx: 443, cz: 260, rx: 7, rz: 7, sp: .12, ph: 0, s: 1 }, { k: "ele", cx: 443, cz: 260, rx: 7, rz: 7, sp: .12, ph: .45, s: .6 },
+  { k: "gir", cx: 481, cz: 257, rx: 9, rz: 8, sp: .09, ph: 0, s: 1 }, { k: "gir", cx: 481, cz: 257, rx: 8, rz: 9, sp: .08, ph: 2.5, s: .85 },
+  { k: "zeb", cx: 481, cz: 257, rx: 10, rz: 10, sp: .13, ph: 4, s: 1 }, { k: "zeb", cx: 481, cz: 257, rx: 10, rz: 10, sp: .13, ph: 4.4, s: .9 },
+  { k: "lion", cx: 435, cz: 222, rx: 6, rz: 4, sp: .1, ph: 1, s: 1, mane: 1 }, { k: "lion", cx: 448, cz: 209, rx: 3, rz: 3, sp: .06, ph: 3, s: .9 },
+  { k: "panda", cx: 481, cz: 210, rx: 9, rz: 2.5, sp: .05, ph: 0, s: 1 }, { k: "panda", cx: 481, cz: 210, rx: 9, rz: 2.5, sp: .05, ph: 3, s: .7 }
+];
+for (let i = 0; i < 5; i++) ZA.push({ k: "mon", cx: 481, cz: 224.5, rx: 3 + (i % 3) * 3, rz: 3.5, sp: .22 + i * .03, ph: i * 1.3, s: 1, hop: 1 });
+const ZK = {
+  ele: ["🐘 ぞう「パオーン！」 ながい はなで みずを すって のむよ", [2.6, 1.6], () => { tone("sawtooth", 520, 900, .5, .08); tone("square", 700, 1100, .45, .04, .05); }],
+  gir: ["🦒 キリン　くびが ながくて、たかい きの はっぱを たべるよ", [5.4, 1.1], () => { tone("sine", 200, 160, .3, .08); }],
+  zeb: ["🦓 シマウマ「ヒヒーン」 しまもようは 1とう ずつ ちがうよ", [2.3, 1], () => { for (let i = 0; i < 4; i++) tone("square", 700 - i * 60, 500 - i * 60, .09, .04, i * .09); }],
+  lion: ["🦁 ライオン「ガオー！」 どうぶつの おうさま", [1.7, 1.2], () => { noise(.8, .35, 180); tone("sawtooth", 90, 60, .8, .1); }],
+  panda: ["🐼 パンダ「もぐもぐ」 ささが だいすき", [1.7, .9], () => { tone("sine", 600, 500, .1, .06); tone("sine", 600, 500, .1, .06, .2); }],
+  mon: ["🐒 サル「キッキッ！」 いわやまで あそんでいるよ", [1.2, .5], () => { tone("square", 1200, 1600, .08, .05); tone("square", 1200, 1700, .08, .05, .14); }]
+};
+function zaPos(a) {
+  const t = seaT, u = t * a.sp + a.ph;
+  const x = a.cx + Math.sin(u) * a.rx, z = a.cz + Math.sin(u * 1.37 + a.ph) * a.rz;
+  const yaw = Math.atan2(Math.cos(u) * a.rx, 1.37 * Math.cos(u * 1.37 + a.ph) * a.rz);
+  let y = GROUND + 1;
+  if (a.k === "mon" || a.k === "lion") for (let yy = GROUND + 5; yy > GROUND; yy--) if (isOpaque(get(Math.floor(x), yy, Math.floor(z)))) { y = yy + 1; break; }
+  if (a.hop) y += Math.abs(Math.sin(t * 3 + a.ph)) * .7;
+  if (a.jt !== undefined && t - a.jt < .5) y += Math.sin(Math.PI * (t - a.jt) / .5) * .6 * a.s;
+  return { x, y, z, yaw };
+}
+function pickAnimal(o, d, max) {
+  if (Math.hypot(460 - o[0], 238 - o[2]) > 90) return null;
+  let best = null;
+  for (const a of ZA) {
+    const p = zaPos(a), [hh, hw] = ZK[a.k][1], w = hw * a.s;
+    const r = rayBox(o, d, { min: [p.x - w, p.y, p.z - w], max: [p.x + w, p.y + hh * a.s, p.z + w] });
+    if (r && r.t <= max && (!best || r.t < best.t)) best = { a, t: r.t };
+  }
+  return best;
+}
+function tapAnimal(a) { a.jt = seaT; toast(ZK[a.k][0]); ZK[a.k][2](); }
+function drawZoo(o, cam) {
+  if (Math.hypot(460 - cam.e[0], 238 - cam.e[2]) > 200) return;
+  const U = [0, 1, 0];
+  ZA.forEach((a, i) => {
+    const p = zaPos(a), F = [Math.sin(p.yaw), 0, Math.cos(p.yaw)], R = [F[2], 0, -F[0]], AX = [R, U, F], s = a.s;
+    const L2 = lightAt(Math.floor(p.x), Math.floor(p.y) + 1, Math.floor(p.z)), lt = [L2[0], Math.max(L2[1], .15)];
+    const bx = (f, u, r, hf, hu, hr, tl) => rbox(o, [p.x + (F[0] * f + R[0] * r) * s, p.y + u * s, p.z + (F[2] * f + R[2] * r) * s], AX, [hr * s, hu * s, hf * s], tl, lt);
+    const st = Math.sin(seaT * 4 + i) * .12;
+    const legs = (lf, lr, hh, w, tl) => { for (const f of [-lf, lf]) for (const r of [-lr, lr]) bx(f + (f * r > 0 ? st : -st), hh, r, w, hh, w, tl); };
+    if (a.k === "ele") {
+      legs(.75, .5, .55, .25, 67);
+      bx(0, 1.75, 0, 1.25, .75, .85, 67); bx(1.5, 2.15, 0, .5, .6, .6, 67);
+      for (const sd of [-1, 1]) { bx(1.25, 2.25, sd * .75, .4, .55, .08, 67); bx(2.05, 1.7, sd * .28, .25, .05, .05, 11); bx(2.0, 2.4, sd * .35, .02, .06, .06, 47); }
+      bx(2.05, 1.35 + Math.sin(seaT * 1.5 + i) * .1, Math.sin(seaT * 1.2 + i) * .12, .16, .7, .16, 67);
+      bx(-1.3, 1.6, 0, .05, .35, .05, 67);
+    } else if (a.k === "gir") {
+      legs(.6, .28, 1.05, .1, 64);
+      bx(0, 2.4, 0, .85, .45, .42, 64); bx(.75, 3.75, 0, .16, 1.15, .16, 64); bx(.57, 3.75, 0, .04, 1.0, .03, 5);
+      bx(.95, 4.95, 0, .38, .2, .18, 64);
+      for (const sd of [-1, 1]) { bx(.75, 5.25, sd * .08, .03, .12, .03, 5); bx(1.1, 5.0, sd * .18, .04, .04, .02, 47); }
+      bx(-.9, 2.3, 0, .03, .4, .03, 64);
+    } else if (a.k === "zeb") {
+      legs(.55, .22, .5, .09, 65);
+      bx(0, 1.3, 0, .75, .38, .33, 65); bx(.7, 1.75, 0, .18, .4, .14, 65); bx(.95, 2.05, 0, .32, .15, .13, 65);
+      bx(1.25, 2.0, 0, .06, .12, .12, 47); bx(.62, 1.9, 0, .08, .4, .04, 47); bx(-.8, 1.25, 0, .03, .35, .03, 47);
+    } else if (a.k === "lion") {
+      legs(.55, .22, .3, .11, 66);
+      bx(0, .95, 0, .8, .35, .35, 66); bx(.95, 1.3, 0, .28, .28, .28, 66);
+      if (a.mane) bx(.82, 1.3, 0, .16, .5, .5, 5);
+      bx(1.24, 1.22, 0, .03, .08, .1, 47);
+      for (const sd of [-1, 1]) { bx(1.23, 1.4, sd * .12, .02, .04, .04, 47); bx(.9, 1.62, sd * .18, .05, .07, .07, 66); }
+      bx(-.95, 1.05, 0, .35, .03, .03, 66); bx(-1.3, 1.05, 0, .06, .06, .06, 5);
+    } else if (a.k === "panda") {
+      legs(.35, .25, .22, .14, 47);
+      bx(0, .7, 0, .55, .38, .42, 11); bx(.2, .72, 0, .2, .39, .43, 47); bx(.65, 1.15, 0, .3, .3, .33, 11);
+      for (const sd of [-1, 1]) { bx(.6, 1.5, sd * .24, .05, .1, .1, 47); bx(.95, 1.2, sd * .13, .02, .08, .07, 47); }
+      bx(.96, 1.05, 0, .02, .04, .05, 47);
+    } else {
+      bx(0, .45, 0, .2, .25, .18, 68); bx(.05, .9, 0, .18, .18, .18, 68); bx(.22, .88, 0, .02, .12, .12, 69);
+      for (const sd of [-1, 1]) { bx(.05, .45 + st, sd * .25, .06, .22, .06, 68); bx(0, .1, sd * .12, .07, .12, .07, 68); }
+      bx(-.3, .6, 0, .25, .03, .03, 68);
+    }
+  });
 }
 /* ===== うんてんの きろく ===== */
 function stIdx(x, y, z) {
@@ -4050,6 +4511,8 @@ function showRec() {
     html += lineIcon(i) + " " + s2[2] + "　<span class=st>" + "⭐".repeat(n) + "</span><span class=no>" + "☆".repeat(3 - n) + "</span><br>";
   });
   html += "<b>ぜんぶで ⭐" + tot + " ／ " + STNAMES.length * 3 + "</b>" + (tot === STNAMES.length * 3 ? "　👑 コンプリート！" : "");
+  html += "<br>🅿️ ちゅうしゃ　<span class=st>" + "⭐".repeat(drive.pk || 0) + "</span><span class=no>" + "☆".repeat(3 - (drive.pk || 0)) + "</span>";
+  html += "<br>🚦 あかしんごうで とまれた　" + (drive.sg || 0) + " かい";
   document.getElementById("recList").innerHTML = html;
   document.getElementById("recOv").classList.add("show");
 }
@@ -4275,7 +4738,7 @@ function drawAqua(o, cam) {
 const harborBuf = gl.createBuffer();
 function drawHarbor(cam) {
   const o = [];
-  drawDoors(o, cam); drawRope(o, cam); drawBoats(o, cam); drawFireworks(o); drawSea(o, cam); drawTraffic(o, cam); drawVehicles(o, cam); drawWeather(o); drawAqua(o, cam);
+  drawDoors(o, cam); drawRope(o, cam); drawBoats(o, cam); drawFireworks(o); drawSea(o, cam); drawTraffic(o, cam); drawVehicles(o, cam); drawWeather(o); drawAqua(o, cam); drawTown(o, cam); drawZoo(o, cam);
   if (!o.length) return;
   gl.enable(gl.CULL_FACE);
   gl.bindBuffer(gl.ARRAY_BUFFER, harborBuf);
@@ -4632,13 +5095,13 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const paused = help.classList.contains("show");
-  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); updateWheel(dt); updateRope(dt); updateBoats(dt); updateDoors(dt); updateFireworks(dt); updateSea(dt); updateTraffic(dt); updateDriveHud(); updateCars(dt); updateHeli(dt); updatePlane(dt); updateWeather(dt); tod = (tod + dt / DAY_LEN) % 1; }
+  if (!paused) { updateEruption(dt); flowTick(dt); updateDevices(dt); updateTrains(dt); updateWheel(dt); updateRope(dt); updateBoats(dt); updateDoors(dt); updateFireworks(dt); updateSea(dt); updateTraffic(dt); updateTown(dt); updateDriveHud(); updateCars(dt); updateHeli(dt); updatePlane(dt); updateWeather(dt); tod = (tod + dt / DAY_LEN) % 1; }
   update(dt);
   render();
   requestAnimationFrame(frame);
 }
 
-let savedTrains = null, savedNz = false, savedMm = false, savedTk = false, savedStars = 0, savedRec = {}, savedWx = 0;
+let savedTrains = null, savedNz = false, savedMm = false, savedTk = false, savedStars = 0, savedRec = {}, savedWx = 0, savedPk = 0, savedSg = 0, savedSs = 1;
 if (!load()) spawn(); else coolFuji(true);
 buildLod();
 if (savedTrains) {
@@ -4648,7 +5111,7 @@ if (savedTrains) {
   if (!savedTk) addTrainAt(300, TOKA.y, TOKA.z, false, 1, 3);    // とうかいどうせんも
 }
 else addDefaultTrains();
-drive.stars = savedStars; drive.rec = savedRec; setWx(savedWx, true);
+drive.stars = savedStars; drive.rec = savedRec; drive.pk = savedPk; drive.sg = savedSg; setWx(savedWx, true); season = savedSs; paintSeason(true);
 renderBar(); select(sel); updViewBtns(); updUp(); toastEl.classList.remove("show");
 requestAnimationFrame(frame);
 })();
