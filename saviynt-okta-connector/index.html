@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Saviynt Okta コネクタ 徹底調査レポート</title>
+<style>
+  body { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; line-height: 1.8; color: #1f2937; background: #f8fafc; margin: 0; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; background: #fff; }
+  h1 { font-size: 1.8rem; border-bottom: 4px solid #1d4ed8; padding-bottom: 8px; line-height: 1.4; }
+  h2 { font-size: 1.35rem; margin-top: 2.6em; border-left: 6px solid #1d4ed8; padding-left: 10px; }
+  h3 { font-size: 1.1rem; margin-top: 1.6em; color: #1e3a8a; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.9rem; display: block; overflow-x: auto; }
+  th, td { border: 1px solid #cbd5e1; padding: 7px 10px; vertical-align: top; text-align: left; }
+  th { background: #e0e7ff; white-space: nowrap; }
+  td code { white-space: nowrap; }
+  .summary { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 18px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; margin: 1em 0; }
+  .tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; margin: 1em 0; }
+  .warn { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; margin: 1em 0; }
+  .flow, pre { background: #f1f5f9; border-radius: 8px; padding: 12px 16px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.82rem; white-space: pre; overflow-x: auto; line-height: 1.55; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.88em; }
+  pre code { background: none; padding: 0; }
+  .meta { color: #64748b; font-size: 0.9rem; }
+  .src { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 0.75rem; font-weight: bold; margin-right: 2px; white-space: nowrap; }
+  .s-a { background: #dcfce7; color: #166534; }   /* 公式ソース */
+  .s-b { background: #e0e7ff; color: #3730a3; }   /* 公式の紹介ページ */
+  .s-c { background: #fef3c7; color: #92400e; }   /* コミュニティ */
+  .s-d { background: #f1f5f9; color: #475569; }   /* 推定・一般知識 */
+  nav { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 20px; }
+  nav ol { margin: 0; padding-left: 1.6em; columns: 2; column-gap: 2em; }
+  @media (max-width: 640px) { nav ol { columns: 1; } }
+  details { border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 14px; margin: 0.6em 0; }
+  summary { cursor: pointer; font-weight: bold; }
+  a { color: #1d4ed8; word-break: break-all; }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<main>
+<h1>Saviynt Okta コネクタ 徹底調査レポート</h1>
+<p class="meta">調査日: 2026-12-16 ／ 対象: Saviynt Identity Cloud（EIC）の Okta コネクタ（OOTB・Saviynt 開発）／ 対象読者: IGA・Okta の設計・導入担当</p>
+
+<div class="summary">
+<h3 style="margin-top:.4em">結論（3 行で）</h3>
+<ol>
+  <li>Saviynt の Okta コネクタは <b>専用の OOTB コネクタ</b>（接続タイプ <code>Okta</code>）。Okta 管理 API（<code>/api/v1</code>）を使い、<b>ユーザー・アカウント・グループ・Okta アプリ（と、アプリ側のアカウント）</b>を取り込み、アカウントのライフサイクルとグループのメンバーシップ、グループ自体の作成・更新・削除まで扱える。</li>
+  <li>設定項目は約 15 個で、<b>REST コネクタのように API 呼び出しを JSON で書く必要がない</b>。認証は <b>API トークン（<code>AUTHTOKEN</code>）</b>。OAuth 2.0 のサービスアプリで細かい権限にしたい・標準でとれない属性（ルート直下の <code>lastLogin</code> など）がほしい場合は、<b>汎用 REST コネクタで作り直す</b>のが定番の回避策。</li>
+  <li>最大の特徴は <b><code>OKTA_APPLICATION_SECURITYSYSTEM</code></b>。Okta に登録された各アプリを Saviynt のエンドポイントとして自動で作るので、<b>「Okta の先にある SaaS へのアクセス」を Saviynt で棚卸し・申請できる</b>。一方で、Okta API のレート制限（<code>ConfigJSON</code> の <code>apiRateLimitConfig</code>）と、ステータスのしきい値（<code>STATUS_THRESHOLD_CONFIG</code>）の設計が運用品質を左右する。</li>
+</ol>
+</div>
+
+<div class="note">
+<b>調査の範囲と信頼度について</b>：Saviynt の公式コネクタガイド（docs.saviyntcloud.com）は 2026-12 時点でログインが必要なページになっており、今回は直接読めませんでした。そこで次の資料を根拠にしています。各記述に出典の種類を付けています。<br>
+<span class="src s-a">公式ソース</span> Saviynt が公開している Terraform プロバイダ（<code>Saviynt/terraform-provider-saviynt</code>）の Okta 接続リソースの説明とソースコード（API のパラメータ名・設定例）<br>
+<span class="src s-b">公式紹介</span> Saviynt Exchange の製品ページ、Saviynt の連携紹介ページ・ソリューションガイド<br>
+<span class="src s-c">コミュニティ</span> Saviynt フォーラム（検索エンジンの要約で確認。スレッド本文は自動取得が拒否されたため直接は読めていない）<br>
+<span class="src s-d">推定</span> Saviynt・Okta の一般的な仕組みから推定したもの（導入前に要確認）
+</div>
+
+<nav>
+<b>目次</b>
+<ol>
+  <li><a href="#s1">Okta をつなぐ 3 つの方法</a></li>
+  <li><a href="#s2">対応機能の一覧</a></li>
+  <li><a href="#s3">データの流れとデータモデル</a></li>
+  <li><a href="#s4">前提条件（Okta 側の準備）</a></li>
+  <li><a href="#s5">接続パラメータ全一覧</a></li>
+  <li><a href="#s6">パラメータ別の設定例と注意点</a></li>
+  <li><a href="#s7">ジョブと運用（取込・プロビジョニング）</a></li>
+  <li><a href="#s8">レート制限の設計</a></li>
+  <li><a href="#s9">REST コネクタで代替する場合</a></li>
+  <li><a href="#s10">よくある問題と対処（フォーラム）</a></li>
+  <li><a href="#s11">Terraform で設定をコード化する</a></li>
+  <li><a href="#s12">Okta Identity Governance との比較・使い分け</a></li>
+  <li><a href="#s13">導入チェックリスト</a></li>
+  <li><a href="#s14">まだ確認できていないこと</a></li>
+  <li><a href="#s15">出典</a></li>
+</ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Okta をつなぐ 3 つの方法</h2>
+<p>「Saviynt と Okta の連携」には、目的が違う 3 つの方法があります。混ざりやすいので最初に整理します。</p>
+<table>
+  <tr><th>方法</th><th>目的</th><th>向き</th><th>提供元・サポート</th></tr>
+  <tr><td><b>① Okta コネクタ（OOTB）</b><br>接続タイプ <code>Okta</code></td><td>Okta を<b>管理対象アプリ</b>として、ユーザー・グループ・アプリ割り当てを取り込み・プロビジョニング・棚卸し</td><td>Saviynt → Okta API</td><td>Saviynt 開発（App Type Connector）<span class="src s-b">公式紹介</span></td></tr>
+  <tr><td><b>② REST コネクタで Okta を実装</b></td><td>①で足りない属性・API（OAuth 認証、<code>lastLogin</code>、管理者ロールなど）を自分で定義</td><td>Saviynt → Okta API</td><td>汎用 REST コネクタ（JSON を自作）<span class="src s-c">コミュニティ</span></td></tr>
+  <tr><td><b>③ Okta for SSO</b></td><td>Saviynt の管理画面に <b>Okta で SAML SSO</b> でログイン</td><td>Okta（IdP）→ Saviynt（SP）</td><td>コミュニティアプリ（"as is"）。IdP／SP 起点 SSO・SLO に対応 <span class="src s-b">公式紹介</span></td></tr>
+</table>
+<p>このレポートは主に <b>①</b> を扱い、9 章で ② を補足します。③ は認証の話なので本レポートでは扱いません（SAML の設定項目は Single Sign-On URL・Audience URI・Attribute Statements）。</p>
+
+<div class="tip"><b>典型的な構成</b>：人事システム → Saviynt（ID の源）→ Okta（認証とアプリへの SSO）→ 各 SaaS。Saviynt は「誰に何を与えるべきか」を決め、Okta のグループやアプリ割り当てに反映し、定期的に棚卸しします。Saviynt のソリューションガイドも、Okta を SSO・MFA・ディレクトリ、Saviynt を IGA・SoD・PAM とする役割分担を示しています。<span class="src s-b">公式紹介</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. 対応機能の一覧</h2>
+<p>Saviynt Exchange の Okta 製品ページの機能表をもとにしています。<span class="src s-b">公式紹介</span></p>
+<table>
+  <tr><th>分類</th><th>機能</th><th>補足</th></tr>
+  <tr><td>取込（Import）</td><td>Full User Import ／ Incremental User Import<br>Full Account Import ／ Incremental Account Import<br>Full Access Import ／ Incremental Access Import</td><td>Okta をユーザーの取込元（<code>USERFIELDMAPPINGS</code>）にもできる。差分取込は Okta の監査ログ（System Log）を使うとみられる（<code>AUDIT_FILTER</code>）<span class="src s-d">推定</span></td></tr>
+  <tr><td>プロビジョニング</td><td>Create Account ／ Update Account ／ Enable Account ／ Disable Account ／ Remove Account<br>Add Access ／ Remove Access</td><td>Access = グループのメンバーシップ（とアプリの割り当て）。更新内容は <code>MODIFYUSERDATAJSON</code> で指定</td></tr>
+  <tr><td>エンタイトルメントのライフサイクル</td><td>Create Okta Groups ／ Update Okta Groups ／ Delete Okta Groups</td><td>Saviynt からグループ自体を作成・変更・削除できる</td></tr>
+  <tr><td>対象のエンタイトルメント</td><td>Groups、Application Groups、Security Roles など</td><td>標準の設定例は <code>Groups=groups</code></td></tr>
+  <tr><td>Okta アプリの取込</td><td>Okta のアプリごとに Saviynt のセキュリティシステム／エンドポイントを自動作成し、アプリ側のアカウント（app user）を取り込む</td><td><code>OKTA_APPLICATION_SECURITYSYSTEM</code>・<code>APPACCOUNTFIELDMAPPINGS</code>・<code>IMPORT_INACTIVE_APPS</code>・<code>ACTIVATE_ENDPOINT</code> <span class="src s-a">公式ソース</span></td></tr>
+  <tr><td>PAM 連携</td><td><code>PAM_CONFIG</code> の項目がある</td><td>中身の仕様は公開資料では未確認</td></tr>
+  <tr><td>Vault 連携</td><td><code>vaultConnection</code>（例: HashiCorp）・<code>saveinvault</code> の項目がある</td><td>Exchange の HashiCorp 連携ページには「Okta コネクタは対象外」と書かれた時期もあり、<b>バージョンによって違う可能性</b>。要確認</td></tr>
+</table>
+
+<div class="warn"><b>REST コネクタとの大きな違い</b>：Okta コネクタには <code>CreateAccountJSON</code> や <code>AddAccessJSON</code> のような「API の呼び方を書く」項目がありません（API のパラメータ定義に存在しない）<span class="src s-a">公式ソース</span>。呼び出しはコネクタに組み込まれていて、こちらが指定するのは<b>属性の対応づけ・フィルタ・しきい値・レート制限</b>です。設定が楽な反面、標準でできないことは REST コネクタに切り替えないと実現できません。</div>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. データの流れとデータモデル</h2>
+<div class="flow">                Okta org (https://xxx.okta.com)
+ ┌──────────────────────────────────────────────────────────┐
+ │ Users (/api/v1/users) ─ profile.* / status / lastLogin   │
+ │ Groups (/api/v1/groups) ─ type: OKTA_GROUP / APP_GROUP / │
+ │                               BUILT_IN                   │
+ │ Apps (/api/v1/apps) ─ 各アプリ ─ App Users (アプリ側の   │
+ │                                   アカウント・属性)      │
+ │ System Log (/api/v1/logs) ─ 差分取込・監査               │
+ └──────────────┬───────────────────────────────────────────┘
+                │ AUTHTOKEN (SSWS API トークン)
+                ▼
+ Saviynt Identity Cloud
+ ┌──────────────────────────────────────────────────────────┐
+ │ Connection (type=Okta)                                   │
+ │   ├ Security System / Endpoint "Okta"  ← 手動で作るもの  │
+ │   │    ├ Accounts   ← ACCOUNTFIELDMAPPINGS               │
+ │   │    └ Entitlements: Groups ← ENTITLEMENTTYPESMAPPINGS │
+ │   │                            OKTA_GROUPS_FILTER        │
+ │   ├ Users (Identity) ← USERFIELDMAPPINGS (任意)          │
+ │   └ Security System "OKTA_APPLICATION_SECURITYSYSTEM"    │
+ │        ← 自動作成。Okta アプリ 1 つ = Endpoint 1 つ      │
+ │        └ App Accounts ← APPACCOUNTFIELDMAPPINGS          │
+ └──────────────────────────────────────────────────────────┘</div>
+<p class="meta">Okta 側の API のパス・グループの type は Okta の公開 API 仕様による一般知識 <span class="src s-d">推定</span>。Saviynt 側の項目名は <span class="src s-a">公式ソース</span>。</p>
+
+<h3>3.1 相関（Correlation）</h3>
+<p>Okta のアカウントを Saviynt のユーザー（人事由来の ID）に結びつける「相関」は、Saviynt の共通機能（セキュリティシステム／エンドポイントの相関ルール）で設定します。Okta のログイン名（<code>profile.login</code>）・メール・社員番号のどれを鍵にするかを、人事データとの品質を見て決めます。<span class="src s-d">推定</span></p>
+
+<h3>3.2 Okta のユーザーの状態</h3>
+<p>Okta のユーザーの <code>status</code> は次の値をとり、<code>STATUS_THRESHOLD_CONFIG.activeStatus</code> で「どれを有効とみなすか」を決めます。公式の設定例は下の 6 つを有効にしています。<span class="src s-a">公式ソース</span></p>
+<table>
+  <tr><th>Okta の status</th><th>意味</th><th>公式例で有効扱い</th></tr>
+  <tr><td><code>STAGED</code></td><td>作成済み・未有効化</td><td>○</td></tr>
+  <tr><td><code>PROVISIONED</code></td><td>有効化済み・本人がパスワード未設定</td><td>○</td></tr>
+  <tr><td><code>ACTIVE</code></td><td>有効</td><td>○</td></tr>
+  <tr><td><code>RECOVERY</code></td><td>パスワードのリセット中</td><td>○</td></tr>
+  <tr><td><code>LOCKED_OUT</code></td><td>ロックアウト中</td><td>○</td></tr>
+  <tr><td><code>PASSWORD_EXPIRED</code></td><td>パスワード期限切れ</td><td>○</td></tr>
+  <tr><td><code>SUSPENDED</code></td><td>一時停止</td><td>×（無効扱い）</td></tr>
+  <tr><td><code>DEPROVISIONED</code></td><td>無効化済み</td><td>×（無効扱い）</td></tr>
+</table>
+<div class="note">フォーラムには「Okta で SUSPENDED と DEPROVISIONED のユーザーが Saviynt ではどちらも INACTIVE になる」という報告があります<span class="src s-c">コミュニティ</span>。2 つを区別したいときは、<code>status</code> をそのままカスタム属性（例: <code>customproperty6</code>）にも入れておき、レポートやルールではそちらを見るのが実務的です。</div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. 前提条件（Okta 側の準備）</h2>
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>Okta の URL</td><td><code>IMPORTURL</code> に org の URL（例: <code>https://dev-123456.okta.com</code>）。カスタムドメインより <code>*.okta.com</code> の URL が無難 <span class="src s-a">公式ソース（例）</span></td></tr>
+  <tr><td>API トークン</td><td>Okta 管理コンソール（セキュリティ → API → トークン）で作る SSWS トークンを <code>AUTHTOKEN</code> に設定 <span class="src s-a">公式ソース</span></td></tr>
+  <tr><td>トークンを作る管理者</td><td>API トークンは<b>作った管理者の権限をそのまま持つ</b>（Okta の仕様）。<b>専用のサービス用管理者アカウント</b>を作り、必要な管理者ロールだけを与える。取込だけなら読み取り専用管理者、ユーザー作成・グループ管理までするならグループ管理者／組織管理者、全グループ・全アプリを扱うなら上位ロールが必要になりやすい <span class="src s-d">推定</span></td></tr>
+  <tr><td>トークンの期限</td><td>Okta の API トークンは <b>30 日使われないと失効</b>（Okta の仕様）。取込ジョブを止めたままにすると切れるので注意。作成した管理者を無効化してもトークンは使えなくなる <span class="src s-d">推定（Okta の一般仕様）</span></td></tr>
+  <tr><td>ネットワーク</td><td>Saviynt（クラウド）から Okta への HTTPS。Okta 側で「API トークンを使える IP（ネットワークゾーン）」を絞っている場合は Saviynt の送信元 IP を許可する <span class="src s-d">推定</span></td></tr>
+  <tr><td>Saviynt 側</td><td>Okta 用のセキュリティシステム／エンドポイントと、アプリ取込用の<b>別名の</b>セキュリティシステム名（<code>OKTA_APPLICATION_SECURITYSYSTEM</code>。手動で作った接続と違う名前が必須）<span class="src s-a">公式ソース</span></td></tr>
+</table>
+<div class="warn"><b>OAuth 2.0 について</b>：公開されている API のパラメータ定義では、Okta コネクタの認証項目は <code>AUTHTOKEN</code>（API トークン）だけです。Okta が推奨する「OAuth 2.0 サービスアプリ＋スコープ（<code>okta.users.manage</code> など）」で接続したい場合は、REST コネクタで実装する方法がフォーラムで紹介されています（9 章）。新しいバージョンで OAuth に対応している可能性もあるので、導入時に公式ガイドで確認してください。</div>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. 接続パラメータ全一覧</h2>
+<p>Saviynt の API（<code>/ECM/api/v5/testConnection</code>）に送る項目名です。管理画面の接続設定に出る名前と同じです。<span class="src s-a">公式ソース</span>（Terraform プロバイダの <code>OktaConnector</code> モデルと説明）</p>
+<table>
+  <tr><th>API の項目名</th><th>Terraform の名前</th><th>必須</th><th>説明</th></tr>
+  <tr><td><code>connectionname</code></td><td><code>connection_name</code></td><td>必須</td><td>接続の名前</td></tr>
+  <tr><td><code>connectiontype</code></td><td>（固定）</td><td>必須</td><td><code>Okta</code></td></tr>
+  <tr><td><code>IMPORTURL</code></td><td><code>import_url</code></td><td>必須</td><td>Okta API の基本 URL（org の URL）</td></tr>
+  <tr><td><code>AUTHTOKEN</code></td><td><code>auth_token</code> ／ <code>auth_token_wo</code></td><td>必須※</td><td>Okta の API トークン（秘密情報）。<code>_wo</code> は state に残さない書き込み専用版</td></tr>
+  <tr><td><code>OKTA_APPLICATION_SECURITYSYSTEM</code></td><td><code>okta_application_securitysystem</code></td><td>必須</td><td>Okta アプリを取り込むときに<b>自動作成する</b>セキュリティシステムの名前</td></tr>
+  <tr><td><code>ACCOUNTFIELDMAPPINGS</code></td><td><code>account_field_mappings</code></td><td>任意</td><td>Okta ユーザーの属性 → Saviynt のアカウント属性</td></tr>
+  <tr><td><code>USERFIELDMAPPINGS</code></td><td><code>user_field_mappings</code></td><td>任意</td><td>Okta ユーザーの属性 → Saviynt のユーザー（ID）属性。Okta を ID の取込元にするとき</td></tr>
+  <tr><td><code>ENTITLEMENTTYPESMAPPINGS</code></td><td><code>entitlement_types_mappings</code></td><td>任意</td><td>Okta のオブジェクト → Saviynt のエンタイトルメントタイプ（例: <code>Groups=groups</code>）</td></tr>
+  <tr><td><code>OKTA_GROUPS_FILTER</code></td><td><code>okta_groups_filter</code></td><td>任意</td><td>取り込むグループの絞り込み（Okta の filter 式）</td></tr>
+  <tr><td><code>IMPORT_INACTIVE_APPS</code></td><td><code>import_inactive_apps</code></td><td>任意</td><td><code>TRUE</code> なら無効化された Okta アプリも取り込む</td></tr>
+  <tr><td><code>APPACCOUNTFIELDMAPPINGS</code></td><td><code>app_account_field_mappings</code></td><td>任意</td><td>Okta アプリ側のアカウント属性 → Saviynt のエンドポイントのアカウント属性。<code>defaultMapping</code> とアプリ別の上書き</td></tr>
+  <tr><td><code>ACTIVATE_ENDPOINT</code></td><td><code>activate_endpoint</code></td><td>任意</td><td>取込時の Okta アプリの状態に合わせてエンドポイントを有効／無効にする</td></tr>
+  <tr><td><code>STATUS_THRESHOLD_CONFIG</code></td><td><code>status_threshold_config</code></td><td>任意</td><td>状態の判定・しきい値・取込にないアカウントの扱い</td></tr>
+  <tr><td><code>AUDIT_FILTER</code></td><td><code>audit_filter</code></td><td>任意</td><td>監査イベント（System Log）を取り込むときの絞り込み</td></tr>
+  <tr><td><code>MODIFYUSERDATAJSON</code></td><td><code>modify_user_data_json</code></td><td>任意</td><td>プロビジョニング時にユーザーのデータを変える設定（JSON）</td></tr>
+  <tr><td><code>ConfigJSON</code></td><td><code>config_json</code></td><td>任意</td><td>タイムアウト・リトライ・レート制限など全体の設定</td></tr>
+  <tr><td><code>PAM_CONFIG</code></td><td><code>pam_config</code></td><td>任意</td><td>PAM の操作・初期設定の構成</td></tr>
+  <tr><td><code>connectionTimeoutConfig</code></td><td>—</td><td>任意</td><td><code>connectionTimeout</code> ／ <code>readTimeout</code>（API の応答モデルにある）</td></tr>
+  <tr><td>共通項目</td><td><code>description</code>・<code>defaultsavroles</code>・<code>email_template</code>・<code>vault_connection</code>・<code>vault_configuration</code>・<code>save_in_vault</code></td><td>任意</td><td>説明、接続を管理できる SAV ロール、通知メール、Vault 連携</td></tr>
+</table>
+<p class="meta">※ Terraform のスキーマ上は <code>auth_token</code> は任意（<code>auth_token_wo</code> と選択式）ですが、Go のモデルでは <code>AUTHTOKEN</code> は必須です。エラーコードは <code>OKTA_CONN_</code> で始まります。</p>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. パラメータ別の設定例と注意点</h2>
+<p>以下の JSON は Saviynt 公開の Terraform 設定例を、管理画面に貼る形に直したものです <span class="src s-a">公式ソース</span>。</p>
+
+<h3>6.1 ACCOUNTFIELDMAPPINGS（アカウント属性）</h3>
+<pre><code>{
+  "customproperty1": "firstName",
+  "customproperty2": "lastName",
+  "customproperty3": "email",
+  "customproperty4": "secondEmail",
+  "customproperty5": "mobilePhone",
+  "customproperty6": "status"
+}</code></pre>
+<ul>
+  <li>左が Saviynt のアカウント属性、右が Okta の属性。<code>profile</code> 配下の属性は <code>profile.</code> を付けずに書ける。</li>
+  <li><code>status</code> を入れた列（例では <code>customproperty6</code>）を、6.6 の <code>statusColumn</code> と<b>必ず一致させる</b>。一致しないと全員が無効になる事故が起きる（フォーラムで多い失敗）<span class="src s-c">コミュニティ</span>。</li>
+  <li><code>lastLogin</code> は <code>profile</code> の外（ユーザーの JSON の一番上）にあるため、<code>LASTLOGONDATE</code> に直接入れると <code>Incorrect datetime value: 'null'</code> や切り詰めエラーになる報告がある。標準では <code>customproperty4 = lastLogin</code> のように文字列の列に入れるのが既定とされる <span class="src s-c">コミュニティ</span>（10 章）。</li>
+</ul>
+
+<h3>6.2 USERFIELDMAPPINGS（ユーザー属性・Okta を ID 源にするとき）</h3>
+<pre><code>{
+  "customproperty11": "profile.department",
+  "customproperty12": "profile.contractEndDate",
+  "customproperty13": "profile.oktaId",
+  "employeeType": "profile.userType",
+  "job_function": "profile.businessUnit",
+  "location": "profile.location",
+  "preferedFirstName": "profile.knownAs"
+}</code></pre>
+<p>ユーザー側は <code>profile.</code> を付けて書く例になっています。人事システムがつながっていない組織で「Okta を人事の代わりにする」ときに使います。ユーザーの取込は接続のジョブで「作成」か「更新」かを選べます <span class="src s-c">コミュニティ</span>。ただし Okta は人事の正本ではないので、<b>入社前登録・退職日などの情報が欠けやすい</b>点に注意します。</p>
+
+<h3>6.3 ENTITLEMENTTYPESMAPPINGS と OKTA_GROUPS_FILTER（グループ）</h3>
+<pre><code>ENTITLEMENTTYPESMAPPINGS:  Groups=groups
+OKTA_GROUPS_FILTER:        type eq "OKTA_GROUP"</code></pre>
+<table>
+  <tr><th>Okta のグループ type</th><th>中身</th><th>取り込む？</th></tr>
+  <tr><td><code>OKTA_GROUP</code></td><td>Okta 上で作ったグループ</td><td>通常はこれだけ</td></tr>
+  <tr><td><code>APP_GROUP</code></td><td>AD・LDAP・Workday などから取り込まれたグループ</td><td>元のシステム（AD など）を Saviynt で直接管理しているなら<b>二重管理になるので除外</b></td></tr>
+  <tr><td><code>BUILT_IN</code></td><td><code>Everyone</code> など組み込み</td><td>棚卸しの対象外にしたいので除外</td></tr>
+</table>
+<p>フィルタを設定しても <code>Everyone</code> や <code>Okta Administrators</code> が入ってくる、という相談がフォーラムにあり、回答は「<code>OKTA_GROUP</code> だけを指定する」でした <span class="src s-c">コミュニティ</span>。名前で絞りたいときは Okta の filter／search 式（例: <code>profile.name sw "SAV_"</code>）が使えるかを検証します <span class="src s-d">推定</span>。</p>
+
+<h3>6.4 Okta アプリの取込（OKTA_APPLICATION_SECURITYSYSTEM ほか）</h3>
+<pre><code>OKTA_APPLICATION_SECURITYSYSTEM:  Okta_Apps
+IMPORT_INACTIVE_APPS:             TRUE
+ACTIVATE_ENDPOINT:                true
+
+APPACCOUNTFIELDMAPPINGS:
+{
+  "defaultMapping": {
+    "customproperty3":  "created",
+    "customproperty8":  "lastUpdated",
+    "customproperty9":  "scope",
+    "customproperty10": "status",
+    "customproperty11": "statusChanged",
+    "customproperty14": "syncState"
+  },
+  "boxnet(BoxNew)": {
+    "customproperty20": "firstName",
+    "customproperty21": "lastName",
+    "customproperty22": "role",
+    "customproperty23": "email"
+  }
+}</code></pre>
+<ul>
+  <li>Okta に登録されたアプリ 1 つごとに、指定した名前のセキュリティシステムの下にエンドポイントが自動で作られ、そのアプリに割り当てられた人（app user）がアカウントとして入る。</li>
+  <li><code>defaultMapping</code> は全アプリ共通。<code>"アプリ名(ラベル)"</code> のキーで特定アプリだけ追加の属性を取れる（例は Box の <code>role</code>）。</li>
+  <li><code>scope</code> は <code>USER</code>（個人に直接割り当て）か <code>GROUP</code>（グループ経由）。<b>棚卸しで「直接割り当て」を見つけるのに便利</b>なので必ず取り込む <span class="src s-d">推定（Okta の仕様）</span>。</li>
+  <li><code>ACTIVATE_ENDPOINT=true</code> にすると、Okta 側でアプリが無効化されたら Saviynt のエンドポイントも無効になる。</li>
+  <li>アプリが数百ある org では API 呼び出しが増えて取込が長くなる（アプリごとにユーザー一覧を引くため）。8 章のレート制限と、取り込むアプリの範囲を検討する <span class="src s-d">推定</span>。</li>
+</ul>
+
+<h3>6.5 MODIFYUSERDATAJSON（プロビジョニング時のデータ加工）</h3>
+<p>プロビジョニングで Okta に送るユーザーのデータを変えるための JSON です <span class="src s-a">公式ソース</span>。公開資料に書式例はありませんでした。Saviynt の他コネクタの同名項目では、属性の追加・変換（例: ログイン名をメールから作る、部署コードを名前に変える）を書く使い方が一般的です <span class="src s-d">推定</span>。</p>
+
+<h3>6.6 STATUS_THRESHOLD_CONFIG（状態としきい値）</h3>
+<pre><code>{
+  "statusAndThresholdConfig": {
+    "statusColumn": "customproperty6",
+    "activeStatus": ["ACTIVE", "STAGED", "PROVISIONED",
+                     "RECOVERY", "LOCKED_OUT", "PASSWORD_EXPIRED"],
+    "accountThresholdValue": 100,
+    "deleteLinks": true,
+    "correlateInactiveAccounts": true,
+    "accountsNotInImportAction": "SUSPEND",
+    "inactivateAccountsNotInFile": false
+  }
+}</code></pre>
+<table>
+  <tr><th>キー</th><th>意味</th><th>おすすめ</th></tr>
+  <tr><td><code>statusColumn</code></td><td>状態を入れたアカウント属性</td><td>6.1 の <code>status</code> の列と一致させる</td></tr>
+  <tr><td><code>activeStatus</code></td><td>有効とみなす値。<b>これ以外はすべて無効</b>になる</td><td>上の 6 つ。<code>LOCKED_OUT</code> を無効にすると、ロックのたびに棚卸し対象から外れるので注意</td></tr>
+  <tr><td><code>accountThresholdValue</code></td><td>取込で無効化・削除される件数の上限。超えたら処理を止める安全装置</td><td>全体の 1〜5% 程度から始める <span class="src s-d">推定</span></td></tr>
+  <tr><td><code>accountsNotInImportAction</code></td><td>Okta から消えたアカウントの扱い（例: <code>SUSPEND</code>）</td><td>まずは <code>SUSPEND</code></td></tr>
+  <tr><td><code>inactivateAccountsNotInFile</code></td><td>取込に出てこないアカウントを無効にするか</td><td>フィルタを使うときは誤判定に注意</td></tr>
+  <tr><td><code>deleteLinks</code></td><td>無効化したアカウントのエンタイトルメントのつながりを消すか</td><td>監査要件次第</td></tr>
+  <tr><td><code>correlateInactiveAccounts</code></td><td>無効アカウントもユーザーに相関させるか</td><td><code>true</code>（退職者の残アカウントを見つけやすい）</td></tr>
+</table>
+<div class="note">差分取込（Incremental）では、しきい値のチェックと「取込にないアカウントの無効化」は行われません（Saviynt の一般的な仕様）<span class="src s-c">コミュニティ</span>。削除の検知は定期的なフル取込で行います。</div>
+
+<h3>6.7 AUDIT_FILTER（監査イベント）</h3>
+<pre><code>eventType eq "user.authentication.sso" and target.alternateId eq "Wayfair"</code></pre>
+<p>Okta System Log の filter 式で、取り込むイベントを絞ります。例は「特定アプリへの SSO」です。<b>アプリの利用実績</b>を取り込めば、「90 日使っていないアプリ割り当て」を棚卸しで外す、といった使い方ができます <span class="src s-d">推定</span>。</p>
+
+<h3>6.8 ConfigJSON（レート制限・リトライ）</h3>
+<pre><code>{
+  "apiRateLimitConfig": {
+    "maxApiCapacityPercentage": 70,
+    "maxRefreshTryCount": 5,
+    "retryWaitSeconds": 8
+  }
+}</code></pre>
+<p>詳しくは 8 章。</p>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. ジョブと運用（取込・プロビジョニング）</h2>
+<table>
+  <tr><th>やること</th><th>Saviynt での動かし方</th><th>頻度の目安</th></tr>
+  <tr><td>アカウント・グループのフル取込</td><td>アプリケーションデータ取込ジョブ（接続を指定、Full）</td><td>1 日 1 回（夜間）</td></tr>
+  <tr><td>差分取込</td><td>同ジョブの Incremental</td><td>1〜4 時間ごと</td></tr>
+  <tr><td>ユーザー（ID）の取込</td><td>ユーザー取込ジョブ（接続から。作成／更新を選ぶ）</td><td>Okta を ID 源にする場合のみ</td></tr>
+  <tr><td>Okta アプリと app user の取込</td><td>フル取込に含まれる（<code>OKTA_APPLICATION_SECURITYSYSTEM</code> 設定時）</td><td>1 日 1 回</td></tr>
+  <tr><td>プロビジョニング</td><td>申請承認・ルール・棚卸しの取り消し → タスク作成 → プロビジョニングジョブ（WSRetry 系）で Okta に反映</td><td>5〜15 分ごと</td></tr>
+</table>
+<p class="meta">ジョブの画面名はバージョンにより異なります <span class="src s-d">推定</span>。</p>
+
+<h3>7.1 JML（入社・異動・退職）の例</h3>
+<div class="flow">入社:  人事 → Saviynt ユーザー作成 → 誕生ルール → Okta アカウント作成 (Create Account)
+       → 部署別グループ付与 (Add Access) → Okta のグループルール/アプリ割当で各 SaaS へ
+異動:  属性変更 → ルール再評価 → 旧部署グループ削除 (Remove Access) ＋ 新部署グループ付与
+       → Update Account（部署・役職など）
+退職:  退職日 → Disable Account（Okta で無効化 = DEPROVISIONED）
+       → 猶予期間後 Remove Account（削除）
+棚卸し: 上長が Okta グループ・アプリ割当を確認 → 取り消し → Remove Access</div>
+
+<div class="tip"><b>設計のコツ：Okta のグループを「権限の入れ物」にする</b><br>Okta ではグループにアプリを割り当てるのが基本です。Saviynt からは<b>グループのメンバーシップだけを操作</b>し、アプリへの割り当てはグループ経由にすると、Saviynt 側の権限＝グループ、Okta 側の責務＝アプリの紐づけ、ときれいに分かれます。Okta のグループルール（属性で自動参加）と Saviynt のルールを<b>両方で同じグループに使わない</b>こと（取り合いになる）。</div>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. レート制限の設計</h2>
+<p>Okta の管理 API には<b>エンドポイントごとの 1 分あたりの上限</b>があり、超えると HTTP 429 が返ります（Okta の仕様）。上限は契約や org の種類で変わります。Okta コネクタは <code>ConfigJSON.apiRateLimitConfig</code> で自分の使い方を抑えられます <span class="src s-a">公式ソース</span>。</p>
+<table>
+  <tr><th>キー</th><th>意味（公式の説明より）</th><th>考え方</th></tr>
+  <tr><td><code>maxApiCapacityPercentage</code></td><td>使ってよい API 上限の最大の割合</td><td>Okta Workflows・他の連携・SCIM と同じ上限を分け合うので、<b>50〜70%</b> にして残りを他に残す</td></tr>
+  <tr><td><code>maxRefreshTryCount</code></td><td>上限に達したときに取込を止めて再試行する回数</td><td>5 前後</td></tr>
+  <tr><td><code>retryWaitSeconds</code></td><td>再試行までの待ち秒数</td><td>Okta の上限は 1 分ごとに戻るので、数秒〜60 秒</td></tr>
+</table>
+<div class="warn">他社（SailPoint など）の Okta コネクタでも「アプリごとのユーザー一覧（<code>/api/v1/apps/{id}/users</code>）を全部回るので呼び出しが爆発する」「グループ取込で 429 になる」という報告が多く見られます。Okta 管理コンソールの<b>レート制限のダッシュボード</b>で、初回フル取込のときにどのエンドポイントが上限に近いかを必ず確認してください。Okta は上限の引き上げに応じないこともあり、コネクタ側で抑えるのが前提です。<span class="src s-d">推定（他社事例）</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. REST コネクタで代替する場合</h2>
+<p>OOTB コネクタでは足りないときの選択肢です。Saviynt のナレッジベースには「OOTB の Okta コネクタの代わりに REST コネクタで Okta を実装し、<code>lastLogin</code> と管理者ロール（security roles）を取り込む」記事があり、<b>OAuth2（client_id／client_secret）</b>で <code>/api/v1</code> を呼ぶ接続 JSON が示されています <span class="src s-c">コミュニティ</span>。</p>
+<table>
+  <tr><th>観点</th><th>OOTB Okta コネクタ</th><th>REST コネクタで実装</th></tr>
+  <tr><td>設定量</td><td>少ない（属性の対応とフィルタ）</td><td>多い（ConnectionJSON・ImportAccountEntJSON・CreateAccountJSON・AddAccessJSON などを全部書く）</td></tr>
+  <tr><td>認証</td><td>API トークン</td><td>OAuth 2.0 など自由（サービスアプリ＋スコープで最小権限にできる）</td></tr>
+  <tr><td>取れる属性</td><td>コネクタが対応したもの</td><td>API で取れるものは何でも（<code>lastLogin</code>、管理者ロール、デバイス、要素など）</td></tr>
+  <tr><td>Okta アプリの自動エンドポイント化</td><td>あり</td><td>自分で作る（大変）</td></tr>
+  <tr><td>レート制限</td><td><code>apiRateLimitConfig</code></td><td>REST コネクタの再試行設定で自作</td></tr>
+  <tr><td>保守</td><td>Saviynt が API 変更に追随</td><td>自分で保守</td></tr>
+</table>
+<h3>9.1 REST コネクタの接続 JSON のイメージ</h3>
+<pre><code>// イメージ（OAuth 2.0 client credentials + private_key_jwt は要検証。
+// フォーラムの例は client_secret を使用）
+{
+  "authentications": {
+    "okta": {
+      "authType": "oauth2",
+      "url": "https://xxx.okta.com/oauth2/v1/token",
+      "httpMethod": "POST",
+      "httpParams": {
+        "grant_type": "client_credentials",
+        "scope": "okta.users.read okta.groups.manage okta.apps.read"
+      },
+      "httpHeaders": { "Content-Type": "application/x-www-form-urlencoded" },
+      "httpContentType": "application/x-www-form-urlencoded",
+      "tokenResponsePath": "access_token",
+      "tokenType": "Bearer",
+      "accessToken": "Bearer xxxxx",
+      "maxRefreshTryCount": 5,
+      "authHeaderName": "Authorization",
+      "retryFailureStatusCode": [401]
+    }
+  }
+}</code></pre>
+<div class="note">Okta の管理 API を OAuth で呼ぶには、<b>org の認可サーバー</b>（<code>/oauth2/v1/token</code>）でトークンを取り、アプリに必要なスコープを付与し、管理者ロールも割り当てる必要があります（Okta の仕様）。Okta は client credentials で <b>private_key_jwt</b>（公開鍵方式）を求めるため、client_secret だけでは動かない場合があります。Saviynt の REST コネクタが private_key_jwt の署名に対応しているかは要確認です。<span class="src s-d">推定</span></div>
+
+<div class="tip"><b>おすすめ</b>：基本は OOTB コネクタ。<code>lastLogin</code> だけがほしいなら、まずは OOTB で <code>customproperty</code> に文字列で入れて分析・棚卸しに使う。どうしても足りない部分だけ、<b>取込専用の REST 接続を別に作る</b>（プロビジョニングは OOTB のまま）という分け方が保守しやすいです。</div>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. よくある問題と対処（フォーラム）</h2>
+<p class="meta">Saviynt フォーラムの公開スレッドの要約です <span class="src s-c">コミュニティ</span>。本文は直接読めず、検索エンジン経由で内容を確認しました。古いスレッドもあるため、現行版では解消している可能性があります。</p>
+<details open><summary>Q1. lastLogin を LASTLOGONDATE に入れるとエラーになる</summary>
+<p><code>LASTLOGONDATE=lastLogin</code> とすると <code>Incorrect datetime value: 'null' for column 'LASTLOGONDATE'</code> やデータ切り詰めのエラー。<code>lastLogin</code> は <code>profile</code> の外にあり、形式も ISO 8601（ミリ秒・Z 付き）。Saviynt の回答は「現状は対応していない可能性。Ideas Portal へ」。<b>対処</b>：既定どおり <code>customproperty4 = lastLogin</code> のような文字列の列に入れる／REST コネクタで日付を変換して取り込む。なお Okta の <code>lastLogin</code> は「Okta へのサインイン」の時刻で、各アプリの最終利用ではない。</p></details>
+<details><summary>Q2. グループのフィルタが効かず Everyone などが入る</summary>
+<p>type のフィルタを書いても <code>Everyone</code>・<code>Okta Administrators</code> が入る。<b>対処</b>：<code>OKTA_GROUPS_FILTER</code> を <code>type eq "OKTA_GROUP"</code> だけにする。</p></details>
+<details><summary>Q3. アカウントとグループは入るが、つながり（誰がどのグループか）が入らない</summary>
+<p>アカウントとエンタイトルメントは取り込めるのに、アカウントとエンタイトルメントのつながりが入らない、という相談。<b>確認点</b>：<code>ENTITLEMENTTYPESMAPPINGS</code> のタイプ名とエンドポイントのエンタイトルメントタイプ名の一致、フル取込でアクセスまで取り込む設定になっているか、トークンの管理者がグループのメンバーを読めるか。</p></details>
+<details><summary>Q4. Okta のユーザーが取り込まれない</summary>
+<p>OOTB コネクタでユーザーの取込ができない相談。ユーザー取込は接続を指定したジョブで、作成／更新を選ぶ。<b>確認点</b>：<code>USERFIELDMAPPINGS</code> の <code>profile.</code> の付け方、Saviynt の必須属性（ユーザー名など）が埋まるか、ジョブの種類。</p></details>
+<details><summary>Q5. Okta を人事の代わり（ID の取込元）に使いたい</summary>
+<p>接続でアカウントとグループは取り込めるが、ユーザー作成の手順が見つからないという相談。公式ガイドの「Okta コネクタで連携を作る」の章が案内された。<code>USERFIELDMAPPINGS</code> を設定する。</p></details>
+<details><summary>Q6. SUSPENDED と DEPROVISIONED がどちらも INACTIVE になる</summary>
+<p><code>accountsNotInImportAction: "SUSPEND"</code>・<code>inactivateAccountsNotInFile: false</code> で、停止と無効化の区別がつかない。<b>対処</b>：Okta の <code>status</code> を別のカスタム属性に残す（3.2）。</p></details>
+<details><summary>Q7. 取込で大量のアカウントが無効になった</summary>
+<p>よくある原因は <code>statusColumn</code> と状態を入れた列の不一致、または <code>activeStatus</code> の不足。<code>accountThresholdValue</code> を必ず設定し、本番前に検証環境でフル取込の結果（無効化件数）を確認する。</p></details>
+
+<!-- ============================================================ -->
+<h2 id="s11">11. Terraform で設定をコード化する</h2>
+<p>Saviynt は公式の Terraform プロバイダを公開しており、Okta 接続は <code>saviynt_okta_connection_resource</code>（読み取りは <code>saviynt_okta_connection_datasource</code>）で管理できます。v0.2.10 で追加され、その後のバージョンで「書き込み専用の秘密情報（<code>auth_token_wo</code>）」「JSON の書式差で差分が出る問題の修正」「属性を消しても残る問題の修正（空文字を送って消す）」が入っています <span class="src s-a">公式ソース</span>。</p>
+<pre><code>resource "saviynt_okta_connection_resource" "okta" {
+  connection_name                 = "Okta_Prod"
+  import_url                      = var.OKTA_DOMAIN       # https://xxx.okta.com
+  auth_token_wo                   = var.OKTA_API_TOKEN    # state に残さない
+  wo_version                      = "1"                   # トークンを替えたら上げる
+  okta_application_securitysystem = "Okta_Apps"
+
+  entitlement_types_mappings = "Groups=groups"
+  okta_groups_filter         = "type eq \"OKTA_GROUP\""
+  account_field_mappings     = jsonencode({
+    customproperty1 = "firstName", customproperty2 = "lastName",
+    customproperty3 = "email",     customproperty6 = "status"
+  })
+  status_threshold_config = jsonencode({ statusAndThresholdConfig = {
+    statusColumn = "customproperty6", accountThresholdValue = 100,
+    activeStatus = ["ACTIVE","STAGED","PROVISIONED","RECOVERY","LOCKED_OUT","PASSWORD_EXPIRED"],
+    accountsNotInImportAction = "SUSPEND", inactivateAccountsNotInFile = false,
+    deleteLinks = true, correlateInactiveAccounts = true } })
+  config_json = jsonencode({ apiRateLimitConfig = {
+    maxApiCapacityPercentage = 70, maxRefreshTryCount = 5, retryWaitSeconds = 8 } })
+}</code></pre>
+<div class="tip">検証環境と本番環境の設定差（URL・トークン・しきい値）を変数で分け、レビューを通してから適用できるので、<b>監査で「誰がいつ接続設定を変えたか」を説明しやすく</b>なります。既存の接続は <code>terraform import</code> ／ <code>-generate-config-out</code> で取り込めます。</div>
+
+<!-- ============================================================ -->
+<h2 id="s12">12. Okta Identity Governance との比較・使い分け</h2>
+<table>
+  <tr><th>観点</th><th>Saviynt ＋ Okta コネクタ</th><th>Okta だけ（OIG）</th></tr>
+  <tr><td>対象</td><td>Okta に加え、SAP・AD・DB・クラウド・非接続アプリまで一元管理</td><td>Okta につながるアプリが中心</td></tr>
+  <tr><td>SoD（職務分掌）</td><td>標準のルールセット（SAP・Oracle EBS など）。業務アプリの細かい権限まで</td><td>基本的なもの</td></tr>
+  <tr><td>ロール</td><td>ロールマイニング・ロール管理</td><td>グループ中心</td></tr>
+  <tr><td>棚卸し</td><td>リスクに基づくレビュー・マイクロ認証</td><td>アクセス認証キャンペーン</td></tr>
+  <tr><td>導入の手軽さ</td><td>コネクタ設定と相関の設計が必要</td><td>Okta と一体で手軽</td></tr>
+</table>
+<p>Okta だけで足りる SaaS 中心の企業は OIG、SAP などの業務アプリや監査要件が重い企業は Saviynt を IGA の中心にして Okta をコネクタでつなぐ、が典型です（詳しくは同じしごとメニューの「Saviynt 機能・使い方 詳細レポート」「Okta 機能レポート」を参照）。</p>
+
+<!-- ============================================================ -->
+<h2 id="s13">13. 導入チェックリスト</h2>
+<table>
+  <tr><th>段階</th><th>確認すること</th></tr>
+  <tr><td>設計</td><td>□ ID の正本は人事か Okta か　□ 相関キー（login／email／社員番号）　□ 管理するグループの範囲（OKTA_GROUP のみ？命名規則？）　□ アプリ割り当てを直接か、グループ経由か　□ Okta のグループルールと Saviynt ルールの担当分け　□ Okta アプリを取り込むか（数が多いときの負荷）</td></tr>
+  <tr><td>Okta 側</td><td>□ サービス用管理者アカウントと最小限の管理者ロール　□ API トークンの作成・保管（Vault）・30 日未使用で失効する点の運用　□ API の IP 制限　□ レート制限の現状値</td></tr>
+  <tr><td>Saviynt 側</td><td>□ セキュリティシステム／エンドポイント　□ <code>OKTA_APPLICATION_SECURITYSYSTEM</code> は別名　□ 属性の対応づけ（status 列＝statusColumn）　□ しきい値　□ apiRateLimitConfig　□ SAV ロール（接続を見られる人）</td></tr>
+  <tr><td>検証</td><td>□ 接続テスト　□ フル取込の件数を Okta 管理画面と照合（ユーザー・グループ・メンバー数）　□ 無効化件数　□ 差分取込　□ 作成／更新／有効化／無効化／削除／グループ追加・削除／グループ作成をそれぞれ 1 件ずつ　□ 429 が出ないか</td></tr>
+  <tr><td>運用</td><td>□ ジョブの頻度と監視（失敗通知）　□ トークンの更新手順　□ 失敗タスクの再実行手順　□ 棚卸しの対象（グループ・アプリ割り当て・直接割り当て）</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="s14">14. まだ確認できていないこと</h2>
+<ul>
+  <li>公式コネクタガイドの<b>対応バージョン</b>（Saviynt 側のリリース・Okta Classic／Identity Engine の違い）と<b>リリース履歴</b>。</li>
+  <li><b>OAuth 2.0（サービスアプリ）</b>での接続に OOTB コネクタが対応したかどうか。</li>
+  <li><code>MODIFYUSERDATAJSON</code>・<code>PAM_CONFIG</code> の書式。</li>
+  <li>パスワードのリセット、MFA の要素のリセット、管理者ロールの付与、アプリへの<b>直接割り当て（Add Access でアプリを付与）</b>の可否。</li>
+  <li>差分取込の具体的な仕組み（System Log か <code>lastUpdated</code> のフィルタか）。</li>
+  <li>Vault（HashiCorp など）連携に Okta コネクタが対応しているか（資料によって記述が違う）。</li>
+</ul>
+<p>これらは Saviynt の公式ガイド（ログインが必要）か、Saviynt のサポート・担当者に確認してください。</p>
+
+<!-- ============================================================ -->
+<h2 id="s15">15. 出典</h2>
+<h3>Saviynt 公式（ソース・ドキュメント）</h3>
+<ul>
+  <li><a href="https://github.com/Saviynt/terraform-provider-saviynt/blob/main/docs/resources/okta_connection_resource.md">terraform-provider-saviynt：saviynt_okta_connection_resource</a>（設定例・スキーマ）</li>
+  <li><a href="https://github.com/Saviynt/terraform-provider-saviynt">terraform-provider-saviynt リポジトリ</a>（<code>saviynt-api-go-client/connections/model_okta_connector.go</code>、<code>CHANGELOG.md</code>）</li>
+  <li><a href="https://exchange.saviynt.com/products/okta">Saviynt Exchange：okta</a>（機能表）</li>
+  <li><a href="https://saviynt.com/integrations/okta">Saviynt for Okta（連携紹介）</a> ／ <a href="https://saviynt.com/hubfs/Solution%20Briefs/Saviynt%20for%20Okta.pdf?hsLang=en">ソリューションガイド（PDF）</a></li>
+  <li><a href="https://exchange.saviynt.com/products/okta-for-sso">Saviynt Exchange：Okta for SSO</a></li>
+  <li><a href="https://docs.saviyntcloud.com/saviynt-developed-connectors/connectors/about-this-guide-18">Okta コネクタガイド（docs.saviyntcloud.com・要ログイン）</a></li>
+  <li><a href="https://developers.saviynt.com/connectors/rest-connector/concepts/connection-json/">REST コネクタ：Connecting to Target Application（ConnectionJSON）</a></li>
+</ul>
+<h3>Saviynt フォーラム</h3>
+<ul>
+  <li><a href="https://forums.saviynt.com/t5/saviynt-knowledge-base/how-to-import-okta-lastlogin/ta-p/43465">How to import OKTA LastLogin</a></li>
+  <li><a href="https://forums.saviynt.com/t5/identity-governance/want-to-populate-lastlogin-field-from-okta-into-lastlogondate-of/td-p/87760">Want to populate lastLogin field from Okta into LASTLOGONDATE</a></li>
+  <li><a href="https://forums.saviynt.com/t5/identity-governance/okta-oob-connector-questions/td-p/56446">Okta OOB Connector Questions</a></li>
+  <li><a href="https://forums.saviynt.com/t5/identity-governance/okta-groups-are-not-imported-using-okta-connector/td-p/46365">okta groups are not imported using OKTA connector</a></li>
+  <li><a href="https://forums.saviynt.com/t5/identity-governance/okta-user-import-is-not-working-using-okta-connector/td-p/49246">Okta User import is not working using OKTA Connector</a></li>
+  <li><a href="https://forums.saviynt.com/t5/identity-governance/using-okta-as-hr-source/td-p/49240">Using Okta as HR source</a></li>
+  <li><a href="https://forums.saviynt.com/t5/application-access-governance/okta-accounts-and-entitlements-are-not-mapping/td-p/71843">Okta Accounts and Entitlements are not mapping</a></li>
+  <li><a href="https://forums.saviynt.com/t5/identity-governance/error-importing-by-incremental-import/td-p/38217">Error importing by incremental import</a>（差分取込としきい値）</li>
+</ul>
+<h3>Okta 公式・参考</h3>
+<ul>
+  <li><a href="https://developer.okta.com/docs/guides/implement-oauth-for-okta/main/">Implement OAuth for Okta</a> ／ <a href="https://developer.okta.com/docs/guides/api-security/">API Security</a></li>
+  <li><a href="https://help.okta.com/wf/en-us/content/topics/workflows/connector-reference/okta/overviews/scopes.htm">Okta のスコープ一覧（Workflows）</a></li>
+  <li><a href="https://developer.sailpoint.com/discuss/t/things-i-learned-provisioning-directly-to-okta/180547">他社事例：Things I Learned Provisioning Directly To Okta（SailPoint コミュニティ）</a></li>
+</ul>
+</main>
+</body>
+</html>
