@@ -48,6 +48,13 @@
     overflow-x: auto; scrollbar-width: none;
   }
   #bar::-webkit-scrollbar { display: none; }
+  #pdCol { display: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; padding: 6px 10px;
+    background: rgba(29,43,58,.7); border: 3px solid rgba(255,255,255,.9); border-radius: 16px; z-index: 6; }
+  body.pdsel #pdCol { display: flex; }
+  #pdCol .t { color: #fff; font-weight: bold; font-size: 15px; width: 100%; text-align: center; }
+  #pdCol button { width: 44px; height: 44px; border-radius: 10px; border: 3px solid rgba(0,0,0,.35); padding: 0; }
+  #pdCol button.on { border-color: #ffb703; box-shadow: 0 0 0 3px #ffb703; }
   #bar button {
     flex: 0 0 auto; width: 58px; height: 58px; padding: 0; border-radius: 12px;
     border: 3px solid transparent; background: rgba(255,255,255,.18);
@@ -346,6 +353,7 @@
   <button class="pill" id="down">⬇ おりる</button>
 </div>
 <div id="elPanel"></div>
+<div id="pdCol"></div>
 <div id="bar"></div>
 <div id="hot"></div>
 <div id="toast"></div>
@@ -412,6 +420,7 @@
       <li>🚉 「えき」の パレット: ホームドア・かいさつ・きっぷの きかい・ちかてつの かべ・エスカレーターなどを おいたり こわしたり できる。ホームドアは みている ほうが せんろがわ で、でんしゃが となりに とまると ひらく。かいさつは みている ほうへ とおると はいる。じぶんの えきを つくろう</li>
       <li>🚃 けいひんとうほくせん: おおみや（JK47）〜 とうきょう 〜 よこはま 〜 おおふな（JK01）の 47えきを こうかで はしる 10りょう（ぎんいろに スカイブルーの おび）。🗺️ から おおみや・よこはま・おおふなへ いける。ホームの はしの 🛗 エレベーターで じめんと いったり きたり</li>
       <li>👀 よこはま → さくらぎちょう の あいだでは、みぎに 🔵 ブルーライン たかしまちょう えきの いりぐち、ひだりに 🏢 プラウド よこはま さくらぎちょう が みえる（さくらぎちょう → よこはま では はんたい）</li>
+      <li>🎨 ホームドアの いろ: 「えき」の パレットで ホームドアを えらぶと いろの ボタンが でる（しろ×あお・しろ×みどり・しろ×みずいろ・あお・あか・きいろ・ピンク・オレンジ）。おくと その いろ。ならんだ ホームドアを タップすると つながって いる ドアが ぜんぶ その いろに なる</li>
       <li>🕐 ちかてつの ホームと コンコースには はっしゃひょう（つぎの でんしゃ あと ◯びょう）。🌙 よる 9じからは でんしゃが すくなく なって、0じはんの しゅうでんの あとは あさ 5じの しはつまで かいさつが しまる</li>
       <li>🔁 ブルーラインは センターみなみ・センターきた（グリーンラインの となり）まで のびたよ。かいさつの なかの つうろで のりかえ。🚃 しゃりょうきち（🗺️ から）では でんしゃが やすんで いて、👷 を タップすると おしえて くれる</li>
       <li>📢 ちかてつに のると いきさきと ろせんずが でて、「つぎは B17 かんない です。The next station is Kannai.」と おしえて くれる。🎮 うんてんでは ホームドアに あわせて とめないと ドアが あかないよ</li>
@@ -652,6 +661,11 @@ const AR = 16;             // テクスチャの だんの かず
 const LAMP = 15, SNOW = 16, VOLC = 17, PLAT = 18, SIGN = 19, DOOR = 20, DOOR_TOP = 21,
       STAIR_W = 22, STAIR_S = 23, LADDER = 24, RAIL = 25, FUMI = 26, SIGNAL = 27, ROAD = 28, WATER = 29, PTILE = 30, MAGMA = 31, PDAI = 32, ESC_UP = 33, ESC_DN = 34, ELEV = 35, SHELF = 36, AQUA = 37, BWALL = 38, GWALL = 39, PDOOR = 40, GATE = 41, TKM = 42, TRAIN = 200, FLOW_W = 201, FLOW_M = 202, NOZOMI = 203, MMTRAIN = 204, TOKAI = 205, BLTRAIN = 206, GLTRAIN = 207, KTTRAIN = 208;
 const WL = 20;             // うみ・みずうみの みずの たかさ
+// ホームドアの いろ: getM の (m >> 2) & 7。[なまえ, とびらの いろ, おびの いろ, がめんの いろ]
+const PD_COL = [["しろ × あお", 11, 13, "#f4f6f8", "#2c62d0"], ["しろ × みどり", 11, 70, "#f4f6f8", "#00a052"], ["しろ × みずいろ", 11, 94, "#f4f6f8", "#00b2e5"],
+                ["あお", 13, 11, "#2c62d0", "#f4f6f8"], ["あか", 12, 11, "#d83a3a", "#f4f6f8"], ["きいろ", 14, 11, "#f2c230", "#f4f6f8"],
+                ["ピンク", 95, 11, "#ff8fc0", "#f4f6f8"], ["オレンジ", 96, 11, "#ff8a2a", "#f4f6f8"]];
+let pdc = 0;
 const isStair = id => id === STAIR_W || id === STAIR_S || id === ESC_UP || id === ESC_DN;
 const isEsc = id => id === ESC_UP || id === ESC_DN;
 const B = {
@@ -1042,6 +1056,9 @@ tile(93, (x, y) => {
   if (y === 15) return [64, 66, 72];
   return k([206, 210, 216], .95 + rnd() * .05);
 });
+tile(94, () => k([0, 178, 229], .95 + rnd() * .05));
+tile(95, () => k([255, 143, 192], .95 + rnd() * .05));
+tile(96, () => k([255, 138, 42], .95 + rnd() * .05));
 tile(52, (x, y) => (x % 8 === 0 || y % 8 === 0) ? [236, 246, 250] : k([120, 206, 236], .95 + rnd() * .06));
 // どうぶつ・かんばん・はなびら
 tile(64, (x, y) => { const yy = y + ((x >> 2) & 1) * 2; return (x % 4 === 0 || yy % 5 === 0) ? k([246, 222, 160], .95 + rnd() * .05) : k([176, 110, 52], .9 + rnd() * .12); });
@@ -1413,9 +1430,9 @@ function buildChunk(c) {
       else if (id === PDOOR) {         // ホームドア: はしらと したの レール（とびらは うごくので drawPdoors で かく）
         const m = getM(x, y, z), f = m & 3;
         boxFaces(o, x, y, z, bs[0], () => 11, 1); boxFaces(o, x, y, z, bs[1], () => 11, 1);
-        for (const bx of bs.slice(0, 2)) boxFaces(o, x, y, z, { min: [bx.min[0], 1.18, bx.min[2]], max: [bx.max[0], 1.3, bx.max[2]] }, () => (m & 4) ? 70 : 13, 1);
+        for (const bx of bs.slice(0, 2)) boxFaces(o, x, y, z, { min: [bx.min[0], 1.18, bx.min[2]], max: [bx.max[0], 1.3, bx.max[2]] }, () => PD_COL[(m >> 2) & 7][2], 1);
         boxFaces(o, x, y, z, mkBox(rotRect([.08, .74, .92, .86], f), 0, .03), () => 47, 1);
-        c.pd.push([x, y, z, f, m & 4]);
+        c.pd.push([x, y, z, f, (m >> 2) & 7]);
       }
       else if (id === GATE) {          // かいさつ: はこ・くろい うえ・みどりの IC の ところ
         const f = getM(x, y, z) & 3;
@@ -2552,7 +2569,7 @@ function ktCells(L) {
       if (inP && Math.abs(dv) <= 2) SU(st, u, Y, v, PLAT);
       SU(st, u, Y + 5, v, dv === 0 && (u - st.a) % 6 === 3 ? LAMP : 11);      // やね
     }
-    for (const sd of [-1, 1]) for (let u = st.a; u <= st.b; u++) SU(st, u, Y + 1, st.c + sd * 2, PDOOR, st.ax === "x" ? dirToF(0, sd) : dirToF(sd, 0));
+    for (const sd of [-1, 1]) for (let u = st.a; u <= st.b; u++) SU(st, u, Y + 1, st.c + sd * 2, PDOOR, (st.ax === "x" ? dirToF(0, sd) : dirToF(sd, 0)) | 8);
     for (let u = st.a + 4; u <= st.b - 2; u += 8) for (let y = Y + 1; y <= Y + 4; y++) SU(st, u, y, st.c, y === Y + 2 && (u - st.a) % 16 === 4 ? SIGN : 11);
     // エレベーター（じめん ⇔ ホーム）
     const eu = st.s > 0 ? st.a - 1 : st.b + 1, [ex, ez] = st.ax === "x" ? [eu, st.c] : [st.c, eu], g = heightAt(ex, ez);
@@ -2743,8 +2760,8 @@ function drawPdoors(o, cam) {
       const L2 = lightAt(x, y, z), lt = [L2[0], Math.max(L2[1], .35)];
       for (const [a0, a1] of [[.08, .08 + w], [.92 - w, .92]]) {
         const r = rotRect([a0, .77, a1, .83], f), c0 = [x + (r[0] + r[2]) / 2, z + (r[1] + r[3]) / 2], h = [(r[2] - r[0]) / 2, (r[3] - r[1]) / 2];
-        rbox(o, [c0[0], y + .66, c0[1]], GAX, [h[0], .6, h[1]], 11, lt);
-        rbox(o, [c0[0], y + .78, c0[1]], GAX, [h[0] + .004, .06, h[1] + .012], g ? 70 : 13, lt);
+        rbox(o, [c0[0], y + .66, c0[1]], GAX, [h[0], .6, h[1]], PD_COL[g][1], lt);
+        rbox(o, [c0[0], y + .78, c0[1]], GAX, [h[0] + .004, .06, h[1] + .012], PD_COL[g][2], lt);
         rbox(o, [c0[0], y + 1.06, c0[1]], GAX, [Math.max(0, h[0] - .04) || .001, .14, h[1] + .006], 10, lt);
       }
     }
@@ -3698,6 +3715,7 @@ function act(cx, cy, m) {
   if (h.id === SHELF && m !== "break") { openShelf(); return; }
   if (h.id === AQUA && m !== "break") { openAqua(); return; }
   if (h.id === TKM && m !== "break") { openIc(); return; }
+  if (h.id === PDOOR && m !== "break" && sel === PDOOR) { paintPdRow(h.x, h.y, h.z); return; }
   if (h.door) {
     const by = doorBottom(h);
     if (m === "break") {
@@ -3787,7 +3805,7 @@ function act(cx, cy, m) {
   }
   if (item === PDOOR || item === GATE) {
     if (overlapsPlayer({ min: [tx, ty, tz], max: [tx + 1, ty + 1, tz + 1] })) { sfx.buzz(); toast("じぶんの いる ところには おけないよ"); return; }
-    const f = camBasis().f; setB(tx, ty, tz, item, dirToF(f[0], f[2])); sfx.pop(item === GATE ? 520 : 420);
+    const f = camBasis().f; setB(tx, ty, tz, item, dirToF(f[0], f[2]) | (item === PDOOR ? pdc << 2 : 0)); sfx.pop(item === GATE ? 520 : 420);
     if (item === PDOOR && !EL.pdh) { EL.pdh = true; toast("🚪 ホームドアを おいたよ！ みている ほうが せんろがわ。でんしゃが となりに とまると ひらくよ"); }
     if (item === GATE && !EL.gth) { EL.gth = true; toast("🎫 かいさつを おいたよ！ みている ほうへ とおると はいる（ピッ）、ぎゃくに とおると でる"); }
     return;
@@ -4236,7 +4254,26 @@ function nextCat() {
   if (!CATS[cat].items.includes(sel)) select(CATS[cat].items[0]);
   toast(CATS[cat].e + " " + CATS[cat].n);
 }
-function markSel() { for (const b of bar.querySelectorAll("button[data-id]")) b.classList.toggle("on", +b.dataset.id === sel); }
+function paintPdRow(x, y, z) {     // つながった ホームドアを ぜんぶ えらんだ いろに
+  const f = getM(x, y, z) & 3, [dx, dz] = DV[(f + 1) % 4];
+  let n = 0;
+  for (const sg of [1, -1]) for (let k = sg > 0 ? 0 : 1; k < 80; k++) {
+    const X = x + dx * k * sg, Z = z + dz * k * sg;
+    if (get(X, y, Z) !== PDOOR || (getM(X, y, Z) & 3) !== f) break;
+    setB(X, y, Z, PDOOR, f | (pdc << 2)); n++;
+  }
+  sfx.pop(700); toast("🎨 ホームドア " + n + "まいを「" + PD_COL[pdc][0] + "」に したよ");
+}
+function renderPdCol() {
+  const el = document.getElementById("pdCol");
+  el.innerHTML = '<span class="t">🎨 ホームドアの いろ</span>' + PD_COL.map((c, i) => '<button data-pc="' + i + '" class="' + (i === pdc ? "on" : "") + '" aria-label="' + c[0] + '" style="background:linear-gradient(' + c[3] + ' 0 45%,' + c[4] + ' 45% 62%,' + c[3] + ' 62%)"></button>').join("");
+  el.querySelectorAll("[data-pc]").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation(); pdc = +b.dataset.pc; try { zk.pdc = pdc; saveSoon(); } catch (er) {}
+    renderPdCol(); sfx.pop(600); toast("🎨 " + PD_COL[pdc][0] + "（おくと この いろ。ならんだ ホームドアを タップすると ぜんぶ ぬりかえ）");
+  }));
+}
+function markSel() {
+  document.body.classList.toggle("pdsel", sel === PDOOR); if (sel === PDOOR) renderPdCol(); for (const b of bar.querySelectorAll("button[data-id]")) b.classList.toggle("on", +b.dataset.id === sel); }
 function select(id) {
   if (!B[id]) return;
   sel = id; markSel();
@@ -9122,7 +9159,7 @@ if (savedZk) {
   if (Array.isArray(savedZk.big) && savedZk.big.length === 2) zk.big = [Math.max(0, Math.min(7, savedZk.big[0] | 0)), Math.max(0, savedZk.big[1] | 0)];
   zk.tourB = Math.max(0, savedZk.tourB | 0); zk.tourW = Math.max(0, savedZk.tourW | 0); zk.mail = typeof savedZk.mail === "string" ? savedZk.mail : "";
   if (Array.isArray(savedZk.rep) && savedZk.rep.length === 2) zk.rep = [Math.max(0, Math.min(4, savedZk.rep[0] | 0)), Math.max(0, Math.min(3, savedZk.rep[1] | 0))];
-  zk.bw = Math.max(0, savedZk.bw | 0); zk.bt = Array.isArray(savedZk.bt) ? [0, 1, 2].map(i => Math.max(0, +savedZk.bt[i] || 0)) : [Math.max(0, +savedZk.bt || 0), 0, 0]; zk.sv = (savedZk.sv | 0) & 268435455; zk.hb = Math.max(0, savedZk.hb | 0); zk.kob = Math.max(0, savedZk.kob | 0); zk.evh = Math.max(0, savedZk.evh | 0); zk.bal = savedZk.bal >= 0 && savedZk.bal <= 3 ? savedZk.bal | 0 : -1; zk.ic = typeof savedZk.ic === "number" ? Math.max(0, Math.min(20000, savedZk.ic | 0)) : 1000; zk.coin = Math.max(0, savedZk.coin | 0); zk.icIn = typeof savedZk.icIn === "string" ? savedZk.icIn : null; zk.icG = typeof savedZk.icG === "string" ? savedZk.icG : "";
+  zk.bw = Math.max(0, savedZk.bw | 0); zk.bt = Array.isArray(savedZk.bt) ? [0, 1, 2].map(i => Math.max(0, +savedZk.bt[i] || 0)) : [Math.max(0, +savedZk.bt || 0), 0, 0]; zk.sv = (savedZk.sv | 0) & 268435455; zk.hb = Math.max(0, savedZk.hb | 0); zk.kob = Math.max(0, savedZk.kob | 0); zk.evh = Math.max(0, savedZk.evh | 0); zk.bal = savedZk.bal >= 0 && savedZk.bal <= 3 ? savedZk.bal | 0 : -1; zk.ic = typeof savedZk.ic === "number" ? Math.max(0, Math.min(20000, savedZk.ic | 0)) : 1000; zk.coin = Math.max(0, savedZk.coin | 0); zk.icIn = typeof savedZk.icIn === "string" ? savedZk.icIn : null; zk.icG = typeof savedZk.icG === "string" ? savedZk.icG : ""; pdc = Math.max(0, Math.min(7, savedZk.pdc | 0)); zk.pdc = pdc;
   if (Array.isArray(savedZk.fb)) zk.fb = [0, 1, 2, 3, 4, 5, 6, 7].map(i => Math.max(0, savedZk.fb[i] | 0)); zk.rwin = Math.max(0, savedZk.rwin | 0);
   zk.fest = Math.max(0, savedZk.fest | 0); zk.cookN = Math.max(0, savedZk.cookN | 0); zk.days = Math.max(0, savedZk.days | 0);
   if (savedZk.st && typeof savedZk.st.d === "string") zk.st = { d: savedZk.st.d, s: (savedZk.st.s | 0) & 31 }; zk.gat = Math.max(0, savedZk.gat | 0); zk.tr = (savedZk.tr | 0) & 255;
