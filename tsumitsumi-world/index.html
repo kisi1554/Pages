@@ -9590,15 +9590,31 @@ const egHas = i => i < EG_W.length ? zk.eg.includes(i) : zk.egm.includes(i);
 const egMini = document.getElementById("egMini");
 let egMiniT = 0, egVoice = null;
 function egWordHtml(q) { return q.w.slice(0, q.hi) + "<b>" + q.w[q.hi] + "</b>" + q.w.slice(q.hi + 1); }
-function egSpeak(text, rate) {
+let egHushAt = -1e9, egKeep = [], egUnlocked = false;
+function egPickVoice() {
+  if (egVoice) return egVoice;
+  try { const vs = speechSynthesis.getVoices(), en = vs.filter(v => /^en/i.test(v.lang)); egVoice = en.find(v => /^en[-_]US/i.test(v.lang) && v.localService) || en.find(v => /^en[-_]US/i.test(v.lang)) || en.find(v => v.localService) || en[0] || null; } catch (e) {}
+  return egVoice;
+}
+function egSpeak(text, rate) {          // えいごの こえ（とめた ちょくごは すこし まって よむ: すぐ よむと きえる ブラウザが ある）
   if (!soundOn || !window.speechSynthesis) return;
   try {
-    if (!egVoice) { const vs = speechSynthesis.getVoices(); egVoice = vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; }
-    const u = new SpeechSynthesisUtterance(text); u.lang = egVoice ? egVoice.lang : "en-US"; if (egVoice) u.voice = egVoice; u.rate = rate || .8; u.pitch = 1.05;
-    speechSynthesis.speak(u);
+    const v = egPickVoice(), u = new SpeechSynthesisUtterance(text);
+    u.lang = v ? v.lang.replace("_", "-") : "en-US"; if (v) u.voice = v; u.rate = rate || .8; u.pitch = 1.05;
+    egKeep.push(u); if (egKeep.length > 12) egKeep.shift();          // とちゅうで きえないように もっておく
+    u.onend = u.onerror = () => { const k = egKeep.indexOf(u); if (k >= 0) egKeep.splice(k, 1); };
+    const go = () => { try { if (speechSynthesis.paused) speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) {} };
+    const wait = egHushAt + 120 - performance.now();
+    if (wait > 0) setTimeout(go, wait); else go();
   } catch (e) {}
 }
-const egHush = () => { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} };
+const egHush = () => { try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); egHushAt = performance.now(); } } catch (e) {} };
+// iPhone・iPad は さいしょの こえを タップの なかで ださないと ずっと なりません
+function egUnlock() {
+  if (egUnlocked || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "en-US"; speechSynthesis.speak(u); egUnlocked = true; egPickVoice(); } catch (e) {}
+}
+["touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, egUnlock, { capture: true, passive: true }));
 try { if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { egVoice = null; }; } catch (e) {}
 function egPhon(q) { egHush(); egSpeak(q.L.toUpperCase() + ".", .8); egSpeak(q.ph[0] + ", " + q.ph[0] + ".", .7); egSpeak(q.w, .75); }
 // カードの え（10 × 10 まい）
