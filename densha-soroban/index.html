@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>でんしゃそろばん</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{font-family:"Hiragino Maru Gothic ProN","BIZ UDPGothic","Kosugi Maru","Meiryo",sans-serif;
+  background:linear-gradient(#9fdcff 0%,#dff4ff 58%,#9ed97f 58%,#7cc65d 100%);color:#333;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:1.2vh 3vw 0}
+.title{font-size:clamp(18px,2.8vw,30px);font-weight:900;color:#1a5d8f;letter-spacing:.05em}
+.title small{font-size:.65em;background:#1a5d8f;color:#fff;border-radius:1em;padding:.1em .7em;margin-left:.5em;vertical-align:middle}
+.hr{display:flex;align-items:center;gap:2vw}
+#snd{font-size:clamp(22px,3vw,34px);background:#fff;border:3px solid #1a5d8f;border-radius:50%;width:2em;height:2em;cursor:pointer;touch-action:manipulation}
+.stars{font-size:clamp(20px,3.2vw,34px);font-weight:900;color:#e89a00;text-shadow:0 2px 0 #fff}
+#qbox{text-align:center;padding:.5vh 2vw 0}
+#question{font-size:clamp(34px,6.4vw,74px);font-weight:900;color:#223;text-shadow:0 3px 0 #fff}
+#question .num{color:#e8452c;font-size:1.35em;display:inline-block;min-width:.7em}
+#hint{font-size:clamp(16px,2.4vw,26px);color:#1a5d8f;font-weight:bold;min-height:1.4em}
+#track{position:relative;flex:1;overflow:hidden}
+.rail{position:absolute;left:0;right:0;pointer-events:none}
+.rail .bar{position:absolute;left:0;right:0;height:8px;background:#8a8f99;border-top:2px solid #c9ced6;border-radius:2px}
+.rail .sleepers{position:absolute;left:0;right:0;height:18px;
+  background:repeating-linear-gradient(90deg,#8b5a2b 0 16px,transparent 16px 38px)}
+#station{position:absolute;pointer-events:none;z-index:1}
+#station .roof{position:absolute;left:-14%;right:-14%;top:0;height:18%;background:#e8452c;border-radius:12px 12px 4px 4px;box-shadow:0 4px 0 #b52f1c}
+#station .body{position:absolute;left:0;right:0;top:16%;bottom:0;background:linear-gradient(#ffe24a,#ffcc00);border:4px solid #e0a800;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font-weight:900;color:#7a4b00;letter-spacing:.2em}
+.car{position:absolute;left:0;top:0;z-index:3;cursor:grab;transition:transform .22s ease-out,opacity .5s;touch-action:none}
+.car:active{cursor:grabbing}
+.car .bd{position:absolute;left:0;right:0;top:0;bottom:14%;border-radius:10px;border:3px solid rgba(0,0,0,.25);overflow:hidden}
+.car.normal .bd{background:linear-gradient(#f4fbff 0 62%,#2e9e5b 62% 74%,#f4fbff 74%)}
+.car.express .bd{background:linear-gradient(#fff 0 60%,#e8452c 60% 72%,#fff 72%);border-radius:62% 12px 12px 22% / 85% 12px 12px 30%}
+.car .wins{position:absolute;top:16%;height:32%;display:flex;gap:6%}
+.car.normal .wins{left:12%;right:12%}
+.car.express .wins{left:24%;right:6%;gap:3%}
+.car .wins i{flex:1;background:#5ab4e8;border-radius:5px;border:2px solid #2d7fb0}
+.car .badge{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);width:34%;aspect-ratio:1;max-width:44px;border-radius:50%;
+  background:#fff;border:3px solid #333;display:flex;align-items:center;justify-content:center;font-weight:900;color:#333}
+.car.express .badge{left:58%;width:18%;border-color:#e8452c;color:#e8452c}
+.car.express .light{position:absolute;left:9%;top:58%;width:7%;aspect-ratio:1;border-radius:50%;background:#fff6a0;border:2px solid #d4a800}
+.car .wh{position:absolute;bottom:0;width:20%;max-width:30px;aspect-ratio:1;border-radius:50%;background:radial-gradient(#bbb 0 25%,#333 30%);}
+.car .cp{position:absolute;bottom:22%;width:9%;height:10%;background:#555;border-radius:3px}
+.car .cp.l{left:-6%}.car .cp.r{right:-6%}
+.car.on .bd{box-shadow:0 0 0 4px #ffd400}
+#bubble{position:absolute;left:50%;top:4%;transform:translate(-50%,0) scale(.6);opacity:0;z-index:5;pointer-events:none;
+  font-size:clamp(28px,5vw,60px);font-weight:900;color:#e8452c;background:#fff;border:5px solid #e8452c;border-radius:2em;padding:.1em .8em;
+  transition:transform .2s,opacity .2s;white-space:nowrap}
+#bubble.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#bubble.good{color:#fff;background:#ff8a00;border-color:#fff}
+footer{display:flex;align-items:center;justify-content:space-between;gap:2vw;padding:0 3vw 1.5vh}
+#now{white-space:nowrap;font-size:clamp(22px,3.4vw,40px);font-weight:900;background:#fff;border-radius:1em;padding:.15em .8em;box-shadow:0 4px 0 rgba(0,0,0,.15)}
+#now b{color:#e8452c}
+.legend{text-align:center;font-size:clamp(13px,1.7vw,20px);font-weight:bold;color:#235}
+#go{white-space:nowrap;font-family:inherit;font-size:clamp(24px,3.8vw,44px);font-weight:900;color:#fff;background:#2e9e5b;border:none;border-radius:1em;
+  padding:.2em 1em;box-shadow:0 6px 0 #1d6b3c;cursor:pointer;touch-action:manipulation}
+#go:active{transform:translateY(4px);box-shadow:0 2px 0 #1d6b3c}
+#rotate{display:none;position:fixed;inset:0;z-index:9;background:rgba(26,93,143,.93);color:#fff;font-size:7vw;font-weight:900;
+  align-items:center;justify-content:center;text-align:center;line-height:1.6}
+@media (orientation:portrait){#rotate.need{display:flex}}
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+<header>
+  <div class="title">でんしゃそろばん<small>ステージ1 れんけつ</small></div>
+  <div class="hr"><div class="stars">★ <span id="stars">0</span></div><button id="snd" aria-label="おと オン／オフ">🔊</button></div>
+</header>
+<div id="qbox">
+  <div id="question"></div>
+  <div id="hint"></div>
+</div>
+<div id="track">
+  <div class="rail" id="rail"><div class="sleepers"></div><div class="bar"></div></div>
+  <div id="station"><div class="roof"></div><div class="body">えき</div></div>
+  <div id="bubble"></div>
+</div>
+<footer>
+  <div id="now">いま <b id="count">0</b> りょう</div>
+  <div class="legend">ふつう ＝ 1りょう<br>とっきゅう ＝ 5りょうぶん</div>
+  <button id="go">しゅっぱつ！</button>
+</footer>
+<div id="rotate" class="need">タブレットを<br>よこに してね<br><span style="font-size:.6em">（タップで とじる）</span></div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const track = $('track');
+
+/* ===== 音（Web Audio API） ===== */
+let ac = null, noise = null, soundOn = true;
+try{ soundOn = localStorage.getItem('denshaSorobanSound') !== 'off'; }catch(e){}
+function ensureAudio(){
+  if(!soundOn) return;
+  if(!ac){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ac = new AC(); }
+  if(ac.state === 'suspended') ac.resume();
+}
+function noiseBuf(){
+  if(noise) return noise;
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noise.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  return noise;
+}
+function tone(type, f1, f2, t, dur, vol){
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f1, t);
+  if(f2) o.frequency.exponentialRampToValueAtTime(f2, t+dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur+0.02);
+}
+function burst(t, dur, vol, ftype, freq, q){
+  const s = ac.createBufferSource(); s.buffer = noiseBuf();
+  const f = ac.createBiquadFilter(); f.type = ftype; f.frequency.value = freq; f.Q.value = q || 1;
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+  s.connect(f).connect(g).connect(ac.destination); s.start(t, Math.random()*0.5); s.stop(t+dur+0.02);
+}
+const sfx = {
+  gachan(){ if(!ac || !soundOn) return; const t = ac.currentTime;
+    tone('triangle',160,55,t,0.16,0.6);
+    burst(t,0.12,0.7,'bandpass',2200,3);
+    burst(t+0.07,0.16,0.5,'bandpass',3300,4);
+    tone('square',880,null,t+0.07,0.07,0.05); tone('square',1320,null,t+0.07,0.09,0.04);
+  },
+  detach(){ if(!ac || !soundOn) return; const t = ac.currentTime;
+    burst(t,0.05,0.35,'highpass',3000); tone('triangle',520,300,t,0.08,0.25);
+  },
+  bell(dur){ if(!ac || !soundOn) return; const t = ac.currentTime;
+    const g = ac.createGain(); g.gain.value = 0.06;
+    const lfo = ac.createOscillator(), lg = ac.createGain();
+    lfo.type = 'square'; lfo.frequency.value = 24; lg.gain.value = 0.06;
+    lfo.connect(lg).connect(g.gain);
+    const m = ac.createGain(); m.gain.setValueAtTime(1,t); m.gain.setValueAtTime(1,t+dur-0.15); m.gain.linearRampToValueAtTime(0,t+dur);
+    [2100,2960,4200].forEach((f,i)=>{ const o = ac.createOscillator(); o.frequency.value = f;
+      const og = ac.createGain(); og.gain.value = [1,.6,.25][i]; o.connect(og).connect(g); o.start(t); o.stop(t+dur); });
+    g.connect(m).connect(ac.destination); lfo.start(t); lfo.stop(t+dur);
+  },
+  whistle(){ if(!ac || !soundOn) return; const t = ac.currentTime;
+    [740,932].forEach(f=>{ const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.08,t+0.05); g.gain.setValueAtTime(0.08,t+0.45); g.gain.linearRampToValueAtTime(0,t+0.6);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+0.62); });
+  },
+  run(){ if(!ac || !soundOn) return; let t = ac.currentTime + 0.1, gap = 0.55;
+    for(let k=0;k<6;k++){ // ガタン ゴトン
+      burst(t,0.09,0.55,'lowpass',350); tone('sine',90,60,t,0.08,0.3);
+      burst(t+0.13,0.09,0.45,'lowpass',280); tone('sine',80,55,t+0.13,0.08,0.25);
+      t += gap; gap *= 0.82;
+    }
+  },
+  ok(){ if(!ac || !soundOn) return; const t = ac.currentTime; [523,659,784,1047].forEach((f,i)=>tone('triangle',f,null,t+i*0.09,0.25,0.18)); },
+  boo(){ if(!ac || !soundOn) return; const t = ac.currentTime; tone('triangle',330,null,t,0.2,0.25); tone('triangle',247,null,t+0.2,0.3,0.25); }
+};
+
+/* ===== 車両 ===== */
+function makeCar(kind){
+  const el = document.createElement('div');
+  el.className = 'car ' + kind;
+  const nw = kind === 'express' ? 5 : 2;
+  el.innerHTML = '<div class="bd"><div class="wins">' + '<i></i>'.repeat(nw) + '</div>'
+    + (kind==='express' ? '<div class="light"></div>' : '')
+    + '<div class="badge">' + (kind==='express'?5:1) + '</div></div>'
+    + '<div class="cp l"></div><div class="cp r"></div>'
+    + (kind==='express'
+       ? '<div class="wh" style="left:22%"></div><div class="wh" style="left:46%"></div><div class="wh" style="right:6%"></div>'
+       : '<div class="wh" style="left:8%"></div><div class="wh" style="right:8%"></div>');
+  track.appendChild(el);
+  return el;
+}
+const express = makeCar('express');
+const normals = [0,1,2,3].map(()=>makeCar('normal')); // 0 = えきに いちばん ちかい
+
+/* ===== 状態 ===== */
+let ones = 0, five = false, target = 3, prev = -1, busy = false, stars = 0;
+try{ stars = parseInt(localStorage.getItem('denshaSorobanStars'),10) || 0; }catch(e){}
+$('stars').textContent = stars;
+let drag = null, chk = null, L = {};
+const total = () => ones + (five ? 5 : 0);
+
+function layout(){
+  const W = track.clientWidth, H = track.clientHeight;
+  const S = Math.max(64, W*0.09);
+  const sL = (W - S)/2, sR = sL + S;
+  const c = Math.min(sL/5.6, H*0.6);
+  const g = c*0.12, G = c*1.1, e = c*2.4, G2 = c*1.3, h = c*0.85;
+  const railY = H*0.74;
+  L = {W,H,S,sL,sR,c,g,G,e,G2,h,railY};
+  const rail = $('rail'); rail.style.top = railY + 'px';
+  rail.querySelector('.bar').style.top = '0px';
+  rail.querySelector('.sleepers').style.top = '4px';
+  const st = $('station');
+  Object.assign(st.style,{left:sL+'px',width:S+'px',top:(railY-h*1.9)+'px',height:(h*1.9+20)+'px',fontSize:Math.min(S*0.42,h*0.5,44)+'px'});
+  normals.forEach(el=>size(el,c,h));
+  size(express,e,h);
+  const bs = Math.max(14, c*0.26) + 'px';
+  document.querySelectorAll('.badge').forEach(b=>b.style.fontSize = bs);
+  render();
+}
+function size(el,w,h){ Object.assign(el.style,{width:w+'px',height:h+'px',top:(L.railY-h)+'px'}); }
+function nx(i, att){ return L.sR + L.g + (att?0:L.G) + i*(L.c+L.g); }
+function ex(att){ return L.sL - L.g - L.e - (att?0:L.G2); }
+
+function render(off){
+  normals.forEach((el,i)=>{
+    const d = off && off.n && off.n.includes(i) ? off.dx : 0;
+    el.style.transform = `translateX(${nx(i, i<ones)+d}px)`;
+    el.classList.toggle('on', i<ones);
+  });
+  const d = off && off.x ? off.dx : 0;
+  express.style.transform = `translateX(${ex(five)+d}px)`;
+  express.classList.toggle('on', five);
+  $('count').textContent = total();
+}
+
+/* ===== ドラッグ ===== */
+function grab(ev, kind, i){
+  ev.preventDefault();
+  ensureAudio();
+  if(busy || drag) return;
+  let group, min, max, range;
+  if(kind==='n'){
+    if(i >= ones){ group = range_(ones,i); min = -L.G; max = 0; }
+    else { group = range_(i,ones-1); min = 0; max = L.G; }
+    range = L.G;
+  } else {
+    if(!five){ min = 0; max = L.G2; } else { min = -L.G2; max = 0; }
+    range = L.G2;
+  }
+  drag = {kind,i,group,min,max,range,x0:ev.clientX,dx:0,moved:false,id:ev.pointerId,el:ev.currentTarget};
+  try{ ev.currentTarget.setPointerCapture(ev.pointerId); }catch(e){}
+  els(drag).forEach(el=>el.style.transition='none');
+}
+function range_(a,b){ const r=[]; for(let k=a;k<=b;k++) r.push(k); return r; }
+function els(d){ return d.kind==='n' ? d.group.map(k=>normals[k]) : [express]; }
+function move(ev){
+  if(!drag || ev.pointerId !== drag.id) return;
+  const raw = ev.clientX - drag.x0;
+  if(Math.abs(raw) > 8) drag.moved = true;
+  drag.dx = Math.max(drag.min, Math.min(drag.max, raw));
+  render(drag.kind==='n' ? {n:drag.group,dx:drag.dx} : {x:true,dx:drag.dx});
+}
+function release(ev){
+  if(!drag || ev.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  els(d).forEach(el=>el.style.transition='');
+  const passed = Math.abs(d.dx) > d.range*0.35;
+  const toggle = !d.moved || passed;
+  if(toggle){
+    if(d.kind==='n') setOnes(d.i >= ones ? d.i+1 : d.i);
+    else setFive(!five);
+  } else render();
+}
+normals.forEach((el,i)=>el.addEventListener('pointerdown',e=>grab(e,'n',i)));
+express.addEventListener('pointerdown',e=>grab(e,'x'));
+window.addEventListener('pointermove',move);
+window.addEventListener('pointerup',release);
+window.addEventListener('pointercancel',release);
+
+function setOnes(n){
+  if(n === ones){ render(); return; }
+  n > ones ? (sfx.gachan(), pop('ガチャン！')) : sfx.detach();
+  ones = n; render(); changed();
+}
+function setFive(v){
+  v ? (sfx.gachan(), pop('ガチャン！')) : sfx.detach();
+  five = v; render(); changed();
+}
+
+/* ===== もんだい ===== */
+let popT = null;
+function pop(text, good, ms){
+  const b = $('bubble'); b.textContent = text; b.classList.toggle('good', !!good); b.classList.add('show');
+  clearTimeout(popT); popT = setTimeout(()=>b.classList.remove('show'), ms || 600);
+}
+function newQuestion(){
+  let n; do { n = Math.floor(Math.random()*10); } while(n === prev);
+  prev = target = n;
+  $('question').innerHTML = n === 0
+    ? '<span class="num">0</span>りょう で しゅっぱつ！'
+    : `<span class="num">${n}</span>りょう つなげてね`;
+  $('hint').textContent = n === 0 ? 'なにも つなげないで「しゅっぱつ！」を おしてね'
+    : n >= 5 ? 'ヒント：とっきゅうは 5りょうぶん だよ' : '';
+}
+function changed(){
+  clearTimeout(chk);
+  if(target > 0 && total() === target){
+    chk = setTimeout(()=>{ if(!busy && !drag && total() === target) success(); }, 600);
+  }
+}
+$('go').addEventListener('click',()=>{
+  ensureAudio();
+  if(busy) return;
+  const diff = target - total();
+  if(diff === 0) return success();
+  sfx.boo();
+  pop(diff > 0 ? `あと ${diff}りょう つなげてね` : `${-diff}りょう おおいよ`, false, 1600);
+});
+
+function success(){
+  busy = true; clearTimeout(chk);
+  stars++; $('stars').textContent = stars;
+  try{ localStorage.setItem('denshaSorobanStars', String(stars)); }catch(e){}
+  sfx.ok();
+  pop('せいかい！', true, 1500);
+  setTimeout(()=>sfx.bell(1.5), 250);
+  setTimeout(depart, 1800);
+}
+function depart(){
+  sfx.whistle(); setTimeout(()=>sfx.run(), 300);
+  const moving = normals.filter((_,i)=>i<ones).concat(five ? [express] : []);
+  const shift = L.W + L.e + 40;
+  moving.forEach(el=>{
+    el.style.transition = 'transform 2.2s cubic-bezier(.55,0,.85,.55)';
+    const m = /translateX\(([-\d.]+)px\)/.exec(el.style.transform);
+    el.style.transform = `translateX(${(m ? +m[1] : 0) + shift}px)`;
+  });
+  setTimeout(()=>{
+    ones = 0; five = false;
+    const all = normals.concat([express]);
+    all.forEach(el=>{ el.style.transition = 'none'; el.style.opacity = 0; });
+    render(); void track.offsetWidth;
+    all.forEach(el=>{ el.style.transition = 'opacity .5s'; el.style.opacity = 1; });
+    setTimeout(()=>all.forEach(el=>el.style.transition=''), 550);
+    newQuestion(); busy = false;
+  }, moving.length ? 2300 : 1200);
+}
+
+function showSnd(){ $('snd').textContent = soundOn ? '🔊' : '🔇'; }
+showSnd();
+$('snd').addEventListener('click',()=>{
+  soundOn = !soundOn; showSnd();
+  try{ localStorage.setItem('denshaSorobanSound', soundOn ? 'on' : 'off'); }catch(e){}
+  if(soundOn){ ensureAudio(); } else if(ac){ ac.suspend(); }
+});
+$('rotate').addEventListener('pointerdown',()=>$('rotate').classList.remove('need'));
+window.addEventListener('resize', layout);
+document.addEventListener('contextmenu', e=>e.preventDefault());
+newQuestion();
+const all0 = normals.concat([express]);
+all0.forEach(el=>el.style.transition='none');
+layout(); void track.offsetWidth;
+all0.forEach(el=>el.style.transition='');
+})();
+</script>
+</body>
+</html>
