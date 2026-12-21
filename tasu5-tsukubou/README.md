@@ -19,6 +19,7 @@
 
 ## メモ
 
+- つくぼう（ツクツクボウシ）の絵は「つくぼうと おしゃべり」（`tsukutsuku-talk/`）と同じデザイン。声も同じ高さ（pitch 1.7）
 - 声はブラウザの読み上げ（speechSynthesis, ja-JP）。効果音は WebAudio の合成音
 - 保存（localStorage）: `tasu5pref`（設定）、`tasu5total`（あつめた ほしの合計）、`tasu5best`（全問1回目正解のときの最短秒）
 - iPhone / iPad で声が出ないときは、消音モードを解除して音量を上げる
