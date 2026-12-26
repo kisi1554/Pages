@@ -1,0 +1,731 @@
+/* まんが本棚: 本棚（IndexedDB）と、よむ画面 */
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (cls, text, fn) => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", fn); return b; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /* ---------- 保存 ----------
+   * 本のデータ → IndexedDB（books: 情報と表紙 / files: PDFそのもの）
+   * 読んだ場所・しおり・設定 → localStorage（画面を閉じる瞬間でも確実に書ける） */
+  const KEY = "manga-hondana-v1";
+  const save = { prog: {}, set: { layout: "auto", turn: "slide", look: "std", guide: false } };
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    Object.assign(save.prog, s.prog); Object.assign(save.set, s.set);
+  } catch (e) { /* 読めなければ初期値 */ }
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* 保存できなくても読める */ } };
+  const prog = id => save.prog[id] || (save.prog[id] = { p: 0, t: 0, marks: [], shift: 0, dir: "rtl", done: false });
+
+  let dbp = null;
+  const tempFiles = new Map(), tempBooks = new Map();   // 端末に保存できなかった本（この画面を閉じるまで）
+  function db() {
+    if (!dbp) {
+      dbp = new Promise((ok, ng) => {
+        const r = indexedDB.open("manga-hondana", 1);
+        r.onupgradeneeded = () => { r.result.createObjectStore("books", { keyPath: "id" }); r.result.createObjectStore("files"); };
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => ng(r.error);
+      });
+      dbp.catch(() => { dbp = null; });
+    }
+    return dbp;
+  }
+  async function tx(names, mode, fn) {
+    const d = await db();
+    return new Promise((ok, ng) => {
+      const t = d.transaction(names, mode), r = fn(t);
+      t.oncomplete = () => ok(r && r.result);
+      t.onerror = t.onabort = () => ng(t.error || new Error("保存に失敗しました"));
+    });
+  }
+  const allBooks = async () => {
+    const list = await tx(["books"], "readonly", t => t.objectStore("books").getAll()).catch(() => []);
+    return list.concat([...tempBooks.values()]);
+  };
+  const getFile = id => tempFiles.has(id) ? Promise.resolve(tempFiles.get(id))
+    : tx(["files"], "readonly", t => t.objectStore("files").get(id));
+  const putBook = b => tempBooks.has(b.id) ? Promise.resolve(tempBooks.set(b.id, b))
+    : tx(["books"], "readwrite", t => t.objectStore("books").put(b));
+
+  let toastT;
+  function toast(msg, ms) {
+    $("toast").textContent = msg; $("toast").classList.add("show");
+    clearTimeout(toastT);
+    if (ms !== 0) toastT = setTimeout(() => $("toast").classList.remove("show"), ms || 3200);
+  }
+
+  /* ---------- シート（下から出るパネル） ---------- */
+  let sheetBack = null, sheetOff = null;
+  function sheet(title, build) {
+    closeSheet();
+    sheetBack = document.activeElement;
+    $("sheet-h").textContent = title;
+    $("sheet-b").replaceChildren();
+    $("sheet").hidden = $("shade").hidden = false;
+    $("sheet-b").scrollTop = 0;
+    sheetOff = build($("sheet-b")) || null;
+    $("sheet-x").focus({ preventScroll: true });
+  }
+  function closeSheet() {
+    if ($("sheet").hidden) return;
+    $("sheet").hidden = $("shade").hidden = true;
+    if (sheetOff) sheetOff();
+    sheetOff = null;
+    $("sheet-b").replaceChildren();
+    if (sheetBack && sheetBack.isConnected) sheetBack.focus({ preventScroll: true });
+  }
+  $("sheet-x").addEventListener("click", closeSheet);
+  $("shade").addEventListener("click", closeSheet);
+
+  /* ---------- 本棚 ---------- */
+  // 「NARUTO_58」「ONE PIECE 第01巻」「作品名 v12」などから、作品名と巻数を分ける
+  function parseName(file) {
+    const s = file.replace(/\.pdf$/i, "").normalize("NFKC").trim();
+    const m = /^(.*?\D)(\d{1,3})\s*巻?\s*(?:[\[(【].*)?$/.exec(s);
+    if (m) {
+      const series = m[1].replace(/[\s_\-.]*(?:第|vol\.?|v\.?)?[\s_\-.(]*$/i, "").trim();
+      if (series) return { series, vol: +m[2] };
+    }
+    return { series: s.replace(/_/g, " "), vol: null };
+  }
+  const label = b => b.vol == null ? b.series : b.series + " " + b.vol + "巻";
+  const inSeries = (list, b) => list.filter(x => x.series === b.series && x.vol != null).sort((x, y) => x.vol - y.vol);
+
+  async function thumb(blob, w, q) {                 // 小さな絵にする
+    const im = await loadImageBlob(blob), c = document.createElement("canvas");
+    c.width = w; c.height = Math.round(w * im.naturalHeight / im.naturalWidth);
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(im, 0, 0, c.width, c.height);
+    return q ? c.toDataURL("image/jpeg", q) : c;
+  }
+
+  let importing = false;
+  async function addFiles(files) {
+    files = [...files].filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+    if (!files.length) return toast("PDFファイルを選んでください");
+    if (importing) return toast("いま追加しているところです。終わってからもう一度選んでください");
+    importing = true;
+    const errs = [], notes = new Set(), have = new Set((await allBooks()).map(b => b.id));
+    let ok = 0, same = 0;
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i], id = f.name + "|" + f.size;
+      if (have.has(id)) { same++; continue; }
+      toast("追加しています… " + (files.length > 1 ? (i + 1) + "/" + files.length + "\n" : "") + f.name, 0);
+      try {
+        const pdf = await ScanPDF.open(f), n = pdf.pages.length;
+        const probe = await Promise.all([...new Set([0, 1, 2, n >> 1, n - 1])].filter(k => k < n).map(k => pdf.plan(k)));
+        if (!probe.some(p => p.images.length)) throw new PdfError("スキャン画像のPDFではないため表示できません");
+        if (probe.some(p => p.text)) notes.add("文字データで作られた部分は表示されないことがあります");
+        const book = Object.assign({ id, pages: n, size: f.size, added: Date.now(), cover: await thumb(await pdf.pageBlob(0), 300, .82) }, parseName(f.name));
+        try {
+          await tx(["books", "files"], "readwrite", t => { t.objectStore("files").put(f, id); t.objectStore("books").put(book); });
+        } catch (e) {
+          tempBooks.set(id, book); tempFiles.set(id, f);
+          notes.add("端末に保存できませんでした（空き容量不足、またはプライベートブラウズ）。この画面を閉じるまでは読めます");
+        }
+        have.add(id);
+        ok++;
+        await drawShelf();
+      } catch (e) {
+        console.error(e);
+        errs.push(f.name + "：" + (e instanceof PdfError ? e.message : "読み込めませんでした"));
+      }
+    }
+    importing = false;
+    const msg = [];
+    if (ok) msg.push(ok + "冊を追加しました");
+    if (same) msg.push(same + "冊はすでに本棚にあります");
+    msg.push(...errs, ...notes);
+    toast(msg.join("\n"), errs.length || notes.size ? 9000 : 3200);
+  }
+
+  async function drawShelf() {
+    const list = await allBooks(), groups = new Map();
+    for (const b of list) (groups.get(b.series) || groups.set(b.series, []).get(b.series)).push(b);
+    const stamp = b => Math.max(b.added, (save.prog[b.id] || {}).t || 0);
+    const sorted = [...groups].sort((a, b) => Math.max(...b[1].map(stamp)) - Math.max(...a[1].map(stamp)));
+    $("blank").hidden = list.length > 0;
+
+    $("resume").replaceChildren();
+    const cur = list.filter(b => save.prog[b.id] && save.prog[b.id].t && !save.prog[b.id].done).sort((a, b) => save.prog[b.id].t - save.prog[a.id].t)[0];
+    if (cur) {
+      const b = btn("", null, () => openBook(cur)), im = el("img"), s = el("span");
+      im.src = cur.cover; im.alt = "";
+      s.append(el("b", "", label(cur)), el("small", "", (save.prog[cur.id].p + 1) + " / " + cur.pages + "ページ"), el("br"), el("em", "", "続きを読む"));
+      b.append(im, s);
+      $("resume").append(b);
+    }
+
+    $("books").replaceChildren(...sorted.map(([name, books]) => {
+      const sec = el("section", "series"), h = el("h2", "", name), grid = el("div", "grid");
+      h.append(el("small", "", books.length + "冊"));
+      books.sort((a, b) => (a.vol == null ? 1e9 : a.vol) - (b.vol == null ? 1e9 : b.vol) || a.added - b.added);
+      for (const b of books) {
+        const pr = save.prog[b.id], card = el("div", "book"), open = btn("open", null, () => openBook(b));
+        const cv = el("span", "cover"), im = el("img");
+        im.src = b.cover; im.alt = ""; im.loading = "lazy";
+        cv.append(im);
+        open.setAttribute("aria-label", label(b) + "を読む");
+        if (pr && pr.done) cv.append(el("span", "done", "読了"));
+        else if (pr && pr.t) {
+          const p = el("span", "bar-p"), i = el("i");
+          i.style.width = (pr.p + 1) / b.pages * 100 + "%";
+          p.append(i); cv.append(p);
+        }
+        open.append(cv);
+        const row = el("div", "row"), more = btn("more", "⋯", () => bookSheet(b));
+        more.setAttribute("aria-label", label(b) + "のメニュー");
+        row.append(el("span", "", b.vol == null ? b.pages + "ページ" : b.vol + "巻"), more);
+        card.append(open, row);
+        grid.append(card);
+      }
+      sec.append(h, grid);
+      return sec;
+    }));
+
+    $("usage").textContent = "";
+    if (list.length && navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
+      const gb = v => v >= 1e9 ? (v / 1e9).toFixed(1) + "GB" : Math.round(v / 1e6) + "MB";
+      $("usage").textContent = "本のデータ 合計 " + gb(list.reduce((a, b) => a + b.size, 0)) + "（このブラウザで使える残り 約" + gb(Math.max(0, e.quota - e.usage)) + "）";
+    }).catch(() => {});
+  }
+
+  function bookSheet(b) {
+    sheet(label(b), box => {
+      const f1 = el("label", "field", "作品名"), i1 = el("input"), f2 = el("label", "field", "巻数（なければ空欄）"), i2 = el("input");
+      i1.value = b.series; i2.value = b.vol == null ? "" : b.vol; i2.inputMode = "numeric";
+      f1.append(i1); f2.append(i2);
+      const acts = el("div", "acts");
+      acts.append(
+        btn("primary", "変更を保存", async () => {
+          const v = i2.value.normalize("NFKC").trim();
+          if (v && !/^\d+$/.test(v)) return toast("巻数は数字で入れてください");
+          b.series = i1.value.trim() || b.series; b.vol = v ? +v : null;
+          await putBook(b); closeSheet(); drawShelf();
+        }),
+        btn("sub", "未読にもどす", () => { const p = prog(b.id); p.p = 0; p.t = 0; p.done = false; store(); closeSheet(); drawShelf(); }),
+        btn("sub danger", "本棚から削除", () => sheet("「" + label(b) + "」を削除しますか？", bx => {
+          const a = el("div", "acts");
+          a.append(btn("sub", "やめる", closeSheet), btn("primary", "削除する", async () => {
+            if (tempBooks.has(b.id)) { tempBooks.delete(b.id); tempFiles.delete(b.id); }
+            else await tx(["books", "files"], "readwrite", t => { t.objectStore("books").delete(b.id); t.objectStore("files").delete(b.id); });
+            closeSheet(); drawShelf(); toast("削除しました");
+          }));
+          bx.append(el("p", "note", "このアプリの中のコピーだけを消します。元のPDFファイルはそのまま残ります。"), a);
+        })));
+      box.append(f1, f2, acts, el("p", "note", b.pages + "ページ / " + Math.round(b.size / 1e6) + "MB"));
+    });
+  }
+
+  $("add").addEventListener("click", () => $("file").click());
+  $("add2").addEventListener("click", () => $("file").click());
+  $("file").addEventListener("change", async e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await addFiles(f); });
+  let dragN = 0;
+  const hasFile = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  addEventListener("dragenter", e => { if (hasFile(e) && !R) { dragN++; $("drop").hidden = false; } });
+  addEventListener("dragleave", e => { if (hasFile(e) && --dragN <= 0) { dragN = 0; $("drop").hidden = true; } });
+  addEventListener("dragover", e => { if (hasFile(e)) e.preventDefault(); });
+  addEventListener("drop", e => { if (!hasFile(e)) return; e.preventDefault(); dragN = 0; $("drop").hidden = true; if (!R) addFiles(e.dataTransfer.files); });
+
+  /* ---------- よむ画面 ---------- */
+  let R = null;                                      // いま開いている本
+  const reader = $("reader"), stage = $("stage"), strip = $("strip"), scroller = $("scroll");
+  const rtl = () => R.pr.dir === "rtl";
+  const vertical = () => save.set.layout === "scroll";
+  const spread = () => save.set.layout === "two" || save.set.layout === "auto" && R.W > R.H * 1.05;
+
+  let opening = false;
+  async function openBook(b) {
+    if (opening) return;
+    opening = true;
+    const swap = !!R;
+    if (R) shut();
+    document.body.classList.add("reading");
+    reader.hidden = false; $("spin").hidden = false; $("title").textContent = label(b);
+    try {
+      const file = await getFile(b.id);
+      if (!file) throw new PdfError("PDFのデータが見つかりません。もう一度追加してください");
+      const pdf = await ScanPDF.open(file), books = await allBooks(), mates = inSeries(books, b);
+      R = { b, pdf, pr: prog(b.id), n: pdf.pages.length, cache: new Map(), nodes: new Map(), u: 0, units: [], z: 1, x: 0, y: 0,
+        next: b.vol == null ? null : mates.find(x => x.vol > b.vol) || null, W: 0, H: 0 };
+      if (R.pr.done) { R.pr.done = false; R.pr.p = 0; }
+      R.page = clamp(R.pr.p, 0, R.n - 1);
+      R.pr.t = Date.now();
+      if (!swap) history.pushState({ read: 1 }, "");
+      wake();
+      menu(false);
+      layout();
+      if (!save.set.guide) guide();
+    } catch (e) {
+      console.error(e);
+      toast(e instanceof PdfError ? e.message : "本を開けませんでした", 6000);
+      document.body.classList.remove("reading"); reader.hidden = true;
+      if (swap) { history.back(); drawShelf(); }
+    }
+    $("spin").hidden = true;
+    opening = false;
+  }
+  function shut() {                                  // 後かたづけ（画面は閉じない）
+    if (!R) return;
+    store();
+    for (const u of R.cache.values()) u.then(URL.revokeObjectURL, () => {});
+    if (R.io) R.io.disconnect();
+    strip.replaceChildren(); scroller.replaceChildren();
+    R = null;
+  }
+  function leave() {
+    closeSheet(); shut();
+    if (lock) { lock.release().catch(() => {}); lock = null; }
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    reader.hidden = true; document.body.classList.remove("reading");
+    drawShelf();
+  }
+  addEventListener("popstate", () => { if (R) leave(); });
+  $("close").addEventListener("click", () => history.back());
+
+  let lock = null;                                   // 読んでいる間は画面を消さない
+  async function wake() { try { if (navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } } catch (e) { /* 非対応 */ } }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) store(); else if (R) wake(); });
+  addEventListener("pagehide", store);
+
+  /* ページ画像（blob URL）。近くのページだけ持っておく */
+  function pageURL(i) {
+    if (!R.cache.has(i)) {
+      const p = R.pdf.pageBlob(i).then(URL.createObjectURL);
+      R.cache.set(i, p);
+      p.catch(e => console.error("page", i + 1, e));
+    }
+    return R.cache.get(i);
+  }
+  function trim(center, keep) {
+    for (const [i, p] of R.cache) if (Math.abs(i - center) > keep) { R.cache.delete(i); p.then(URL.revokeObjectURL, () => {}); }
+  }
+  function fill(box, i) {
+    const r = R;
+    box.classList.add("wait");
+    pageURL(i).then(url => {
+      if (R !== r) return;
+      const im = el("img");
+      im.alt = (i + 1) + "ページ"; im.draggable = false; im.src = url;
+      const show = () => { box.replaceChildren(im); box.classList.remove("wait"); };
+      (im.decode ? im.decode() : Promise.resolve()).then(show, show);
+    }).catch(e => { if (R === r) box.replaceChildren(el("div", "err", (i + 1) + "ページ：" + (e instanceof PdfError ? e.message : "表示できませんでした"))); });
+  }
+
+  /* 見開きの組み合わせ。横長のページ（見開きで1枚にスキャンしたもの）は単独で出す */
+  function buildUnits() {
+    const u = [], two = spread(), wide = i => R.pdf.pages[i].w > R.pdf.pages[i].h;
+    let i = 0;
+    if (two && !R.pr.shift) u.push([i++]);
+    while (i < R.n) {
+      if (two && !wide(i) && i + 1 < R.n && !wide(i + 1)) { u.push([i, i + 1]); i += 2; }
+      else u.push([i++]);
+    }
+    u.push([]);                                      // 最後は「読み終わり」
+    return u;
+  }
+
+  function layout() {                                // 開いたとき・回転・設定変更
+    R.W = reader.clientWidth; R.H = reader.clientHeight;
+    reader.dataset.look = save.set.look;
+    R.nodes.clear(); strip.replaceChildren();
+    if (R.io) { R.io.disconnect(); R.io = null; }
+    stage.hidden = vertical(); scroller.hidden = !vertical();
+    $("b-shift").disabled = vertical() || !spread();
+    $("seek").max = R.n - 1;
+    $("seek").style.direction = !vertical() && rtl() ? "rtl" : "ltr";
+    if (vertical()) return layoutScroll();
+    scroller.replaceChildren();
+    R.units = buildUnits();
+    const at = R.ended ? R.units.length - 1 : R.units.findIndex(p => p.includes(R.page));
+    go(Math.max(0, at), false, true);
+  }
+
+  function node(k) {
+    if (R.nodes.has(k)) return;
+    const box = el("div", "unit"), zoom = el("div", "zoom"), pages = R.units[k];
+    box.style.left = (rtl() ? -k : k) * 100 + "%";
+    if (!pages.length) box.append(endCard());
+    else {
+      const ratio = pages.map(i => R.pdf.pages[i].w / R.pdf.pages[i].h), sum = ratio.reduce((a, b) => a + b, 0);
+      const h = Math.min(R.H, R.W / sum);
+      pages.forEach((i, n) => {
+        const pg = el("div", "pg");
+        pg.style.width = Math.round(h * ratio[n]) + "px"; pg.style.height = Math.round(h) + "px";
+        fill(pg, i);
+        if (rtl()) zoom.prepend(pg); else zoom.append(pg);
+      });
+      box.append(zoom);
+    }
+    R.nodes.set(k, box);
+    strip.append(box);
+  }
+
+  function endCard() {
+    const c = el("div", "end");
+    c.append(el("p", "", label(R.b) + "\n読み終わりました"));
+    c.firstChild.style.whiteSpace = "pre-line";
+    if (R.next) {
+      const im = el("img"), nx = R.next;
+      im.src = nx.cover; im.alt = "";
+      c.append(im, btn("primary", "次の " + nx.vol + "巻を読む", () => openBook(nx)));
+    }
+    c.append(btn("sub", "本棚にもどる", () => history.back()));
+    return c;
+  }
+
+  const place = dx => { strip.style.transform = "translate3d(" + ((rtl() ? R.u : -R.u) * R.W + (dx || 0)) + "px,0,0)"; };
+
+  function go(k, anim, force) {
+    k = clamp(k, 0, R.units.length - 1);
+    if (R.z !== 1) resetZoom(false);
+    strip.classList.toggle("anim", !!anim && save.set.turn === "slide");
+    const moved = k !== R.u || force;
+    R.u = k;
+    if (moved) {
+      node(k);
+      place(0);
+      for (const d of [1, -1, 2]) if (R.units[k + d]) node(k + d);
+      for (const [n, e] of R.nodes) if (Math.abs(n - k) > 3) { e.remove(); R.nodes.delete(n); }
+      const p = R.units[k];
+      setPage(p.length ? p[0] : R.n - 1, !p.length);
+      trim(R.page, 10);
+    } else place(0);
+  }
+  const turn = d => { menu(false); go(R.u + d, true); };
+
+  function setPage(p, ended) {
+    R.page = p; R.ended = !!ended;
+    R.pr.p = p; R.pr.t = Date.now();
+    if (ended) R.pr.done = true; else R.pr.done = false;
+    store();
+    status();
+  }
+  function shown() { return vertical() ? [R.page] : R.units[R.u]; }
+  function status(peekP) {
+    const u = peekP != null ? unitPages(peekP) : shown();
+    const txt = u.length ? (u.length > 1 ? (u[0] + 1) + "-" + (u[1] + 1) : u[0] + 1) + " / " + R.n : "おわり";
+    $("count").textContent = $("pageno").textContent = txt;
+    if (peekP == null) $("seek").value = R.page;
+    $("seek").setAttribute("aria-valuetext", txt);
+    const m = shown().some(i => R.pr.marks.includes(i));
+    $("mark").setAttribute("aria-pressed", m); $("mark-flag").hidden = !m;
+    $("mark").disabled = !shown().length;
+    $("pageno").classList.add("show");
+    clearTimeout(R.noT);
+    R.noT = setTimeout(() => $("pageno").classList.remove("show"), 1200);
+  }
+  const unitPages = p => vertical() ? [p] : R.units.find(u => u.includes(p)) || [p];
+
+  function jump(p) {
+    R.ended = false;
+    if (vertical()) { const e = scroller.children[p]; if (e) scroller.scrollTop = e.offsetTop; setPage(p); }
+    else go(R.units.findIndex(u => u.includes(p)), false);
+  }
+
+  /* たてスクロール */
+  function layoutScroll() {
+    const keep = R.page;
+    R.io = new IntersectionObserver(es => {
+      for (const e of es) {
+        const i = +e.target.dataset.i;
+        if (e.isIntersecting) { if (!e.target.firstChild) fill(e.target, i); }
+        else if (e.target.firstChild) e.target.replaceChildren();
+      }
+    }, { root: scroller, rootMargin: "150% 0px" });
+    scroller.replaceChildren(...R.pdf.pages.map((p, i) => {
+      const d = el("div", "pg wait");
+      d.dataset.i = i; d.style.aspectRatio = p.w + " / " + p.h;
+      return d;
+    }), endCard());
+    for (let i = 0; i < R.n; i++) R.io.observe(scroller.children[i]);
+    jump(keep);
+  }
+  let scT = 0;
+  scroller.addEventListener("scroll", () => {
+    if (scT) return;
+    scT = requestAnimationFrame(() => {
+      scT = 0;
+      if (!R || !vertical()) return;
+      const y = scroller.scrollTop + R.H * .4, kids = scroller.children;
+      let a = 0, b = R.n - 1;
+      while (a < b) { const m = (a + b + 1) >> 1; if (kids[m].offsetTop <= y) a = m; else b = m - 1; }
+      const end = scroller.scrollTop + R.H >= scroller.scrollHeight - 80;
+      if (a !== R.page || end !== R.ended) { setPage(a, end); trim(a, 12); }
+    });
+  }, { passive: true });
+  scroller.addEventListener("click", e => { if (!e.target.closest("button")) menu(); });
+
+  /* ---------- 指・マウスの操作 ---------- */
+  const zoomEl = () => { const n = R.nodes.get(R.u); return n && n.querySelector(".zoom"); };
+  function applyZoom(anim) {
+    const z = zoomEl();
+    if (!z) return;
+    const w = z.offsetWidth, h = z.offsetHeight, l = (R.W - w) / 2, t = (R.H - h) / 2;
+    // 画面より大きければ端まで、小さければ中央に
+    const fit = (v, size, view, off) => size * R.z <= view ? (view - size * R.z) / 2 - off : clamp(v, view - size * R.z - off, -off);
+    R.x = fit(R.x, w, R.W, l); R.y = fit(R.y, h, R.H, t);
+    z.classList.toggle("anim", !!anim);
+    z.style.transform = R.z === 1 ? "" : "translate(" + R.x + "px," + R.y + "px) scale(" + R.z + ")";
+  }
+  function zoomAt(nz, cx, cy, anim) {                // (cx,cy) の絵を動かさずに拡大
+    const z = zoomEl();
+    if (!z) return;
+    nz = clamp(nz, 1, 5);
+    const l = (R.W - z.offsetWidth) / 2, t = (R.H - z.offsetHeight) / 2, k = nz / R.z;
+    R.x = cx - l - (cx - l - R.x) * k; R.y = cy - t - (cy - t - R.y) * k;
+    R.z = nz;
+    applyZoom(anim);
+  }
+  function resetZoom(anim) { R.z = 1; R.x = R.y = 0; applyZoom(anim); }
+
+  const pts = new Map();
+  let g = null, lastTap = null, tapT = 0;
+  stage.addEventListener("pointerdown", e => {
+    if (!R || e.button || e.target.closest("button")) return;
+    try { stage.setPointerCapture(e.pointerId); } catch (err) { /* すでに離れた指 */ }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) g = { kind: "tap", x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0, sx: R.x, sy: R.y, lx: e.clientX, lt: e.timeStamp, v: 0 };
+    else if (pts.size === 2 && zoomEl()) {
+      if (g && g.kind === "drag") place(0);
+      const [a, b] = [...pts.values()];
+      g = { kind: "pinch", d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: R.z, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+    }
+  });
+  stage.addEventListener("pointermove", e => {
+    if (!R || !g || !pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.kind === "pinch") {
+      if (pts.size < 2) return;
+      const [a, b] = [...pts.values()], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      R.x += cx - g.cx; R.y += cy - g.cy; g.cx = cx; g.cy = cy;
+      zoomAt(g.z * Math.hypot(a.x - b.x, a.y - b.y) / g.d, cx, cy, false);
+      return;
+    }
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (g.kind === "tap" && Math.hypot(dx, dy) > 9) {
+      g.kind = R.z > 1 ? "pan" : "drag";
+      strip.classList.remove("anim");
+      if (g.kind === "drag") menu(false);
+    }
+    if (g.kind === "pan") { R.x = g.sx + dx; R.y = g.sy + dy; applyZoom(false); }
+    if (g.kind === "drag") {
+      if (e.timeStamp > g.lt) { g.v = .5 * g.v + .5 * (e.clientX - g.lx) / (e.timeStamp - g.lt); g.lx = e.clientX; g.lt = e.timeStamp; }
+      const fwd = rtl() ? dx > 0 : dx < 0, edge = fwd ? R.u >= R.units.length - 1 : R.u <= 0;
+      g.dx = edge ? dx * .25 : dx;
+      if (save.set.turn === "slide") place(g.dx);
+    }
+  });
+  function up(e) {
+    if (!R || !pts.delete(e.pointerId) || !g) return;
+    if (g.kind === "pinch") {
+      if (pts.size) return;                          // 残りの指が離れるまで何もしない
+      if (R.z < 1.06) resetZoom(true);
+      g = null;
+      return;
+    }
+    const k = g;
+    g = null;
+    if (k.kind === "drag") {
+      const v = e.timeStamp - k.lt > 80 ? 0 : k.v, far = Math.abs(k.dx) > R.W * .18, quick = Math.abs(v) > .35 && v * k.dx > 0;
+      if (e.type === "pointerup" && (far || quick)) turn((rtl() ? k.dx > 0 : k.dx < 0) ? 1 : -1);
+      else go(R.u, true);
+    }
+    if (k.kind === "tap" && e.type === "pointerup") tap(k.x, k.y, e.timeStamp);
+  }
+  stage.addEventListener("pointerup", up);
+  stage.addEventListener("pointercancel", up);
+
+  function tap(x, y, t) {
+    const side = x < R.W * .3 ? "l" : x > R.W * .7 ? "r" : "c";
+    if (reader.classList.contains("menu")) { lastTap = null; return menu(false); }
+    if (R.z === 1 && side !== "c") {                 // 端は待たずにすぐめくる（連打できる）
+      clearTimeout(tapT); lastTap = null;
+      return turn((side === "l") === rtl() ? 1 : -1);
+    }
+    if (lastTap && t - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 50) {
+      clearTimeout(tapT); lastTap = null;
+      if (R.z > 1) resetZoom(true); else zoomAt(2.2, x, y, true);
+      return;
+    }
+    lastTap = { x, y, t };
+    clearTimeout(tapT);
+    tapT = setTimeout(() => { lastTap = null; if (R) menu(true); }, 280);
+  }
+
+  let wheelT = 0;
+  stage.addEventListener("wheel", e => {
+    e.preventDefault();
+    if (!R) return;
+    if (e.ctrlKey) return zoomAt(R.z * Math.exp(-e.deltaY * .01), e.clientX, e.clientY, false);
+    if (R.z > 1) { R.x -= e.deltaX; R.y -= e.deltaY; return applyZoom(false); }
+    const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX * (rtl() ? -1 : 1);
+    if (Math.abs(d) < 8 || e.timeStamp - wheelT < 260) return;
+    wheelT = e.timeStamp;
+    turn(d > 0 ? 1 : -1);
+  }, { passive: false });
+
+  addEventListener("keydown", e => {
+    if (!$("sheet").hidden) { if (e.key === "Escape") closeSheet(); return; }
+    if (!R || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!$("guide").hidden) return endGuide();
+    const k = e.key, onUi = e.target.closest && e.target.closest("button, input");
+    if (k === "Escape") { if (R.z > 1) resetZoom(true); else if (reader.classList.contains("menu")) menu(false); else history.back(); }
+    else if (onUi && [" ", "Enter"].includes(k) || e.target.id === "seek" && /^(Arrow|Page|Home|End)/.test(k)) return;
+    else if (k === "Enter" || k === "m") menu();
+    else if (k === "f") full();
+    else if (k === "b") toggleMark();
+    else if (k === "Home") jump(0);
+    else if (k === "End") jump(R.n - 1);
+    else if (vertical()) {
+      if (k === " " || k === "PageDown" || k === "ArrowDown") scroller.scrollBy({ top: R.H * (k === "ArrowDown" ? .3 : .85), behavior: "smooth" });
+      else if (k === "PageUp" || k === "ArrowUp") scroller.scrollBy({ top: -R.H * (k === "ArrowUp" ? .3 : .85), behavior: "smooth" });
+      else return;
+    } else if (k === "ArrowLeft") turn(rtl() ? 1 : -1);
+    else if (k === "ArrowRight") turn(rtl() ? -1 : 1);
+    else if (k === " " || k === "PageDown" || k === "ArrowDown") turn(e.shiftKey ? -1 : 1);
+    else if (k === "PageUp" || k === "ArrowUp") turn(-1);
+    else return;
+    e.preventDefault();
+  });
+
+  let rsT = 0;
+  function resized() {
+    clearTimeout(rsT);
+    rsT = setTimeout(() => { if (R && (reader.clientWidth !== R.W || reader.clientHeight !== R.H)) { R.z = 1; R.x = R.y = 0; pts.clear(); g = null; layout(); } }, 120);
+  }
+  if (window.ResizeObserver) new ResizeObserver(resized).observe(reader); else addEventListener("resize", resized);
+
+  /* ---------- メニュー ---------- */
+  function menu(on) {
+    const now = reader.classList.contains("menu");
+    if (on === undefined) on = !now;
+    if (on === now) return;
+    reader.classList.toggle("menu", on);
+    if (!on && document.activeElement && document.activeElement.closest(".bar")) document.activeElement.blur();
+  }
+  function toggleMark() {
+    const s = shown(), has = s.filter(i => R.pr.marks.includes(i));
+    if (!s.length) return;
+    if (has.length) R.pr.marks = R.pr.marks.filter(i => !has.includes(i));
+    else { R.pr.marks.push(s[0]); R.pr.marks.sort((a, b) => a - b); }
+    store(); status();
+    toast(has.length ? "しおりをはずしました" : "しおりをはさみました", 1400);
+  }
+  $("mark").addEventListener("click", toggleMark);
+
+  let pkT = 0;
+  $("seek").addEventListener("input", e => {
+    const p = +e.target.value, r = R;
+    status(p);
+    $("peek").hidden = false; $("peek").lastElementChild.textContent = (p + 1) + "ページ";
+    clearTimeout(pkT);
+    pkT = setTimeout(() => {
+      if (R !== r) return;
+      pageURL(p).then(u => { if (R === r && +$("seek").value === p) $("peek").firstElementChild.src = u; }, () => {});
+      trim(p, 40);
+    }, 50);
+  });
+  $("seek").addEventListener("change", e => {
+    clearTimeout(pkT);
+    $("peek").hidden = true; $("peek").firstElementChild.removeAttribute("src");
+    jump(+e.target.value);
+  });
+
+  const mini = new Map();                            // 一覧用の小さな絵（いま開いている本のぶん）
+  let miniOf = null;
+  $("b-list").addEventListener("click", () => sheet("ページ一覧", box => {
+    const r = R, grid = el("div", "pages"), seg = el("div", "seg"), queue = [];
+    if (miniOf !== r.b.id) { mini.clear(); miniOf = r.b.id; }
+    let live = true, busy = 0;
+    const pump = () => {
+      while (live && busy < 3 && queue.length) {
+        const cell = queue.pop(), i = +cell.dataset.i;
+        busy++;
+        (mini.has(i) ? Promise.resolve(mini.get(i)) : r.pdf.pageBlob(i).then(b => thumb(b, 168)))
+          .then(c => { mini.set(i, c); if (live) cell.replaceChild(c, cell.firstChild); }, () => {})
+          .then(() => { busy--; pump(); });
+      }
+    };
+    const io = new IntersectionObserver(es => {
+      for (const e of es) {
+        const at = queue.indexOf(e.target);
+        if (e.isIntersecting) { if (e.target.firstChild.className === "ph" && at < 0) queue.push(e.target); }
+        else if (at >= 0) queue.splice(at, 1);
+      }
+      pump();
+    }, { root: $("sheet-b"), rootMargin: "200px" });
+    const show = only => {
+      io.disconnect(); queue.length = 0;
+      [...seg.children].forEach((b, i) => b.setAttribute("aria-pressed", !!i === only));
+      const list = only ? r.pr.marks : r.pdf.pages.map((_, i) => i);
+      grid.replaceChildren(...list.map(i => {
+        const c = btn("", null, () => { closeSheet(); menu(false); jump(i); });
+        c.dataset.i = i;
+        c.append(mini.get(i) || el("div", "ph"), String(i + 1));
+        c.setAttribute("aria-label", (i + 1) + "ページへ");
+        c.classList.toggle("now", shown().includes(i)); c.classList.toggle("has", r.pr.marks.includes(i));
+        io.observe(c);
+        return c;
+      }));
+      if (only && !list.length) grid.replaceChildren(el("p", "note", "しおりはまだありません。右上のしおりボタンではさめます。"));
+      if (only && !list.length) grid.firstChild.style.gridColumn = "1 / -1";
+      const now = grid.querySelector(".now");
+      if (now) now.scrollIntoView({ block: "center" });
+    };
+    seg.append(btn("", "すべて", () => show(false)), btn("", "しおり", () => show(true)));
+    seg.classList.add("stick");
+    box.append(seg, grid);
+    show(false);
+    return () => { live = false; io.disconnect(); };
+  }));
+
+  $("b-shift").addEventListener("click", () => {
+    R.pr.shift = R.pr.shift ? 0 : 1; store();
+    layout();
+    toast("左右のページの組み合わせを1ページずらしました", 1800);
+  });
+
+  $("b-set").addEventListener("click", () => sheet("表示設定", box => {
+    const opt = (name, get, set, list) => {
+      const o = el("div", "opt"), s = el("div", "seg");
+      const mark = () => [...s.children].forEach((b, i) => b.setAttribute("aria-pressed", list[i][0] === get()));
+      s.append(...list.map(([v, t]) => btn("", t, () => { set(v); store(); mark(); R.z = 1; R.x = R.y = 0; layout(); })));
+      s.setAttribute("role", "group"); s.setAttribute("aria-label", name);
+      mark();
+      o.append(el("span", "", name), s);
+      box.append(o);
+    };
+    const S = (k, name, list) => opt(name, () => save.set[k], v => { save.set[k] = v; }, list);
+    S("layout", "ページの並べ方（自動: 縦持ちは1ページ、横持ちは見開き）", [["auto", "自動"], ["one", "1ページ"], ["two", "見開き"], ["scroll", "縦読み"]]);
+    S("look", "画質", [["std", "そのまま"], ["clear", "くっきり"], ["paper", "紙の色"], ["night", "夜"]]);
+    S("turn", "めくり方", [["slide", "スライド"], ["cut", "すぐ切りかえ"]]);
+    opt("めくる向き（この本だけ）", () => R.pr.dir, v => { R.pr.dir = v; }, [["rtl", "右から左（まんが）"], ["ltr", "左から右"]]);
+    box.append(btn("sub", "操作の説明を見る", () => { closeSheet(); menu(false); guide(); }));
+  }));
+
+  const root = document.documentElement, reqFull = root.requestFullscreen;
+  if (!reqFull) $("b-full").hidden = true;           // iPhone は非対応（ホーム画面に追加すれば全画面になる）
+  function full() { if (!reqFull) return; (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {}); }
+  $("b-full").addEventListener("click", full);
+
+  function guide() {
+    const [l, , r] = $("guide").children, f = rtl() ? l : r, b = rtl() ? r : l;
+    f.children[0].textContent = "次へ"; f.children[1].textContent = "タップで進む";
+    b.children[0].textContent = "前へ"; b.children[1].textContent = "タップでもどる";
+    if (!vertical()) $("guide").hidden = false;
+  }
+  function endGuide() { $("guide").hidden = true; save.set.guide = true; store(); }
+  $("guide").addEventListener("click", endGuide);
+
+  // iPhone / iPad: Safari は しばらく開かないサイトのデータを消すことがある。ホーム画面に追加すると消えにくい
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  if (ios && !navigator.standalone) $("ios").hidden = false;
+
+  drawShelf();
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+})();

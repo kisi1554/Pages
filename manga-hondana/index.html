@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>まんが本棚</title>
+<meta name="description" content="スキャンしたまんがのPDFを、電子書籍アプリのように読めるビューア。PDFは端末の中だけに保存されます。">
+<meta name="theme-color" content="#17181c">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="まんが本棚">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css?v=0532597">
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<main id="shelf">
+  <header class="top">
+    <h1>まんが本棚</h1>
+    <button id="add" class="primary" type="button">＋ PDFを追加</button>
+    <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
+  </header>
+  <div id="resume"></div>
+  <div id="books"></div>
+  <section id="blank" hidden>
+    <div class="spines" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <h2>まだ本がありません</h2>
+    <p>スキャンしたまんがのPDFを選ぶと、ここに表紙が並びます。まとめて選んでもOKです。</p>
+    <button id="add2" class="primary" type="button">PDFを選ぶ</button>
+  </section>
+  <p id="ios" class="note" hidden>iPhone・iPadでは、先に共有ボタンから「ホーム画面に追加」して、そのアイコンから開いて本を追加してください。Safariのままだと、しばらく開かないと本のデータが消えることがあります。</p>
+  <footer>
+    <p>PDFはこの端末の中だけに保存され、どこにも送信されません。</p>
+    <p id="usage"></p>
+  </footer>
+</main>
+
+<section id="reader" hidden aria-label="よむ画面">
+  <div id="stage"><div id="strip"></div></div>
+  <div id="scroll" hidden></div>
+  <div id="spin" hidden><i></i></div>
+  <div id="mark-flag" hidden aria-hidden="true"></div>
+  <div id="pageno" aria-hidden="true"></div>
+
+  <div id="bar-top" class="bar">
+    <button id="close" type="button" aria-label="本棚にもどる"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div id="title"></div>
+    <button id="mark" type="button" aria-label="しおり" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
+  </div>
+  <div id="bar-bottom" class="bar">
+    <div id="peek" hidden><img alt=""><span></span></div>
+    <div class="seek">
+      <span id="count"></span>
+      <input id="seek" type="range" min="0" value="0" aria-label="ページ移動">
+    </div>
+    <div class="tools">
+      <button id="b-list" type="button"><svg viewBox="0 0 24 24"><path d="M4 4h6v7H4zM14 4h6v7h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>ページ一覧</button>
+      <button id="b-shift" type="button"><svg viewBox="0 0 24 24"><path d="M3 5h8v14H3zM13 5h8v14h-8zM8 12h8"/></svg>見開きずらし</button>
+      <button id="b-set" type="button"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>表示設定</button>
+      <button id="b-full" type="button"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>全画面</button>
+    </div>
+  </div>
+
+  <div id="guide" hidden>
+    <div class="g-l"><b></b><span></span></div>
+    <div class="g-c"><b>メニュー</b><span>ダブルタップで拡大</span></div>
+    <div class="g-r"><b></b><span></span></div>
+    <p>左右にスワイプしてもめくれます。画面をタップすると始まります。</p>
+  </div>
+</section>
+
+<div id="shade" hidden></div>
+<section id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+  <header><h2 id="sheet-h"></h2><button id="sheet-x" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div id="sheet-b"></div>
+</section>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="drop" hidden>ここにPDFを置くと追加します</div>
+
+<script src="scan-pdf.js?v=0532597"></script>
+<script src="app.js?v=0532597"></script>
+</body>
+</html>
