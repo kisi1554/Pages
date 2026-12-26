@@ -10,7 +10,7 @@
    * 本のデータ → IndexedDB（books: 情報と表紙 / files: PDFそのもの）
    * 読んだ場所・しおり・設定 → localStorage（画面を閉じる瞬間でも確実に書ける） */
   const KEY = "manga-hondana-v1";
-  const save = { prog: {}, set: { layout: "auto", turn: "slide", look: "std", guide: false } };
+  const save = { prog: {}, set: { layout: "auto", turn: "slide", look: "std", trim: "on", sort: "recent", guide: false } };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     Object.assign(save.prog, s.prog); Object.assign(save.set, s.set);
@@ -52,6 +52,7 @@
   let toastT;
   function toast(msg, ms) {
     $("toast").textContent = msg; $("toast").classList.add("show");
+    $("toast").classList.toggle("busy", ms === 0);   // 追加の途中経過は、読んでいる間は出さない
     clearTimeout(toastT);
     if (ms !== 0) toastT = setTimeout(() => $("toast").classList.remove("show"), ms || 3200);
   }
@@ -91,6 +92,8 @@
     return { series: s.replace(/_/g, " "), vol: null };
   }
   const label = b => b.vol == null ? b.series : b.series + " " + b.vol + "巻";
+  // 端末によって濁点の持ち方（が / か+゛）が違うので、そろえてから比べる
+  const norm = id => id.normalize("NFC");
   const inSeries = (list, b) => list.filter(x => x.series === b.series && x.vol != null).sort((x, y) => x.vol - y.vol);
 
   async function thumb(blob, w, q) {                 // 小さな絵にする
@@ -108,26 +111,27 @@
     if (!files.length) return toast("PDFファイルを選んでください");
     if (importing) return toast("いま追加しているところです。終わってからもう一度選んでください");
     importing = true;
-    const errs = [], notes = new Set(), have = new Set((await allBooks()).map(b => b.id));
+    const errs = [], notes = new Set(), have = new Map((await allBooks()).map(b => [norm(b.id), b]));
     let ok = 0, same = 0;
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     for (let i = 0; i < files.length; i++) {
-      const f = files[i], id = f.name + "|" + f.size;
-      if (have.has(id)) { same++; continue; }
+      const f = files[i], old = have.get(norm(f.name + "|" + f.size)), id = old ? old.id : norm(f.name + "|" + f.size);
+      if (old && !old.gone) { same++; continue; }
       toast("追加しています… " + (files.length > 1 ? (i + 1) + "/" + files.length + "\n" : "") + f.name, 0);
       try {
         const pdf = await ScanPDF.open(f), n = pdf.pages.length;
         const probe = await Promise.all([...new Set([0, 1, 2, n >> 1, n - 1])].filter(k => k < n).map(k => pdf.plan(k)));
         if (!probe.some(p => p.images.length)) throw new PdfError("スキャン画像のPDFではないため表示できません");
         if (probe.some(p => p.text)) notes.add("文字データで作られた部分は表示されないことがあります");
-        const book = Object.assign({ id, pages: n, size: f.size, added: Date.now(), cover: await thumb(await pdf.pageBlob(0), 300, .82) }, parseName(f.name));
+        const book = Object.assign({ id, pages: n, size: f.size, added: Date.now(), cover: await thumb(await pdf.pageBlob(0), 300, .82) }, parseName(f.name),
+          old && { series: old.series, vol: old.vol, added: old.added });   // データを消した本を入れなおしたとき
         try {
           await tx(["books", "files"], "readwrite", t => { t.objectStore("files").put(f, id); t.objectStore("books").put(book); });
         } catch (e) {
           tempBooks.set(id, book); tempFiles.set(id, f);
           notes.add("端末に保存できませんでした（空き容量不足、またはプライベートブラウズ）。この画面を閉じるまでは読めます");
         }
-        have.add(id);
+        have.set(norm(id), book);
         ok++;
         await drawShelf();
       } catch (e) {
@@ -143,15 +147,23 @@
     toast(msg.join("\n"), errs.length || notes.size ? 9000 : 3200);
   }
 
-  async function drawShelf() {
-    const list = await allBooks(), groups = new Map();
-    for (const b of list) (groups.get(b.series) || groups.set(b.series, []).get(b.series)).push(b);
+  let shelf = [];
+  async function drawShelf() { shelf = await allBooks(); renderShelf(); }
+  // 全角半角・大文字小文字・ひらがなカタカナの違いを気にせず探す
+  const fold = s => s.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96));
+  function renderShelf() {
+    const list = shelf, groups = new Map(), words = fold($("q").value).split(/\s+/).filter(Boolean);
+    $("find").hidden = list.length < 2;
+    const hit = b => { const s = fold(label(b)); return words.every(w => /^\d+巻?$/.test(w) && b.vol != null ? b.vol === parseInt(w, 10) || fold(b.series).includes(w) : s.includes(w)); };
+    for (const b of list) if ($("find").hidden || hit(b)) (groups.get(b.series) || groups.set(b.series, []).get(b.series)).push(b);
     const stamp = b => Math.max(b.added, (save.prog[b.id] || {}).t || 0);
-    const sorted = [...groups].sort((a, b) => Math.max(...b[1].map(stamp)) - Math.max(...a[1].map(stamp)));
+    const newest = (g, f) => Math.max(...g[1].map(f)), sort = save.set.sort;
+    const sorted = [...groups].sort((a, b) => sort === "name" ? a[0].localeCompare(b[0], "ja", { numeric: true })
+      : sort === "added" ? newest(b, x => x.added) - newest(a, x => x.added) : newest(b, stamp) - newest(a, stamp));
     $("blank").hidden = list.length > 0;
 
     $("resume").replaceChildren();
-    const cur = list.filter(b => save.prog[b.id] && save.prog[b.id].t && !save.prog[b.id].done).sort((a, b) => save.prog[b.id].t - save.prog[a.id].t)[0];
+    const cur = words.length ? null : list.filter(b => !b.gone && save.prog[b.id] && save.prog[b.id].t && !save.prog[b.id].done).sort((a, b) => save.prog[b.id].t - save.prog[a.id].t)[0];
     if (cur) {
       const b = btn("", null, () => openBook(cur)), im = el("img"), s = el("span");
       im.src = cur.cover; im.alt = "";
@@ -169,6 +181,7 @@
         const cv = el("span", "cover"), im = el("img");
         im.src = b.cover; im.alt = ""; im.loading = "lazy";
         cv.append(im);
+        if (b.gone) { card.classList.add("gone"); cv.append(el("span", "nodata", "データなし")); }
         open.setAttribute("aria-label", label(b) + "を読む");
         if (pr && pr.done) cv.append(el("span", "done", "読了"));
         else if (pr && pr.t) {
@@ -186,13 +199,93 @@
       sec.append(h, grid);
       return sec;
     }));
+    if (list.length && !sorted.length) $("books").append(el("p", "note", "「" + $("q").value.trim() + "」に合う本はありません。"));
 
     $("usage").textContent = "";
     if (list.length && navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
       const gb = v => v >= 1e9 ? (v / 1e9).toFixed(1) + "GB" : Math.round(v / 1e6) + "MB";
-      $("usage").textContent = "本のデータ 合計 " + gb(list.reduce((a, b) => a + b.size, 0)) + "（このブラウザで使える残り 約" + gb(Math.max(0, e.quota - e.usage)) + "）";
+      $("usage").textContent = "本のデータ 合計 " + gb(list.reduce((a, b) => a + (b.gone ? 0 : b.size), 0)) + "（このブラウザで使える残り 約" + gb(Math.max(0, e.quota - e.usage)) + "）";
     }).catch(() => {});
   }
+
+  $("q").addEventListener("input", renderShelf);
+  $("sort").value = save.set.sort;
+  $("sort").addEventListener("change", e => { save.set.sort = e.target.value; store(); renderShelf(); });
+
+  /* PDFのデータだけを消して、表紙・読んだ場所・しおりは残す */
+  async function dropData(list) {
+    for (const b of list) {
+      const nb = Object.assign({}, b, { gone: true });
+      if (tempBooks.has(b.id)) { tempFiles.delete(b.id); tempBooks.set(b.id, nb); }
+      else await tx(["books", "files"], "readwrite", t => { t.objectStore("files").delete(b.id); t.objectStore("books").put(nb); });
+    }
+    closeSheet(); await drawShelf();
+    toast(list.length + "冊のデータを消しました（表紙と記録は残っています）");
+  }
+  const mb = list => { const v = list.reduce((a, b) => a + b.size, 0); return v >= 1e9 ? (v / 1e9).toFixed(1) + "GB" : Math.round(v / 1e6) + "MB"; };
+  function dropSheet(list, name) {
+    sheet(name + "のデータを消しますか？", box => {
+      const a = el("div", "acts");
+      a.append(btn("sub", "やめる", closeSheet), btn("primary", "データを消す（" + mb(list) + "）", () => dropData(list)));
+      box.append(el("p", "note", "このアプリの中のPDFだけを消して、容量を空けます。表紙・読んだ場所・しおりは残り、同じPDFをもう一度追加するとまた読めます。元のPDFがドライブなどに残っているか、確かめてから消してください。"), a);
+    });
+  }
+  function goneSheet(b) {
+    sheet(label(b), box => {
+      const a = el("div", "acts");
+      a.append(btn("primary", "PDFを選びなおす", () => { closeSheet(); $("file").click(); }), btn("sub", "Googleドライブから", () => $("drive").click()));
+      box.append(el("p", "note", "この本はデータを消してあります。同じPDF（" + b.id.replace(/\|\d+$/, "") + "）をもう一度追加すると、続きから読めます。"), a);
+    });
+  }
+
+  /* 読んだ場所・しおりを別の端末へ */
+  function exportProg() {
+    const prog = {};
+    for (const id in save.prog) if (save.prog[id].t || save.prog[id].marks.length) prog[norm(id)] = save.prog[id];
+    const n = Object.keys(prog).length;
+    if (!n) return toast("まだ読んだ記録がありません");
+    const day = new Date(), z = v => String(v).padStart(2, "0");
+    const name = "manga-hondana-" + day.getFullYear() + z(day.getMonth() + 1) + z(day.getDate()) + ".json";
+    const f = new File([JSON.stringify({ app: "manga-hondana", v: 1, prog })], name, { type: "application/json" });
+    const load = () => {
+      const a = el("a"), u = URL.createObjectURL(f);
+      a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+      toast(n + "冊の記録を書き出しました");
+    };
+    if (ios && navigator.canShare && navigator.canShare({ files: [f] }))   // iPhone は共有シート（「"ファイル"に保存」やAirDrop）
+      navigator.share({ files: [f] }).then(() => toast(n + "冊の記録を書き出しました"), e => { if (e.name !== "AbortError") load(); });
+    else load();
+  }
+  async function importProg(f) {
+    let src;
+    try { src = JSON.parse(await f.text()); } catch (e) { src = null; }
+    if (!src || src.app !== "manga-hondana" || !src.prog || typeof src.prog !== "object") return toast("まんが本棚の記録ファイルではないようです");
+    const mine = new Map([...Object.keys(save.prog), ...shelf.map(b => b.id)].map(id => [norm(id), id]));
+    const page = v => Number.isInteger(v) && v >= 0;
+    let n = 0;
+    for (const [key, r] of Object.entries(src.prog)) {
+      if (!r || !page(r.p) || !Number.isFinite(r.t) || key === "__proto__") continue;
+      const p = prog(mine.get(norm(key)) || norm(key));
+      const marks = [...new Set(p.marks.concat(Array.isArray(r.marks) ? r.marks.filter(page) : []))].sort((a, b) => a - b);
+      if (r.t > p.t) { Object.assign(p, { p: r.p, t: r.t, done: r.done === true, shift: r.shift ? 1 : 0, dir: r.dir === "ltr" ? "ltr" : "rtl" }); n++; }
+      p.marks = marks;
+    }
+    store(); closeSheet(); renderShelf();
+    toast(n ? n + "冊の読んだ場所を新しくしました" : "この端末の記録のほうが新しいため、変更はありません");
+  }
+  $("progfile").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) importProg(f); });
+  $("manage").addEventListener("click", () => sheet("データの管理", box => {
+    const done = shelf.filter(b => !b.gone && save.prog[b.id] && save.prog[b.id].done), a = el("div", "acts"), c = el("div", "acts");
+    a.append(btn("sub", "書き出す", exportProg), btn("sub", "読み込む", () => $("progfile").click()));
+    const d = btn("sub", done.length ? "読了 " + done.length + "冊のデータを消す（" + mb(done) + "）" : "読了の本はありません", () => dropSheet(done, "読了 " + done.length + "冊"));
+    d.disabled = !done.length;
+    c.append(d);
+    box.append(el("h3", "", "読んだ場所を別の端末へ"),
+      el("p", "note", "読んだ場所としおりをファイルに書き出し、もう一方の端末で読み込みます。本ごとに新しいほうの記録が残ります。PDFは含まれないので、同じPDFを両方の端末に入れてください（ファイル名を変えると別の本になります）。"), a,
+      el("h3", "", "容量を空ける"),
+      el("p", "note", "読み終えた本のPDFだけを消します。表紙と記録は残ります。1冊ずつ消すときは、本の「⋯」から。"), c);
+  }));
 
   function bookSheet(b) {
     sheet(label(b), box => {
@@ -208,6 +301,7 @@
           await putBook(b); closeSheet(); drawShelf();
         }),
         btn("sub", "未読にもどす", () => { const p = prog(b.id); p.p = 0; p.t = 0; p.done = false; store(); closeSheet(); drawShelf(); }),
+        ...(b.gone ? [] : [btn("sub", "データだけ消す", () => dropSheet([b], "「" + label(b) + "」"))]),
         btn("sub danger", "本棚から削除", () => sheet("「" + label(b) + "」を削除しますか？", bx => {
           const a = el("div", "acts");
           a.append(btn("sub", "やめる", closeSheet), btn("primary", "削除する", async () => {
@@ -258,6 +352,9 @@
   let opening = false;
   async function openBook(b) {
     if (opening) return;
+    b = (await allBooks()).find(x => x.id === b.id) || b;
+    if (b.gone) return goneSheet(b);
+    if (opening) return;
     opening = true;
     const swap = !!R;
     if (R) shut();
@@ -267,7 +364,7 @@
       const file = await getFile(b.id);
       if (!file) throw new PdfError("PDFのデータが見つかりません。もう一度追加してください");
       const pdf = await ScanPDF.open(file), books = await allBooks(), mates = inSeries(books, b);
-      R = { b, pdf, pr: prog(b.id), n: pdf.pages.length, cache: new Map(), nodes: new Map(), u: 0, units: [], z: 1, x: 0, y: 0,
+      R = { b, pdf, pr: prog(b.id), n: pdf.pages.length, cache: new Map(), crops: new Map(), nodes: new Map(), u: 0, units: [], z: 1, x: 0, y: 0,
         next: b.vol == null ? null : mates.find(x => x.vol > b.vol) || null, W: 0, H: 0 };
       if (R.pr.done) { R.pr.done = false; R.pr.p = 0; }
       R.page = clamp(R.pr.p, 0, R.n - 1);
@@ -321,10 +418,77 @@
   function trim(center, keep) {
     for (const [i, p] of R.cache) if (Math.abs(i - center) > keep) { R.cache.delete(i); p.then(URL.revokeObjectURL, () => {}); }
   }
-  function fill(box, i) {
+  /* 余白カット: ページのまわりの白い部分の割合 {l,t,r,b} を調べる */
+  const NOCROP = { l: 0, t: 0, r: 0, b: 0 };
+  function cropOf(i) {
+    if (!R.crops.has(i)) R.crops.set(i, pageURL(i).then(async url => {
+      const im = new Image();
+      im.src = url;
+      await im.decode();
+      const w = 240, h = Math.round(w * im.naturalHeight / im.naturalWidth), c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(im, 0, 0, w, h);
+      return findCrop(g.getImageData(0, 0, w, h).data, w, h);
+    }).catch(() => NOCROP));
+    return R.crops.get(i);
+  }
+  function findCrop(px, w, h) {
+    const ex = Math.ceil(w * .01), ey = Math.ceil(h * .01);   // いちばん外側はスキャンの影なので見ない
+    const ink = (x, y) => { const o = (y * w + x) * 4; return px[o] * .3 + px[o + 1] * .59 + px[o + 2] * .11 < 205; };
+    const box = (y0, y1) => {
+      let l = w, r = -1, t = h, b = -1;
+      for (let y = y0; y < y1; y++) for (let x = ex; x < w - ex; x++) if (ink(x, y)) {
+        if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y;
+      }
+      return { l, r, t, b };
+    };
+    const rows = [];
+    for (let y = 0; y < h; y++) { let n = 0; if (y >= ey && y < h - ey) for (let x = ex; x < w - ex; x++) if (ink(x, y)) n++; rows.push(n); }
+    let y0 = ey, y1 = h - ey;
+    // 上下の端にぽつんとあるページ番号は、余白とみなす
+    const lone = (from, step) => {
+      let y = from;
+      while (y >= ey && y < h - ey && !rows[y]) y += step;
+      const s = y;
+      while (y >= ey && y < h - ey && rows[y]) y += step;
+      const e = y;
+      let gap = 0;
+      while (y >= ey && y < h - ey && !rows[y]) { y += step; gap++; }
+      const k = box(Math.min(s, e - step), Math.max(s, e - step) + 1);
+      return s !== from && gap >= h * .004 && Math.abs(e - s) < h * .025 && k.r - k.l < w * .08 && Math.abs(e - from) < h * .1 ? e : null;
+    };
+    const a = lone(ey, 1), z = lone(h - ey - 1, -1);
+    if (a !== null) y0 = a;
+    if (z !== null) y1 = z + 1;
+    const k = box(y0, y1);
+    if (k.r < 0 || (k.r - k.l) * (k.b - k.t) < w * h * .3) return NOCROP;   // 白いページ・絵の少ないページはそのまま
+    const cut = (v, size) => { v = v / size - .008; return v < .012 ? 0 : v; };
+    const c = { l: cut(k.l, w), t: cut(k.t, h), r: cut(w - 1 - k.r, w), b: cut(h - 1 - k.b, h) };
+    return Math.max(c.l, c.t, c.r, c.b) > .12 ? NOCROP : c;   // 広すぎる余白は、演出の「間」なので残す
+  }
+  // 見開きは、とじ側を切らず、上下は2ページでそろえる（またがる絵がずれないように）
+  function unitCrops(cs) {
+    if (cs.length < 2) return cs;
+    const t = Math.min(cs[0].t, cs[1].t), b = Math.min(cs[0].b, cs[1].b), first = rtl() ? { l: 0, r: cs[0].r } : { l: cs[0].l, r: 0 }, last = rtl() ? { l: cs[1].l, r: 0 } : { l: 0, r: cs[1].r };
+    return [Object.assign(first, { t, b }), Object.assign(last, { t, b })];
+  }
+  function sizeUnit(boxes, pages, cs) {
+    const wide = cs.map(c => 1 / (1 - c.l - c.r)), tall = cs.map(c => 1 / (1 - c.t - c.b));
+    const ratio = pages.map((i, n) => R.pdf.pages[i].w / wide[n] / (R.pdf.pages[i].h / tall[n]));
+    const h = Math.min(R.H, R.W / ratio.reduce((a, b) => a + b, 0));
+    boxes.forEach((pg, n) => {
+      const s = pg.style, c = cs[n];
+      s.width = Math.round(h * ratio[n]) + "px"; s.height = Math.round(h) + "px";
+      s.setProperty("--iw", wide[n] * 100 + "%"); s.setProperty("--ih", tall[n] * 100 + "%");
+      s.setProperty("--ix", -c.l * wide[n] * 100 + "%"); s.setProperty("--iy", -c.t * tall[n] * 100 + "%");
+    });
+  }
+
+  function fill(box, i, ready) {
     const r = R;
     box.classList.add("wait");
-    pageURL(i).then(url => {
+    Promise.all([pageURL(i), ready]).then(([url]) => {
       if (R !== r) return;
       const im = el("img");
       im.alt = (i + 1) + "ページ"; im.draggable = false; im.src = url;
@@ -368,12 +532,12 @@
     box.style.left = (rtl() ? -k : k) * 100 + "%";
     if (!pages.length) box.append(endCard());
     else {
-      const ratio = pages.map(i => R.pdf.pages[i].w / R.pdf.pages[i].h), sum = ratio.reduce((a, b) => a + b, 0);
-      const h = Math.min(R.H, R.W / sum);
+      const boxes = pages.map(() => el("div", "pg")), r = R;
+      sizeUnit(boxes, pages, pages.map(() => NOCROP));
+      const ready = save.set.trim === "on" ? Promise.all(pages.map(cropOf)).then(cs => { if (R === r && R.nodes.get(k) === box) sizeUnit(boxes, pages, unitCrops(cs)); }) : null;
       pages.forEach((i, n) => {
-        const pg = el("div", "pg");
-        pg.style.width = Math.round(h * ratio[n]) + "px"; pg.style.height = Math.round(h) + "px";
-        fill(pg, i);
+        const pg = boxes[n];
+        fill(pg, i, ready);
         if (rtl()) zoom.prepend(pg); else zoom.append(pg);
       });
       box.append(zoom);
@@ -720,6 +884,7 @@
     const S = (k, name, list) => opt(name, () => save.set[k], v => { save.set[k] = v; }, list);
     S("layout", "ページの並べ方（自動: 縦持ちは1ページ、横持ちは見開き）", [["auto", "自動"], ["one", "1ページ"], ["two", "見開き"], ["scroll", "縦読み"]]);
     S("look", "画質", [["std", "そのまま"], ["clear", "くっきり"], ["paper", "紙の色"], ["night", "夜"]]);
+    S("trim", "余白カット（ページのまわりの白い部分を切って大きく表示。縦読み以外）", [["on", "する"], ["off", "しない"]]);
     S("turn", "めくり方", [["slide", "スライド"], ["cut", "すぐ切りかえ"]]);
     opt("めくる向き（この本だけ）", () => R.pr.dir, v => { R.pr.dir = v; }, [["rtl", "右から左（まんが）"], ["ltr", "左から右"]]);
     box.append(btn("sub", "操作の説明を見る", () => { closeSheet(); menu(false); guide(); }));
