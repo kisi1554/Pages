@@ -5,6 +5,15 @@
   let on = true, ac = null, unlocked = false;
   try { const v = localStorage.getItem(KEY); if (v != null) on = JSON.parse(v); } catch (e) { /* むし */ }
   const listeners = [];
+  // こうかおん の おおきさ（0〜1、localStorage）
+  const VKEY = "kakutou-densetsu:sevol";
+  let vol = 1, out = null;
+  try { const v = localStorage.getItem(VKEY); if (v != null) vol = Math.max(0, Math.min(1, +JSON.parse(v))); } catch (e) { /* むし */ }
+  function dest(a) {
+    if (!out || out.context !== a) { out = a.createGain(); out.connect(a.destination); }
+    out.gain.value = vol;
+    return out;
+  }
 
   function actx() {
     if (!on || !unlocked) return null;
@@ -19,7 +28,7 @@
     const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
     o.type = type || "square"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (slide || 1.5), t + d);
     g.gain.setValueAtTime(vol || 0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+    o.connect(g).connect(dest(a)); o.start(t); o.stop(t + d + 0.02);
   }
   let noiseBuf = null;
   function noise(d, f0, f1, q, vol, type) {
@@ -34,12 +43,14 @@
     const fl = a.createBiquadFilter(); fl.type = type || "bandpass"; fl.Q.value = q || 1;
     fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + d);
     const g = a.createGain(); g.gain.setValueAtTime(vol || 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(fl).connect(g).connect(a.destination); s.start(t, Math.random()); s.stop(t + d + 0.02);
+    s.connect(fl).connect(g).connect(dest(a)); s.start(t, Math.random()); s.stop(t + d + 0.02);
   }
   const SFX = {
     get on() { return on; },
     set on(v) { on = !!v; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch (e) { /* むし */ } listeners.forEach((f) => f(on)); },
     onChange(f) { listeners.push(f); },
+    get vol() { return vol; },
+    set vol(v) { vol = Math.max(0, Math.min(1, +v || 0)); if (out) out.gain.value = vol; try { localStorage.setItem(VKEY, JSON.stringify(vol)); } catch (e) { /* むし */ } },
     unlock() { actx(); },
     ctx() { return actx(); }, // BGM（bgm.js）が おなじ AudioContext を つかう
     blip, noise,

@@ -177,7 +177,11 @@
     if (!ac || !master) return;
     const t = ac.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(v, t + d);
   }
-  const VOL = 0.55;
+  // BGM の おおきさ（つまみ 0〜1、localStorage）。VOL は いま の おおきさ
+  const VKEY = "kakutou-densetsu:bgmvol";
+  let uvol = 0.8;
+  try { const v = localStorage.getItem(VKEY); if (v != null) uvol = Math.max(0, Math.min(1, +JSON.parse(v))); } catch (e) { /* むし */ }
+  let VOL = 0.55 * uvol / 0.8;
   const BGM = {
     get on() { return on; },
     set on(v) {
@@ -201,6 +205,12 @@
     duck(v, d) { if (!cur || !ac) return; fadeTo(VOL * v, 0.05); setTimeout(() => { if (cur) fadeTo(VOL, 0.4); }, (d || 0.8) * 1000); },
     set(o) { if (o && "pinch" in o) pinch = !!o.pinch; },
     get name() { return curName; },
+    get vol() { return uvol; },
+    set vol(v) {
+      uvol = Math.max(0, Math.min(1, +v || 0)); VOL = 0.55 * uvol / 0.8;
+      try { localStorage.setItem(VKEY, JSON.stringify(uvol)); } catch (e) { /* むし */ }
+      if (cur && on && ac) fadeTo(VOL, 0.1);
+    },
     resume() { if (curName && !timer) { const n = curName; curName = ""; BGM.play(n); } else if (curName && cur && ctx()) fadeTo(VOL, 0.3); },
   };
   window.BGM = BGM;

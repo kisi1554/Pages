@@ -382,6 +382,13 @@
   .card .star { position: absolute; top: 3px; right: 8px; font-size: 13px; transform: skewX(8deg); letter-spacing: -2px; filter: drop-shadow(0 1px 1px #000); }
   .ov { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(0,0,0,.72); }
   .ov[hidden] { display: none; }
+  #vol { z-index: 70; }
+  #vol .ovbox { min-width: min(360px, 92vw); }
+  .vrow { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: 8px; font-weight: 900; font-size: 16px; text-align: left; }
+  .vrow input { width: 100%; height: 40px; accent-color: #ffb000; touch-action: none; }
+  .vrow em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+  .vtog { font: inherit; font-weight: 900; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 2px solid #fff; background: rgba(255,200,40,.25); color: #fff; cursor: pointer; }
+  .vtog.off { background: rgba(255,255,255,.06); opacity: .6; }
   .ovbox { width: min(640px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center;
     padding: 18px 18px 16px; border-radius: 18px; background: rgba(10,12,28,.95); border: 3px solid var(--aura); box-shadow: 0 0 40px var(--aura); }
   .ovbox > b { font-size: 26px; font-weight: 900; font-style: italic; }
@@ -580,7 +587,7 @@
     <a class="back" href="../">← メニュー</a>
     <div class="logo">かくとう でんせつ<small>FIGHTER SELECT</small></div>
     <div class="sp"></div>
-    <button class="icon-btn" id="bgmb" aria-label="BGM オン・オフ">🎵</button>
+    <button class="icon-btn" id="bgmb" aria-label="おとの おおきさ・BGM">🎵</button>
     <button class="icon-btn" id="snd" aria-label="おと オン・オフ">🔊</button>
   </header>
   <section id="info">
@@ -608,9 +615,19 @@
     <div class="move" id="move"></div>
     <div class="bio" id="bio"></div>
   </section>
-  <div class="step">STEP 14 ・ 3D で うごける！<br>Q／E（📱 おく・てまえ ボタン）で よけよう</div>
+  <div class="step">STEP 15 ・ よけて カウンター！<br>Q／E で よけて すぐ こうげき ・ 🎵 で おとの おおきさ</div>
   <nav id="roster"></nav>
   <div id="lockMsg" role="status">🔒 アーケードで さいごの ボスに かつと つかえる ように なるよ！</div>
+</div>
+<div id="vol" class="ov" hidden>
+  <div class="ovbox">
+    <b>🔊 おとの おおきさ</b>
+    <label class="vrow"><span>🎵 BGM</span><input type="range" id="vBgm" min="0" max="100" step="5"><em id="vBgmN"></em></label>
+    <button class="vtog" id="vBgmOn">🎵 BGM オン</button>
+    <label class="vrow"><span>💥 こうかおん</span><input type="range" id="vSe" min="0" max="100" step="5"><em id="vSeN"></em></label>
+    <button class="vtog" id="vSeOn">🔊 おと ぜんぶ オン</button>
+    <button class="close" id="volClose">とじる</button>
+  </div>
 </div>
 <div id="duo" class="ov" hidden>
   <div class="ovbox">
@@ -627,16 +644,16 @@
   </div>
 </div>
 
-<script src="fighters.js?v=574b494"></script>
-<script src="audio.js?v=574b494"></script>
-<script src="bgm.js?v=574b494"></script>
-<script src="motion.js?v=574b494"></script>
-<script src="moves.js?v=574b494"></script>
-<script src="specials.js?v=574b494"></script>
-<script src="stages.js?v=574b494"></script>
-<script src="story.js?v=574b494"></script>
-<script src="trials.js?v=574b494"></script>
-<script src="game.js?v=574b494"></script>
+<script src="fighters.js?v=0f68b46"></script>
+<script src="audio.js?v=0f68b46"></script>
+<script src="bgm.js?v=0f68b46"></script>
+<script src="motion.js?v=0f68b46"></script>
+<script src="moves.js?v=0f68b46"></script>
+<script src="specials.js?v=0f68b46"></script>
+<script src="stages.js?v=0f68b46"></script>
+<script src="story.js?v=0f68b46"></script>
+<script src="trials.js?v=0f68b46"></script>
+<script src="game.js?v=0f68b46"></script>
 <script>
 (function () {
   "use strict";
@@ -663,8 +680,28 @@
   // BGM（🔊 が オフ の ときは ならない）
   const bgmBtn = document.getElementById("bgmb");
   function syncBgm() { bgmBtn.classList.toggle("off", !BGM.on); bgmBtn.setAttribute("aria-pressed", BGM.on ? "true" : "false"); }
-  bgmBtn.onclick = () => { BGM.on = !BGM.on; syncBgm(); if (BGM.on) BGM.play("select"); };
   syncBgm(); BGM.play("select");
+  // おとの おおきさ パネル（🎵 で ひらく。たたかう がめんの 🎵 からも ひらける）
+  const volEl = document.getElementById("vol");
+  let volDone = null;
+  function syncVol() {
+    const vb = document.getElementById("vBgm"), vs = document.getElementById("vSe");
+    vb.value = Math.round(BGM.vol * 100); vs.value = Math.round(SFX.vol * 100);
+    document.getElementById("vBgmN").textContent = vb.value; document.getElementById("vSeN").textContent = vs.value;
+    const bo = document.getElementById("vBgmOn"), so = document.getElementById("vSeOn");
+    bo.textContent = BGM.on ? "🎵 BGM オン" : "🎵 BGM オフ"; bo.classList.toggle("off", !BGM.on);
+    so.textContent = SFX.on ? "🔊 おと ぜんぶ オン" : "🔇 おと ぜんぶ オフ"; so.classList.toggle("off", !SFX.on);
+    syncBgm(); syncSnd(); if (volDone) volDone();
+  }
+  window.openVol = (done) => { volDone = done || null; syncVol(); volEl.hidden = false; };
+  document.getElementById("vBgm").oninput = (e) => { BGM.vol = e.target.value / 100; syncVol(); };
+  document.getElementById("vSe").oninput = (e) => { SFX.vol = e.target.value / 100; syncVol(); };
+  document.getElementById("vSe").onchange = () => blip(880, 0.08);
+  document.getElementById("vBgmOn").onclick = () => { BGM.on = !BGM.on; if (BGM.on && !(window.Training && Training.active)) BGM.play("select"); syncVol(); };
+  document.getElementById("vSeOn").onclick = () => { SFX.on = !SFX.on; if (SFX.on) blip(880, 0.08); syncVol(); };
+  document.getElementById("volClose").onclick = () => { volEl.hidden = true; };
+  volEl.addEventListener("pointerdown", (e) => { if (e.target === volEl) volEl.hidden = true; });
+  bgmBtn.onclick = () => window.openVol();
   const blip = SFX.blip, elemSound = SFX.element, whoosh = SFX.whoosh;
   const actx = SFX.unlock;
 

@@ -24,7 +24,7 @@
   const GRAV = 2100;
   const JUMP_V = 720;
   const PUSH = 74;             // からだの はば（かさならない）
-  const CPU_MODES = [["stand", "たってる"], ["crouch", "しゃがむ"], ["guard", "ガード"], ["attack", "こうげき"], ["walk", "うろうろ"], ["jump", "ぴょんぴょん"]];
+  const CPU_MODES = [["stand", "たってる"], ["crouch", "しゃがむ"], ["guard", "ガード"], ["attack", "こうげき"], ["walk", "うろうろ"], ["jump", "ぴょんぴょん"], ["shoot", "たま うつ"]];
   const KEYBTN = { u: "LP", i: "MP", o: "HP", j: "LK", k: "MK", l: "HK", p: "SP", y: "TH", h: "SA" };
   const SG_MAX = 1000;
   const SPX = window.FighterSpecials;
@@ -659,7 +659,7 @@
     g.cz = def.z;
     if (Math.abs(att.z - def.z) > zTol(m)) {
       // おくゆき が ずれていて よけた！
-      if (!a.dodged) { a.dodged = true; g.popup(def, "よけた！", "#7dffcf"); g.ev("dodge", { att, def }); SFX.blip(1500, 0.06, "sine", 0.06, 1.5); }
+      if (!a.dodged) { a.dodged = true; g.popup(def, "よけた！", "#7dffcf"); def.dodgeT = g.T; g.ev("dodge", { f: def }); SFX.blip(1500, 0.06, "sine", 0.06, 1.5); }
       return;
     }
     if (m.grab) {
@@ -697,12 +697,22 @@
       // ヒット
       def.combo = (def.combo || 0) + 1;
       def.scaling = def.combo === 1 ? 1 : Math.max(0.5, (def.scaling || 1) * 0.88);
-      const dmg = Math.round(m.dmg * att.powMul * def.defMul * def.scaling);
+      // よけた すぐ あと（1.2びょう いない）の こうげきは「よけ カウンター」で 1.5ばい
+      const ctr = att.dodgeT != null && g.T - att.dodgeT < (g.mode === "vs" ? 1.2 : 2.0);
+      if (ctr) att.dodgeT = null;
+      const dmg = Math.round(m.dmg * att.powMul * def.defMul * def.scaling * (ctr ? 1.5 : 1));
       def.hp = Math.max(g.mode === "vs" ? 0 : 1, def.hp - dmg); // れんしゅう では 0 には しない
+      if (ctr) {
+        g.cz = def.z;
+        g.sparks.push({ kind: "text", x: def.x, y: def.y + 245, z: def.z, text: "よけ カウンター！", c: "#ffd84a", t: 0, life: 1.1 });
+        ring(g, sx, sy, "#ffd84a", 200, 0.5, 9); ring(g, def.x, 0, "#7dffcf", 220, 0.6, 6, true);
+        zoomTo(g, sx, sy, 0.1, 0.2); g.white = Math.max(g.white, 0.25); g.stop = Math.max(g.stop, 0.12);
+        SFX.blip(1320, 0.12, "square", 0.08, 1.5); setTimeout(() => SFX.blip(1760, 0.16, "square", 0.07, 1.2), 90);
+      }
       def.comboDmg = (def.comboDmg || 0) + dmg;
       def.lastHitT = g.T;
       att.combo = def.combo; att.comboDmg = def.comboDmg; att.comboT = g.T;
-      g.ev("hit", { att, def, m, combo: def.combo });
+      g.ev("hit", { att, def, m, combo: def.combo, counter: ctr });
       if (!m.sup) att.sg = Math.min(SG_MAX, att.sg + Math.round(m.dmg * 0.55));
       def.sg = Math.min(SG_MAX, def.sg + Math.round(dmg * 0.35));
       const kd = m.sp ? kdNow : m.kd;
@@ -736,7 +746,7 @@
     c.t -= dt; c.btnT -= dt;
     const toward = Math.sign(p1.x - me.x) || 1;
     const back = -toward;
-    if (mode === "stand") return { x: 0, y: 0 };
+    if (mode === "stand" || mode === "shoot") return { x: 0, y: 0 };
     if (mode === "crouch") return { x: 0, y: 1 };
     if (mode === "guard") {
       // あいての わざに あわせて ただしく ガード
@@ -782,6 +792,16 @@
     return { x: c.x, y: c.y, z: mode === "walk" ? c.z || 0 : 0 };
   }
 
+  // れんしゅう の「たま うつ」: あいてが ときどき とびどうぐ を うつ（とびどうぐ が ない キャラ は カイトの たま を かりる）
+  function dummyShoot(g, dt) {
+    const f = g.p2;
+    f.shootT = (f.shootT == null ? 1 : f.shootT) - dt;
+    if (f.shootT > 0 || !f.grounded() || g.projs.some((p) => p.owner === f)) return;
+    f.shootT = 1.6 + Math.random() * 0.6;
+    let m = SPX.get(f.ch, "236", "M");
+    if (!m || !m.proj) m = SPX.get(CH[0], "236", "M");
+    if (m && m.proj) f.startSpecial(m, g, true);
+  }
   // ---------- たいせん の CPU（あたまで かんがえる） ----------
   // react = きづくまでの じかん、guard = ガードする かくりつ、aa = たいくう、combo = れんけい、punish = すきに はんげき
   const LEVELS = [
@@ -907,7 +927,7 @@
       if (p.cool <= 0 && !p.dead) {
         const hurts = def.hurtCircles();
         if (!zOk) {
-          if (!p.dodged && hurts.some((q) => Math.abs(q.x - p.x) < q.r + p.r)) { p.dodged = true; g.cz = def.z; g.popup(def, "よけた！", "#7dffcf"); g.ev("dodge", { def }); SFX.blip(1500, 0.06, "sine", 0.06, 1.5); g.cz = p.z; }
+          if (!p.dodged && hurts.some((q) => Math.abs(q.x - p.x) < q.r + p.r)) { p.dodged = true; g.cz = def.z; g.popup(def, "よけた！", "#7dffcf"); def.dodgeT = g.T; g.ev("dodge", { f: def }); SFX.blip(1500, 0.06, "sine", 0.06, 1.5); g.cz = p.z; }
           hurts.length = 0;
         }
         for (const c of projCircles(p)) {
@@ -1012,7 +1032,12 @@
     root.querySelector(".tr-back").onclick = () => Training.stop();
     const bgmB = root.querySelector(".tr-bgm");
     const syncBgm = () => { const o = window.BGM && BGM.on; bgmB.classList.toggle("off", !o); bgmB.setAttribute("aria-pressed", o ? "true" : "false"); };
-    bgmB.onclick = () => { if (!window.BGM) return; BGM.on = !BGM.on; syncBgm(); if (BGM.on && game) musicFor(game); };
+    bgmB.onclick = () => {
+      if (!window.BGM) return;
+      // おとの おおきさ パネル を ひらく（なければ BGM オン・オフ）
+      if (window.openVol) { const was = BGM.on; window.openVol(() => { syncBgm(); if (BGM.on && !was && game) musicFor(game); }); return; }
+      BGM.on = !BGM.on; syncBgm(); if (BGM.on && game) musicFor(game);
+    };
     syncBgm();
     root.querySelector(".tr-gear").onclick = () => { root.classList.toggle("opts-open"); root.classList.remove("waza-open"); };
     root.querySelector(".tr-wazab").onclick = (e) => {
@@ -1262,7 +1287,8 @@
   // ---------- えがく ----------
   // ステージの ゆかは おくゆき の ぶん うえから はじめる
   const stageGY = (g) => g.groundY - 20 * g.sc;
-  function stageView(g, dt) { return { W, H, sc: g.sc, camX: g.camX, groundY: stageGY(g), T: g.T, dt, DPR, STAGE }; }
+  const YAWX = 460; // まわりこむ と けしきが よこに ながれる
+  function stageView(g, dt) { return { W, H, sc: g.sc, camX: g.camX - (g.yaw || 0) * YAWX, groundY: stageGY(g), T: g.T, dt, DPR, STAGE }; }
   function drawStage(g, dt) {
     if (g.stage && window.FighterStages && FighterStages.has(g.stage)) { FighterStages.draw(ctx, g.stage, stageView(g, dt)); return; }
     const c = g.p1.ch;
@@ -1271,7 +1297,7 @@
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
     const gy = stageGY(g), sc = g.sc;
     // おくの かべ（トレーニングルームの マス目）
-    const cam = g.camX;
+    const cam = g.camX - (g.yaw || 0) * YAWX;
     ctx.save();
     ctx.strokeStyle = R.util.alpha(c.aura, 0.16); ctx.lineWidth = 1;
     const cell = 60 * sc * 0.6;
@@ -1350,6 +1376,134 @@
     ctx.restore();
   }
 
+  // ---------- ステージの おくゆき の かざり（おく と てまえ に おいて たいかんを だす） ----------
+  const PROPS = {
+    kaito: { far: "lantern", near: "rock", c: "#6b5a4e" },
+    zain: { far: "palm", near: "rock", c: "#c9a070" },
+    suiren: { far: "ice", near: "ice", c: "#9fdcff" },
+    sera: { far: "lamp", near: "cone", c: "#555b70" },
+    temur: { far: "stone", near: "grass", c: "#7c7468" },
+    noxus: { far: "pillar", near: "candle", c: "#3a2a4a" },
+    training: { far: "pylon", near: "block", c: "#3cc8ff" },
+  };
+  const FAR_X = [-620, -330, -40, 250, 540], NEAR_X = [-500, 470];
+  function drawProps(g, which) {
+    const P = PROPS[g.stage || "training"] || PROPS.training;
+    const kind = P[which], z = which === "far" ? ZMAX + 70 : ZMIN - 75;
+    const xs = which === "far" ? FAR_X : NEAR_X;
+    const order = xs.map((x) => ({ x, q: W2S(g, x, 0, z) })).sort((a, b) => a.q.s - b.q.s);
+    for (const { x, q } of order) {
+      const k = g.sc * q.s;
+      if (q.x < -260 * k || q.x > W + 260 * k) continue;
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(q.x, q.y, 46 * k, 10 * k, 0, 0, TAU); ctx.fill();
+      ctx.translate(q.x, q.y); ctx.scale(k, k);
+      if (which === "near") ctx.globalAlpha = 0.92;
+      drawProp(kind, P.c, g.T + x * 0.01, x);
+      ctx.restore();
+    }
+  }
+  function drawProp(kind, c, T, seed) {
+    const glow = (x, y, r, col, a) => {
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, R.util.alpha(col, a)); gr.addColorStop(1, R.util.alpha(col, 0));
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    };
+    ctx.lineJoin = "round";
+    switch (kind) {
+      case "lantern": { // いしどうろう
+        ctx.fillStyle = "#4e443d"; ctx.fillRect(-26, -14, 52, 14); ctx.fillRect(-9, -70, 18, 56); ctx.fillRect(-22, -82, 44, 12);
+        ctx.fillStyle = "#3a322c"; ctx.fillRect(-18, -118, 36, 36);
+        ctx.fillStyle = `rgba(255,${170 + Math.sin(T * 9) * 30 | 0},80,.95)`; ctx.fillRect(-10, -110, 20, 20);
+        ctx.fillStyle = "#4e443d"; ctx.beginPath(); ctx.moveTo(-36, -118); ctx.lineTo(0, -146); ctx.lineTo(36, -118); ctx.closePath(); ctx.fill();
+        ctx.globalCompositeOperation = "lighter"; glow(0, -100, 60, "#ff9a3c", 0.45); break;
+      }
+      case "rock": {
+        ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-60, 0); ctx.lineTo(-50, -30); ctx.lineTo(-18, -48); ctx.lineTo(22, -44); ctx.lineTo(52, -22); ctx.lineTo(62, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.beginPath(); ctx.moveTo(-46, -30); ctx.lineTo(-18, -46); ctx.lineTo(4, -40); ctx.lineTo(-30, -24); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,.4)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-10, -44); ctx.lineTo(0, -20); ctx.lineTo(18, -10); ctx.stroke(); break;
+      }
+      case "palm": {
+        const sw = Math.sin(T * 1.3) * 6;
+        ctx.strokeStyle = "#7a5534"; ctx.lineWidth = 14; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-24, -140, 10 + sw, -250); ctx.stroke();
+        ctx.strokeStyle = "#2f9b52"; ctx.lineWidth = 10;
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + (i - 2.5) * 0.55;
+          ctx.beginPath(); ctx.moveTo(10 + sw, -250);
+          ctx.quadraticCurveTo(10 + sw + Math.cos(a) * 60, -250 + Math.sin(a) * 50 - 10, 10 + sw + Math.cos(a) * 110, -250 + Math.sin(a) * 30 + 50); ctx.stroke();
+        }
+        ctx.fillStyle = "#5a3b20"; ctx.beginPath(); ctx.arc(8 + sw, -244, 9, 0, TAU); ctx.fill(); break;
+      }
+      case "ice": {
+        const sh = (x, h, w, a) => { ctx.save(); ctx.translate(x, 0); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(0, -h); ctx.lineTo(w, 0); ctx.closePath();
+          const lg = ctx.createLinearGradient(-w, -h, w, 0); lg.addColorStop(0, "#ffffff"); lg.addColorStop(1, "#4aa8e0"); ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore(); };
+        sh(-26, 70, 16, -0.25); sh(24, 60, 14, 0.3); sh(0, 110, 20, 0);
+        ctx.globalCompositeOperation = "lighter"; glow(0, -50, 70, "#9fdcff", 0.25 + Math.sin(T * 3) * 0.08); break;
+      }
+      case "lamp": { // がいとう
+        ctx.fillStyle = "#2b2f3d"; ctx.fillRect(-14, -10, 28, 10); ctx.fillRect(-4, -230, 8, 220); ctx.fillRect(-4, -232, 44, 7);
+        ctx.fillStyle = "#e9e0ff"; ctx.fillRect(28, -226, 20, 7);
+        ctx.globalCompositeOperation = "lighter"; glow(38, -215, 80, "#c08bff", 0.4 + (Math.sin(T * 17) > 0.96 ? -0.3 : 0));
+        ctx.fillStyle = "rgba(190,150,255,.08)"; ctx.beginPath(); ctx.moveTo(30, -222); ctx.lineTo(-20, 0); ctx.lineTo(100, 0); ctx.lineTo(46, -222); ctx.fill(); break;
+      }
+      case "cone": {
+        ctx.fillStyle = "#222"; ctx.fillRect(-30, -6, 60, 6);
+        ctx.fillStyle = "#ff7a1a"; ctx.beginPath(); ctx.moveTo(-22, -6); ctx.lineTo(-5, -62); ctx.lineTo(5, -62); ctx.lineTo(22, -6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.fillRect(-15, -30, 30, 8); break;
+      }
+      case "stone": { // オボー（いしづみ）と はた
+        ctx.fillStyle = c;
+        [[0, -12, 46, 14], [0, -34, 38, 13], [0, -54, 28, 12], [0, -70, 18, 10]].forEach(([x, y, rx, ry]) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); });
+        ctx.strokeStyle = "#5a4a3a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, -70); ctx.lineTo(0, -170); ctx.stroke();
+        ["#3c7ad8", "#ffffff", "#e84a3c", "#3cb85a", "#ffd84a"].forEach((col, i) => {
+          ctx.fillStyle = col; const y = -165 + i * 8, w = Math.sin(T * 4 + i) * 6;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.quadraticCurveTo(30, y + w, 56, y + 4 + w); ctx.lineTo(56, y + 9 + w); ctx.quadraticCurveTo(30, y + 6 + w, 0, y + 6); ctx.fill();
+        });
+        break;
+      }
+      case "grass": {
+        ctx.strokeStyle = "#5d8a3a"; ctx.lineWidth = 4; ctx.lineCap = "round";
+        for (let i = 0; i < 14; i++) {
+          const x = -60 + i * 9, h = 30 + ((i * 37 + seed) % 5) * 9, b = Math.sin(T * 2 + i) * 6;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.quadraticCurveTo(x + b * 0.5, -h * 0.6, x + b + (i % 2 ? 8 : -8), -h); ctx.stroke();
+        }
+        break;
+      }
+      case "pillar": {
+        const lg = ctx.createLinearGradient(-26, 0, 26, 0); lg.addColorStop(0, "#1a1022"); lg.addColorStop(0.45, "#4a3460"); lg.addColorStop(1, "#140a1c");
+        ctx.fillStyle = "#24182e"; ctx.fillRect(-38, -20, 76, 20); ctx.fillRect(-38, -300, 76, 18);
+        ctx.fillStyle = lg; ctx.fillRect(-26, -282, 52, 262);
+        ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2; for (let x = -16; x <= 16; x += 11) { ctx.beginPath(); ctx.moveTo(x, -280); ctx.lineTo(x, -22); ctx.stroke(); }
+        ctx.fillStyle = "#24182e"; ctx.fillRect(-18, -316, 36, 16);
+        const fh = 26 + Math.sin(T * 11) * 6;
+        ctx.globalCompositeOperation = "lighter"; glow(0, -326, 60, "#9b4dff", 0.55);
+        ctx.fillStyle = "#c79bff"; ctx.beginPath(); ctx.moveTo(-12, -316); ctx.quadraticCurveTo(0, -316 - fh * 1.6, 12, -316); ctx.fill(); break;
+      }
+      case "candle": {
+        ctx.fillStyle = "#2a1c34"; ctx.fillRect(-26, -8, 52, 8); ctx.fillRect(-4, -62, 8, 54); ctx.fillRect(-34, -66, 68, 6);
+        for (const x of [-30, 0, 30]) {
+          ctx.fillStyle = "#e6dccc"; ctx.fillRect(x - 4, -86, 8, 20);
+          const fh = 12 + Math.sin(T * 13 + x) * 3;
+          ctx.save(); ctx.globalCompositeOperation = "lighter"; glow(x, -92, 22, "#9b4dff", 0.6);
+          ctx.fillStyle = "#d8b8ff"; ctx.beginPath(); ctx.moveTo(x - 4, -86); ctx.quadraticCurveTo(x, -86 - fh * 1.6, x + 4, -86); ctx.fill(); ctx.restore();
+        }
+        break;
+      }
+      case "pylon": { // れんしゅう じょう の ひかる はしら
+        ctx.fillStyle = "#121a2e"; ctx.fillRect(-14, -200, 28, 200);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = R.util.alpha(c, 0.55 + Math.sin(T * 3) * 0.2); ctx.fillRect(-3, -196, 6, 190);
+        glow(0, -200, 40, c, 0.5); break;
+      }
+      case "block": {
+        ctx.strokeStyle = R.util.alpha(c, 0.9); ctx.lineWidth = 3; ctx.fillStyle = "rgba(20,40,70,.6)";
+        ctx.beginPath(); ctx.rect(-34, -50, 68, 50); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-34, -50); ctx.lineTo(-20, -62); ctx.lineTo(48, -62); ctx.lineTo(34, -50); ctx.moveTo(48, -62); ctx.lineTo(48, -12); ctx.lineTo(34, 0); ctx.stroke();
+        break;
+      }
+    }
+  }
   // チャンピオン の かみふぶき
   function drawConfetti(g, dt) {
     const L = g.conf || (g.conf = []);
@@ -1385,9 +1539,16 @@
   }
 
   // せかい → がめん（z: おくゆき。おくほど ちいさく うえに）
+  //  カメラ は ふたりの ずれに あわせて すこし まわりこむ（yaw）
   function W2S(g, x, y, z) {
-    const s = zScale(z || 0);
-    return { x: W / 2 + (x - g.camX) * g.sc * s, y: g.groundY - (z || 0) * KZ * g.sc - y * g.sc * s, s };
+    let rx = x - g.camX, rz = z || 0;
+    if (g.yaw) {
+      const c = Math.cos(g.yaw), sn = Math.sin(g.yaw), zc = g.zc || 0, dz = rz - zc;
+      const nx = rx * c - dz * sn; rz = rx * sn + dz * c + zc; rx = nx;
+    }
+    rz = Math.max(-170, Math.min(320, rz));
+    const s = zScale(rz);
+    return { x: W / 2 + rx * g.sc * s, y: g.groundY - rz * KZ * g.sc - y * g.sc * s, s };
   }
   function drawSparks(g) {
     for (const p of g.sparks) {
@@ -1715,7 +1876,7 @@
     const s1 = g.p1.sg, s2 = g.p2.sg; // ゲージは つぎの ラウンドへ もちこす
     g.p1 = new Fighter(g.p1.ch, -140, 1); g.p2 = new Fighter(g.p2.ch, 140, -1);
     g.p1.sg = s1; g.p2.sg = s2;
-    g.projs = []; g.glow = []; g.sparks = []; g.slow = 1; g.stop = 0; g.camX = 0;
+    g.projs = []; g.glow = []; g.sparks = []; g.slow = 1; g.stop = 0; g.camX = 0; g.yaw = 0; g.zc = 0;
     g.rings = []; g.bolts = []; g.lines = null; g.boltRain = null; g.zoom.v = 0;
     const v = g.vs; v.timer = 99; v.said = {}; v.win = null; v.wT = 0;
     musicFor(g);
@@ -1927,7 +2088,7 @@
   function trialEv(g, type, d) {
     const T = g.trial; if (T.clearT >= 0) return;
     const t = T.list[T.idx];
-    const e = { type, me: (d.att || d.f) === g.p1, m: d.m || {}, combo: d.combo || 0, s: d.s };
+    const e = { type, me: (d.att || d.f) === g.p1, m: d.m || {}, combo: d.combo || 0, s: d.s, counter: !!d.counter };
     if (!t.check(e)) return;
     T.cnt++;
     if (T.cnt < (t.n || 1)) { renderTrial(g); SFX.blip(880, 0.06, "triangle", 0.07); return; }
@@ -2090,6 +2251,7 @@
     } else {
       if (b1) g.btnLog.push(b1);
       const in2 = g.duo ? (live ? readInput(1) : { x: 0, y: 0 }) : !vsOn ? cpuInput(g.cpuMode, g.p2, g.p1, in1, dt) : live ? cpuAI(g.p2, g.p1, g, dt, LEVELS[Math.min(2, g.level + (g.p2.awake ? 1 : 0))]) : { x: 0, y: 0 };
+      if (!vsOn && !g.duo && g.cpuMode === "shoot") dummyShoot(g, dt);
       g.p1.update(dt, in1, g.p2, g, b1);
       g.p2.update(dt, in2, g.p1, g, g.duo ? b2 : in2.btn || null);
       resolveHit(g.p1, g.p2, g);
@@ -2132,6 +2294,15 @@
     const half = W / g.sc / 2;
     const target = Math.max(-STAGE - 40 + half, Math.min(STAGE + 40 - half, (g.p1.x + g.p2.x) / 2));
     g.camX += (target - g.camX) * (1 - Math.exp(-dt * 8));
+    {
+      // カメラの まわりこみ: ふたりを むすぶ せんが よこに ちかく みえる ように すこし まわす
+      const ddx = g.p2.x - g.p1.x, sx2 = ddx < 0 ? -1 : 1;
+      const a = Math.atan2((g.p2.z - g.p1.z) * sx2, Math.max(140, Math.abs(ddx)));
+      const tgt = Math.max(-0.42, Math.min(0.42, -a * 0.6));
+      g.yaw = (g.yaw || 0) + (tgt - (g.yaw || 0)) * (1 - Math.exp(-dtr * 3.2));
+      const zc = (g.p1.z + g.p2.z) / 2;
+      g.zc = (g.zc || 0) + (zc - (g.zc || 0)) * (1 - Math.exp(-dtr * 4));
+    }
     // にゅうりょく の きろく
     const n = numpad(in1, g.p1.face);
     const lastE = g.log[g.log.length - 1];
@@ -2160,6 +2331,7 @@
       // かくせい ちゅうは ステージが あかく みゃくうつ
       ctx.fillStyle = `rgba(120,0,50,${0.14 + Math.sin(g.T * 3) * 0.06})`; ctx.fillRect(-20, -20, W + 40, H + 40);
     }
+    drawProps(g, "far");
     drawDust(g);
     // うしろに いる ほうを さきに
     // こうげき している ほうを てまえに
@@ -2176,6 +2348,7 @@
     for (const f of order) drawFighter(f, g);
     drawProjs(g);
     drawGlow(g);
+    drawProps(g, "near");
     if (g.stage && window.FighterStages) FighterStages.drawFront(ctx, g.stage, stageView(g, g.freeze ? 0 : dt));
     drawRings(g);
     drawBolts(g);
