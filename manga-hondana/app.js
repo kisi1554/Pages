@@ -223,6 +223,23 @@
 
   $("add").addEventListener("click", () => $("file").click());
   $("add2").addEventListener("click", () => $("file").click());
+
+  /* Googleドライブ: 端末の「ファイル」画面に出てくるドライブから選ぶ（ログイン連携や鍵の設定が いらない） */
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  $("drive").addEventListener("click", () => sheet("Googleドライブから追加", box => {
+    const steps = list => { const o = el("ol", "steps"); o.append(...list.map(t => el("li", "", t))); return o; };
+    const pick = btn("primary", ios ? "ファイルを選ぶ画面を開く" : "ドライブのPDFを選ぶ", () => { closeSheet(); $("file").click(); });
+    if (ios) box.append(
+      steps(["下のボタンを押し、「ファイルを選択」をタップ", "「ブラウズ」をタップ（1回で場所の一覧が出ないときは、もう1回）", "場所の一覧から「Google Drive」を選び、漫画のPDFをタップして「開く」"]), pick,
+      el("p", "note", "選んだあと、ドライブからのダウンロードが終わるまで画面は変わりません。1冊100MBほどあるので、Wi-Fiで数冊ずつがおすすめです。"),
+      el("h3", "", "「Google Drive」が出てこないとき（最初の1回だけ）"),
+      steps(["App Storeで「Google ドライブ」アプリを入れ、一度開いてログインする", "iPhoneの「ファイル」アプリを開き、「ブラウズ」の右上の「…」→「編集」", "「Google Drive」のスイッチをオンにして「完了」"]));
+    else if (/Android/.test(navigator.userAgent)) box.append(
+      steps(["下のボタンを押す", "左上の「≡」から「ドライブ」を選ぶ", "漫画のPDFを選ぶ"]), pick);
+    else box.append(
+      steps(["「パソコン版 Google ドライブ」を入れて、ログインしておく", "下のボタンを押し、「Google Drive」の場所から漫画のPDFを選ぶ"]), pick,
+      el("p", "note", "入れていない場合は、ブラウザでドライブを開いてPDFをダウンロードし、「PDFを追加」から選んでください。"));
+  }));
   $("file").addEventListener("change", async e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await addFiles(f); });
   let dragN = 0;
   const hasFile = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
@@ -723,7 +740,6 @@
   $("guide").addEventListener("click", endGuide);
 
   // iPhone / iPad: Safari は しばらく開かないサイトのデータを消すことがある。ホーム画面に追加すると消えにくい
-  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
   if (ios && !navigator.standalone) $("ios").hidden = false;
 
   drawShelf();
