@@ -1,4 +1,4 @@
-/* かちかち山 こうえん だいぼうけん v0.5 */
+/* かちかち山 こうえん だいぼうけん v1.0 */
 (function () {
   "use strict";
   var KEY = "kachikachi-park";
@@ -6,11 +6,12 @@
 
   // ---- ほぞん ----
   var st = { stamps:{}, kakera:{}, cleared:false, sound:true, at:"village", season:null, time:null,
-             lead:"usagi", intro:false, dango:false };
+             lead:"usagi", intro:false, dango:false, rainbow:false, zukan:{}, forestTold:false };
   function load() {
     try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var k in o) st[k] = o[k]; } } catch (e) {}
     if (!st.stamps || typeof st.stamps !== "object") st.stamps = {};
     if (!st.kakera || typeof st.kakera !== "object") st.kakera = {};
+    if (!st.zukan || typeof st.zukan !== "object") st.zukan = {};
     if (st.lead !== "tanuki") st.lead = "usagi";
   }
   load();
@@ -21,7 +22,8 @@
     { id:"mizu",   name:"みずの かけら", emoji:"💧", spot:"lake" },
     { id:"kaze",   name:"かぜの かけら", emoji:"🍃", spot:"ropeway" },
     { id:"oto",    name:"おとの かけら", emoji:"🎵", spot:"shrine" },
-    { id:"tsuchi", name:"つちの かけら", emoji:"🪨", spot:"chaya" }
+    { id:"tsuchi", name:"つちの かけら", emoji:"🪨", spot:"chaya" },
+    { id:"mori",   name:"もりの かけら", emoji:"🌿", spot:"forest" }
   ];
   function kk(id) { for (var i = 0; i < KAKERA.length; i++) if (KAKERA[i].id === id) return KAKERA[i]; return null; }
   function nKakera() { return KAKERA.filter(function (k) { return st.kakera[k.id]; }).length; }
@@ -50,7 +52,9 @@
     { id:"yamamichi", name:"やまみち", emoji:"⛰️", x:230, y:470, c:"#c0582b",
       text:"いわ や はちに きをつけて、ジャンプで やまみちを すすもう。",
       links:[{ href:"../kachikachi-action/", emoji:"🐰", label:"うさぎの やまみち だいぼうけん" }] },
-    { id:"forest", name:"ひみつの もり", emoji:"🌫️", x:78, y:450, c:"#7b8a8f", fog:true },
+    { id:"forest", name:"ひみつの もり", emoji:"🌲", x:78, y:450, c:"#2f6b3a", forest:true,
+      text:"きりの たちこめる ふかい もり。きりの なかでは ちかくしか みえない。どうぶつたちも かくれて いるよ。",
+      games:[{ id:"maze", emoji:"🌫️", label:"きりの めいろ", kakera:"mori" }] },
     { id:"chaya", name:"たぬき ちゃや", emoji:"🍡", x:120, y:330, c:"#8a5a2b", up:true,
       text:"たぬきの おだんごやさん。うらでは おさらを とばす「かわらけ なげ」も できるよ。",
       games:[{ id:"dango", emoji:"🍡", label:"おだんご やさん" },
@@ -64,7 +68,7 @@
   var STAMP_IDS = ["village", "hayashi", "lake", "ropeway", "yamamichi", "chaya", "shrine"];
   function spot(id) { for (var i = 0; i < SPOTS.length; i++) if (SPOTS[i].id === id) return SPOTS[i]; return SPOTS[0]; }
   function nStamps() { return STAMP_IDS.filter(function (id) { return st.stamps[id]; }).length; }
-  function locked(s) { return s.up && !upOpen(); }
+  function locked(s) { return (s.up && !upOpen()) || (s.forest && !st.kakera.tsuchi); }
 
   // つぎに いく ばしょ
   function goal() {
@@ -73,7 +77,8 @@
     if (!st.kakera.kaze) return "ropeway";
     if (!st.kakera.oto) return "shrine";
     if (!st.kakera.tsuchi) return "chaya";
-    if (!st.cleared) return "bell";
+    if (!st.kakera.mori) return "forest";
+    if (!st.rainbow) return "bell";
     return null;
   }
 
@@ -159,8 +164,8 @@
     spotG.innerHTML = "";
     SPOTS.forEach(function (s) {
       var g = document.createElementNS(SVGNS, "g");
-      var lock = locked(s) || s.fog;
-      var cls = "spot" + (lock ? " locked" : "") + (s.bell && allKakera() && !st.cleared ? " pulse" : "");
+      var lock = locked(s);
+      var cls = "spot" + (lock ? " locked" : "") + (s.bell && allKakera() && !st.rainbow ? " pulse" : "");
       g.setAttribute("class", cls);
       g.setAttribute("transform", "translate(" + s.x + "," + s.y + ")");
       g.style.setProperty("--c", s.c);
@@ -168,7 +173,7 @@
       var got = st.stamps[s.id] || (s.bell && st.cleared);
       var kas = KAKERA.filter(function (k) { return k.spot === s.id && st.kakera[k.id]; });
       g.innerHTML = '<circle r="64" fill="transparent"/><circle class="ring" r="36"/>' +
-        '<text class="emo" id="emo-' + s.id + '">' + s.emoji + '</text>' +
+        '<text class="emo" id="emo-' + s.id + '">' + (s.forest && lock ? "🌫️" : s.emoji) + '</text>' +
         '<text class="lbl" y="62">' + s.name + '</text>' +
         (lock ? '<text class="done" x="30" y="-28" style="font-size:24px">🔒</text>' : "") +
         (got ? '<circle cx="30" cy="-28" r="15" fill="#d0462f"/><text class="done" x="30" y="-27" fill="#fff" style="font-size:20px;font-weight:900">✓</text>' : "") +
@@ -177,7 +182,8 @@
       spotG.appendChild(g);
     });
     document.getElementById("badge").textContent = nKakera() + "/" + KAKERA.length;
-    document.getElementById("cloud").setAttribute("opacity", st.cleared ? 0 : Math.max(0.4, 1 - nKakera() * 0.14));
+    document.getElementById("cloud").setAttribute("opacity", st.cleared ? 0 : Math.max(0.4, 1 - nKakera() * 0.12));
+    document.getElementById("rainbow").setAttribute("opacity", st.rainbow ? 0.85 : 0);
     var gl = goal();
     if (gl) {
       var gs = spot(gl);
@@ -226,13 +232,13 @@
   var sheet = document.getElementById("sheet"), veil = document.getElementById("veil");
   var token = 0;   // シートが かわったら ふるい タイマー・ループを とめる
   function openSheet(html) {
-    token++;
+    token++; sheet.classList.remove("tall");
     sheet.innerHTML = html; sheet.scrollTop = 0;
     sheet.classList.add("on"); veil.classList.add("on");
     var x = sheet.querySelector(".close"); if (x) x.addEventListener("click", function () { blip(); closeSheet(); });
     return token;
   }
-  function closeSheet() { token++; sheet.classList.remove("on"); veil.classList.remove("on"); }
+  function closeSheet() { token++; sheet.classList.remove("on", "tall"); veil.classList.remove("on"); }
   veil.addEventListener("click", closeSheet);
   function head(emoji, name) {
     return '<div class="head"><span class="em">' + emoji + '</span><h2>' + name + '</h2><button class="close" type="button" aria-label="とじる">✕</button></div>';
@@ -276,10 +282,19 @@
          ["🐰", "🎵 おとの かけら だ！"],
          ["🦝", "おなか すいた…。たぬき ちゃやに よって いこう。"]],
     tsuchi:[["🦝", "🪨 つちの かけらも あった！ これで 4つ！"],
-            ["🐰", "てんじょうの かねへ いこう！"]]
+            ["🐰", "…まって。おばあさん、かけらは 4つ って いってたけど…"],
+            ["👂", "ひみつの もりの おくから「ちりん…」と ちいさな おとが きこえる。"],
+            ["🦝", "きりが すこし うすく なった！ もりに はいれそうだ！"],
+            ["🐰", "きりの なかは ちかくしか みえないって。🐰の みみと 🦝の へんしんで すすもう！"]],
+    forestOpen:[["👂", "ひみつの もりの おくから「ちりん…」と ちいさな おとが きこえる。"],
+                ["🦝", "かねの かけらは もう 1つ あったんだ！ きりが うすく なってるよ。"],
+                ["🐰", "ひみつの もりへ いって みよう！"]],
+    mori:[["🦉", "ほう、ほう。きりの めいろを よく ぬけたね。これを もって いきなさい。"],
+          ["🐰", "🌿 もりの かけら！ これで ほんとうに 5つ！"],
+          ["🦝", "かねへ いこう！ ほんとうの おとを ならすんだ！"]]
   };
   var NEXT_MSG = { lake:"つぎは 🚣 みずうみ へ", ropeway:"つぎは 🚡 ロープウェイ へ", shrine:"つぎは ⛩️ うさぎ じんじゃ へ",
-                   chaya:"つぎは 🍡 たぬき ちゃや へ", bell:"🔔 てんじょうの かね へ いこう！" };
+                   chaya:"つぎは 🍡 たぬき ちゃや へ", forest:"つぎは 🌲 ひみつの もり へ", bell:"🔔 てんじょうの かね へ いこう！" };
   function nextHint() { var g = goal(); if (g && NEXT_MSG[g]) toast(NEXT_MSG[g]); }
 
   function getKakera(id) {
@@ -291,7 +306,7 @@
       '<div class="slots">' + slots() + '</div><div class="row"><button class="btn gold" id="kkOk" type="button">やったー！</button></div></div>');
     on("kkOk", function () {
       blip();
-      if (first && STORY[id]) talk(STORY[id], function () { drawSpots(); nextHint(); });
+      if (first && STORY[id]) talk(STORY[id], function () { if (id === "tsuchi") { st.forestTold = true; save(); } drawSpots(); nextHint(); });
       else { closeSheet(); nextHint(); }
     });
     return tk;
@@ -313,7 +328,7 @@
 
   // ---- ばしょを ひらく ----
   function openSpot(s) {
-    if (s.fog) { openFog(); return; }
+    if (s.forest && locked(s)) { openFog(); return; }
     if (locked(s)) {
       openSheet(head(s.emoji, s.name) + '<p>やまの うえ だから、ロープウェイが うごかないと いけないよ。</p>' +
         '<p>🚡 ロープウェイの はぐるまを なおそう！</p><div class="row"><button class="btn" id="toRope" type="button">🚡 ロープウェイ へ</button></div>');
@@ -347,12 +362,13 @@
     else if (id === "gears") needLead("tanuki", "おもい レバーを うごかすには ちからもちが いいね。", "⚙️", "はぐるまを なおす", openGears);
     else if (id === "simon") needLead("usagi", "ながい みみで おとを よく きこう。", "🐦", "かちかちどり の おとまね", openSimon);
     else if (id === "dango") needLead("tanuki", "おだんごやさんの みせばんは たぬき。", "🍡", "おだんご やさん", openDango);
+    else if (id === "maze") openMaze();
     else if (id === "kawarake") { if (st.dango) openKawarake(); else { oops(); toast("さきに おだんごやさんを てつだおう"); } }
   }
 
   function openFog() {
     openSheet(head("🌫️", "ひみつの もり") + '<p>きりが こくて、さきが みえない…。</p>' +
-      '<p>' + (st.cleared ? "おくの ほうで なにかが ひかった きがする。もりの ぼうけんは つぎの おはなしで！" : "いまは はいれない みたい。さきに かねの かけらを あつめよう。") + '</p>');
+      '<p>いまは はいれない みたい。🍡 たぬき ちゃや までの かけらを あつめると、きりが うすく なるかも…。</p>');
   }
 
   // ---- みずうみ：ふねづくり ----
@@ -666,6 +682,173 @@
     requestAnimationFrame(loop);
   }
 
+  // ---- ひみつの もり：きりの めいろ ----
+  // S=スタート G=かけら #=き ~=かわ（🦝 が はしに ばけると わたれる）
+  var MAPS = [
+    ["S.#...", ".##.#.", "...~#.", "#.#.#.", "#.#..~", "..##.#", ".#~..#", "...#.G"],
+    ["S...#.", "##.#..", "...#~#", ".#.~..", ".#~##.", ".~..#.", "##.#~.", "G..#.."],
+    ["..#..S", ".~#.##", ".#..#.", ".#.#..", "..~#.#", "#.##.~", "#..~..", "G..#.#"]
+  ];
+  var ZUKAN = {
+    spring:[["🐞", "てんとうむし", "はっぱの アブラムシを たべて くれる、はたけの みかた。"],
+            ["🦋", "ちょうちょ", "はなの みつを ストローみたいな くちで すう。"],
+            ["🐛", "あおむし", "はっぱを もりもり たべて、さなぎに なって ちょうに なる。"]],
+    summer:[["🪲", "かぶとむし", "よるに きの しる（じゅえき）を なめに あつまる。"],
+            ["🐸", "かえる", "あめの ひや よるに げんきに なく。"],
+            ["🐌", "かたつむり", "じめじめした ところが すき。からの なかに からだを しまえる。"]],
+    autumn:[["🐿️", "りす", "どんぐりを つちに うめて、ふゆの ごはんに する。"],
+            ["🍄", "きのこ", "おちばの したから はえる。どくの ものも あるので たべちゃ だめ。"],
+            ["🦗", "こおろぎ", "あきの よるに はねを こすって「コロコロ」と なく。"]],
+    winter:[["🦉", "ふくろう", "よるに うごく とり。くびが ぐるっと よく まわる。"],
+            ["🦌", "しか", "ふゆは あつい けに かわって、さむさに つよく なる。"],
+            ["🦊", "きつね", "ゆきの したの ねずみの おとを きいて、ジャンプして つかまえる。"]]
+  };
+  var SEASON_ICON = { spring:"🌸 はる", summer:"🌻 なつ", autumn:"🍁 あき", winter:"⛄ ふゆ" };
+  function nZukan() { var n = 0; SEASONS.forEach(function (se) { ZUKAN[se].forEach(function (z) { if (st.zukan[z[1]]) n++; }); }); return n; }
+
+  function openMaze() {
+    var m = MAPS[Math.floor(Math.random() * MAPS.length)].map(function (r) { return r.split(""); });
+    var R = m.length, C = m[0].length, pos = null, goalP = null;
+    for (var r = 0; r < R; r++) for (var c = 0; c < C; c++) {
+      if (m[r][c] === "S") pos = [r, c];
+      if (m[r][c] === "G") goalP = [r, c];
+    }
+    // どうぶつを 2ひき（まだ みつけて いない こを さきに）
+    var crit = {}, free = [];
+    for (r = 0; r < R; r++) for (c = 0; c < C; c++) {
+      if (m[r][c] === "." && Math.abs(r - pos[0]) + Math.abs(c - pos[1]) >= 2) free.push([r, c]);
+    }
+    shuffle(free);
+    var pool = ZUKAN[season].slice();
+    pool.sort(function (a, b) { return (st.zukan[a[1]] ? 1 : 0) - (st.zukan[b[1]] ? 1 : 0) || Math.random() - 0.5; });
+    for (var i = 0; i < 2 && i < free.length; i++) crit[free[i][0] * C + free[i][1]] = pool[i];
+    var seen = {}, light = 0, done = false, steps = 0;
+    function radius() { return light > 0 ? 2 : 1; }
+    function reveal() {
+      var rr = radius();
+      for (var a = 0; a < R; a++) for (var b = 0; b < C; b++) {
+        if (Math.abs(a - pos[0]) + Math.abs(b - pos[1]) <= rr) seen[a * C + b] = true;
+      }
+    }
+    reveal();
+    var tk = openSheet(head("🌲", "きりの めいろ") +
+      '<p class="msg2" id="mzMsg">きりの なかを すすんで、ひかる 🌿 を さがそう！</p>' +
+      '<div class="maze" id="maze"></div>' +
+      '<div class="mzctl"><div class="dpad"><span></span><button type="button" id="mU" aria-label="うえ">▲</button><span></span>' +
+      '<button type="button" id="mL" aria-label="ひだり">◀</button><button type="button" id="mD" aria-label="した">▼</button><button type="button" id="mR" aria-label="みぎ">▶</button></div>' +
+      '<div class="mzact"><button type="button" class="btn sub" id="mSwap"></button><button type="button" class="btn gold" id="mAct"></button></div></div>');
+    sheet.classList.add("tall");
+    var mazeEl = $("maze");
+    function say(t) { var el = $("mzMsg"); if (el) el.innerHTML = t; }
+    function draw() {
+      var h = "";
+      for (var a = 0; a < R; a++) for (var b = 0; b < C; b++) {
+        var k = a * C + b, ch = m[a][b], cls = "cell", txt = "";
+        var me = a === pos[0] && b === pos[1];
+        var near = Math.abs(a - pos[0]) + Math.abs(b - pos[1]) === 1;
+        if (!seen[k]) { cls += " fog"; }
+        else if (ch === "#") { cls += " wall"; txt = "🌲"; }
+        else if (ch === "~") { cls += " river"; txt = "🌊"; }
+        else if (ch === "=") { cls += " bridge"; txt = "🌉"; }
+        else if (ch === "G") { cls += " goal"; txt = st.kakera.mori ? "🦉" : "🌿"; }
+        else { cls += " path"; if (crit[k]) txt = crit[k][0]; }
+        if (me) { cls += " me"; txt = st.lead === "usagi" ? "🐰" : "🦝"; }
+        else if (near && ch !== "#") cls += " near";
+        h += '<div class="' + cls + '" data-k="' + k + '">' + txt + '</div>';
+      }
+      mazeEl.innerHTML = h;
+      var sw = $("mSwap"), act = $("mAct");
+      if (sw) sw.innerHTML = "⇄ " + (st.lead === "usagi" ? "🦝" : "🐰");
+      if (act) act.innerHTML = st.lead === "usagi" ? "👂 きく" : "🍃 ばける";
+    }
+    function riverNear() {
+      var out = [];
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+        var a = pos[0] + d[0], b = pos[1] + d[1];
+        if (a >= 0 && a < R && b >= 0 && b < C && m[a][b] === "~") out.push([a, b]);
+      });
+      return out;
+    }
+    function move(dr, dc) {
+      if (done || tk !== token) return;
+      var a = pos[0] + dr, b = pos[1] + dc;
+      if (a < 0 || a >= R || b < 0 || b >= C) { tone(160, 0.1, "square", 0.05); return; }
+      var ch = m[a][b];
+      seen[a * C + b] = true;
+      if (ch === "#") { tone(160, 0.12, "square", 0.06); say("🌲 きが いっぱいで とおれない"); draw(); return; }
+      if (ch === "~") {
+        oops();
+        say(st.lead === "tanuki" ? "🌊 かわだ！ <b>🍃 ばける</b> で はしに なろう" : "🌊 かわだ！ 🦝 たぬきが はしに ばければ わたれるよ（<b>⇄ こうたい</b>）");
+        draw(); return;
+      }
+      pos = [a, b]; steps++;
+      if (light > 0) light--;
+      tone(ch === "=" ? 392 : 523 + (steps % 3) * 60, 0.07, "triangle", 0.1);
+      reveal();
+      var k = a * C + b, msg = light > 0 ? "🏮 あかるい！（あと " + light + " ぽ）" : "";
+      if (crit[k]) {
+        var z = crit[k], fresh = !st.zukan[z[1]];
+        st.zukan[z[1]] = true; save(); delete crit[k];
+        tone(880, 0.12, "sine", 0.15); tone(1175, 0.2, "sine", 0.15, 0.1);
+        msg = z[0] + " <b>" + z[1] + "</b> を みつけた！" + (fresh ? "（ずかんに のったよ）" : "") + "<br><small>" + z[2] + "</small>";
+      }
+      if (ch === "G") {
+        done = true; draw(); yay();
+        if (!st.kakera.mori) { say("🌿 ひかる ものが ある！"); later(tk, 900, function () { getKakera("mori"); }); }
+        else {
+          say("🦉「また きたね。もりの でぐちだよ」");
+          later(tk, 900, function () {
+            openSheet(head("🌲", "きりの めいろ") + '<div class="talk"><div class="who">🦉</div><p class="say">もりを ぬけたよ！ ' + steps + ' ぽ で ついた。<br>きせつが かわると ちがう どうぶつに あえるよ。</p>' +
+              '<div class="row"><button class="btn gold" id="mzAgain" type="button">🔁 べつの もり</button><button class="btn sub" id="mzBook" type="button">📖 ずかん</button></div></div>');
+            on("mzAgain", function () { blip(); openMaze(); });
+            on("mzBook", openBook);
+          });
+        }
+        return;
+      }
+      say(msg || "　");
+      draw();
+    }
+    function action() {
+      if (done) return;
+      if (st.lead === "usagi") {
+        var dv = goalP[0] - pos[0], dh = goalP[1] - pos[1], w = [];
+        if (dv < 0) w.push("うえ"); if (dv > 0) w.push("した");
+        if (dh < 0) w.push("ひだり"); if (dh > 0) w.push("みぎ");
+        [0, 0.25, 0.5].forEach(function (t) { tone(1568, 0.25, "sine", 0.08, t); });
+        say("🐰 みみを すますと…「ちりん…」<b>" + w.join(" と ") + "</b> の ほうから きこえる");
+        return;
+      }
+      var rv = riverNear();
+      if (rv.length) {
+        rv.forEach(function (p) { m[p[0]][p[1]] = "="; seen[p[0] * C + p[1]] = true; });
+        tone(330, 0.12, "triangle", 0.15); tone(440, 0.12, "triangle", 0.15, 0.1); tone(660, 0.2, "triangle", 0.15, 0.2);
+        say("🍃 どろん！ 🦝 が 🌉 はしに ばけた！ わたろう");
+      } else {
+        light = 8; reveal();
+        tone(523, 0.1, "triangle", 0.12); tone(784, 0.25, "triangle", 0.12, 0.08);
+        say("🍃 どろん！ 🦝 が 🏮 ちょうちんに ばけた！ とおくまで みえる（8 ぽ）");
+      }
+      draw();
+    }
+    mazeEl.addEventListener("click", function (e) {
+      var el = e.target.closest(".cell"); if (!el) return;
+      var k = +el.getAttribute("data-k"), a = Math.floor(k / C), b = k % C;
+      if (Math.abs(a - pos[0]) + Math.abs(b - pos[1]) === 1) move(a - pos[0], b - pos[1]);
+    });
+    on("mU", function () { move(-1, 0); }); on("mD", function () { move(1, 0); });
+    on("mL", function () { move(0, -1); }); on("mR", function () { move(0, 1); });
+    on("mSwap", function () { setLead(st.lead === "usagi" ? "tanuki" : "usagi"); draw(); });
+    on("mAct", action);
+    function key(e) {
+      if (tk !== token) { document.removeEventListener("keydown", key); return; }
+      var d = { ArrowUp:[-1, 0], ArrowDown:[1, 0], ArrowLeft:[0, -1], ArrowRight:[0, 1] }[e.key];
+      if (d) { e.preventDefault(); move(d[0], d[1]); }
+    }
+    document.addEventListener("keydown", key);
+    draw();
+  }
+
   // ---- てちょう ----
   var resetArmed = false;
   function openBook() {
@@ -676,14 +859,29 @@
       var s = spot(id);
       html += '<div class="stamp' + (st.stamps[id] ? " got" : "") + '"><span class="e">' + s.emoji + '</span>' + s.name + '</div>';
     });
-    html += '<div class="stamp' + (st.cleared ? " got" : "") + '"><span class="e">🗻</span>ふじさん</div></div>' +
+    html += '<div class="stamp' + (st.cleared ? " got" : "") + '"><span class="e">🗻</span>ふじさん</div>' +
+      '<div class="stamp' + (st.rainbow ? " got" : "") + '"><span class="e">🌈</span>にじ</div></div>' +
+      '<p><b>もりの ずかん</b> ' + nZukan() + ' / 12</p><div class="zukan">';
+    SEASONS.forEach(function (se) {
+      html += '<div class="zrow"><span class="zse">' + SEASON_ICON[se] + '</span>';
+      ZUKAN[se].forEach(function (z) {
+        var got = st.zukan[z[1]];
+        html += '<button type="button" class="zk' + (got ? " got" : "") + '" data-d="' + (got ? z[0] + " " + z[1] + "：" + z[2] : "まだ みつけて いない。" + SEASON_ICON[se] + " の もりに いるかも") + '">' +
+          '<span>' + (got ? z[0] : "？") + '</span>' + (got ? z[1] : "？？？") + '</button>';
+      });
+      html += '</div>';
+    });
+    html += '</div><p class="hint" id="zDesc">どうぶつを タップすると せつめいが でるよ。きせつは おはなしの いえの ひだりの き で かえられる。</p>' +
       '<p class="hint">かけらは この こうえんの なかの あそびで、スタンプは ほかの アプリで あそぶと もらえるよ。</p>' +
       '<div class="row"><button class="btn sub" id="replayBtn" type="button">👵 はじめの おはなし</button><button class="btn sub" id="resetBtn" type="button">はじめから</button></div>';
     openSheet(html);
+    Array.prototype.forEach.call(sheet.querySelectorAll(".zk"), function (b) {
+      b.addEventListener("click", function () { blip(); $("zDesc").textContent = b.getAttribute("data-d"); });
+    });
     on("replayBtn", function () { blip(); talk(STORY.intro); });
     on("resetBtn", function () {
       if (!resetArmed) { resetArmed = true; this.textContent = "ほんとうに けす？"; this.classList.remove("sub"); return; }
-      st.stamps = {}; st.kakera = {}; st.cleared = false; st.dango = false; st.intro = false; st.at = "village";
+      st.stamps = {}; st.kakera = {}; st.zukan = {}; st.cleared = false; st.rainbow = false; st.forestTold = false; st.dango = false; st.intro = false; st.at = "village";
       save(); drawSpots(); placePair(spot("village"), true); closeSheet(); toast("てちょうを けしたよ");
       setTimeout(boot, 600);
     });
@@ -692,19 +890,22 @@
 
   // ---- てんじょうの かね ----
   function openBell() {
-    var ok = allKakera() || st.cleared;
+    var full = allKakera() && !st.rainbow;
     var html = head("🔔", "てんじょうの かね");
-    if (!ok) {
-      html += '<p>やまの てっぺんの ふしぎな かね。でも いまは しーん…。かねの おとが 4つの かけらに なって ちらばって しまった。</p>' +
+    if (!full && !st.cleared) {
+      html += '<p>やまの てっぺんの ふしぎな かね。でも いまは しーん…。かねの おとが かけらに なって ちらばって しまった。</p>' +
         '<div class="slots">' + slots() + '</div><p><b>あと ' + (KAKERA.length - nKakera()) + ' こ！</b></p>' +
         '<div class="row"><button class="btn sub" id="tryBtn" type="button">🔔 たたいてみる</button></div>';
-    } else {
-      html += '<p>' + (st.cleared ? "ふじさんが みえる きれいな かね。なんかいでも ならせるよ。" : "かけらが 4つ そろった！ うさぎ と たぬき、ふたりで いっしょに かねを ならそう！") + '</p>' +
+    } else if (full) {
+      html += '<p>かけらが ' + KAKERA.length + 'つ そろった！ うさぎ と たぬき、ふたりで いっしょに ほんとうの おとを ならそう！</p>' +
         '<div class="slots">' + slots() + '</div>' +
-        (st.cleared ? '<div class="row"><button class="btn gold" id="ringBtn" type="button">🔔 ならす！</button></div>' :
-          '<p class="hint">🐰 と 🦝 の ボタンを じゅんばんに おして、ちからを ためよう</p>' +
-          '<div class="row"><button class="btn duo" id="pullU" type="button">🐰 えいっ</button><button class="btn duo" id="pullT" type="button">🦝 よいしょ</button></div>' +
-          '<div class="meter"><span id="meter"></span></div>');
+        '<p class="hint">🐰 と 🦝 の ボタンを じゅんばんに おして、ちからを ためよう</p>' +
+        '<div class="row"><button class="btn duo" id="pullU" type="button">🐰 えいっ</button><button class="btn duo" id="pullT" type="button">🦝 よいしょ</button></div>' +
+        '<div class="meter"><span id="meter"></span></div>';
+    } else {
+      html += '<p>' + (st.rainbow ? "ふじさんと にじが みえる きれいな かね。なんかいでも ならせるよ。" :
+        "ふじさんが みえる かね。…でも かねの あなが 1つ あいている。🌲 ひみつの もりの かけらを さがそう！") + '</p>' +
+        '<div class="slots">' + slots() + '</div><div class="row"><button class="btn gold" id="ringBtn" type="button">🔔 ならす！</button></div>';
     }
     openSheet(html);
     on("tryBtn", function () { tone(150, 0.15, "square", 0.06); toast("…こつん。まだ ならない みたい"); });
@@ -725,22 +926,24 @@
     var em = $("emo-bell");
     if (em) { em.classList.remove("swing"); em.getBoundingClientRect(); em.classList.add("swing"); }
     bell(0); bell(0.9); bell(1.8);
-    var first = !st.cleared;
-    st.cleared = true; save();
+    var full = allKakera() && !st.rainbow, wasCleared = st.cleared;
+    st.cleared = true; if (allKakera()) st.rainbow = true; save();
+    if (full) { bell(2.7); [0, 0.2, 0.4, 0.6, 0.8].forEach(function (t, i) { tone([523, 659, 784, 988, 1047][i], 0.6, "sine", 0.1, 3 + t); }); }
     setTimeout(function () {
       $("cloud").setAttribute("opacity", 0);
       drawSpots();
-      yay(); confetti(first ? 60 : 30);
-      toast(first ? "ごーん！ くもが はれて ふじさんが でてきた！" : "ごーん… いい おと！");
+      yay(); confetti(full ? 70 : 30, full ? ["🌈", "✨", "⭐", "🌸"] : null);
+      toast(full ? "ごーん！ くもが はれて、ふじさんに にじが かかった！" : "ごーん… いい おと！");
     }, 1200);
-    if (first) setTimeout(function () {
-      talk([["🗻", "くもが はれて、ふじさんが かおを だした！"],
+    if (full) setTimeout(function () {
+      talk([["🗻", wasCleared ? "5つの かけらで、かねが ほんとうの おとを だした！ ふじさんに にじが かかった！" : "くもが はれて、ふじさんが かおを だした！ にじも かかった！"],
             ["🐰", "やったね、たぬきくん！ ふたりで ならせたね。"],
-            ["🦝", "うさぎさんの おかげだよ。…あれ？"],
-            ["🌫️", "ひみつの もりの おくで、なにかが ぴかっと ひかった。"],
-            ["🐰", "つぎの ぼうけんが まってる みたい！ また あそびに きてね。"]],
+            ["🦝", "うさぎさんの おかげだよ。きりの もりでは みみが たよりだった。"],
+            ["🐰", "たぬきくんの へんしんも すごかった！"],
+            ["👵", "ありがとう、ふたりとも。こうえんに かねの おとが もどったよ。"]],
         function () {
-          openSheet(head("🎉", "おめでとう！") + '<p>てんじょうの かねを ならして、ふじさんを よびもどしたよ。</p>' +
+          openSheet(head("🌈", "おめでとう！") + '<p>5つの かけらを あつめて、てんじょうの かねを ならしたよ。こうえんの ぼうけん、だいせいこう！</p>' +
+            '<p>📖 てちょうの「もりの ずかん」は ' + nZukan() + ' / 12。きせつを かえて ひみつの もりに いくと、ちがう どうぶつに あえるよ。</p>' +
             '<p class="hint">ひみつ：おひさま／おつきさま を タップすると じかんが、おはなしの いえの ひだりの き を タップすると きせつが かわるよ。</p>');
         });
     }, 4200);
@@ -793,7 +996,9 @@
       setTimeout(function () {
         talk(STORY.intro, function () { st.intro = true; save(); drawSpots(); nextHint(); });
       }, 500);
-    } else if (allKakera() && !st.cleared) setTimeout(function () { toast("かけらが そろった！ てんじょうの かねへ いこう 🔔"); }, 600);
+    } else if (st.kakera.tsuchi && !st.kakera.mori && !st.forestTold) {
+      setTimeout(function () { talk(STORY.forestOpen, function () { st.forestTold = true; save(); drawSpots(); nextHint(); }); }, 500);
+    } else if (allKakera() && !st.rainbow) setTimeout(function () { toast("かけらが そろった！ てんじょうの かねへ いこう 🔔"); }, 600);
     else setTimeout(nextHint, 600);
   }
   window.addEventListener("pageshow", function (e) {
