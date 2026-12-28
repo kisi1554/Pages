@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ぴったり ルート ｜ ごうけいが ぴったりに なる みちを さがそう</title>
+<meta name="theme-color" content="#e8590c">
+<style>
+  :root { --bg: #fff4e6; --ink: #2b2f36; --main: #d9480f; --tint: #fff4e6; --k: clamp(40px, min(6.8vh, 6vw), 62px); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "BIZ UDPGothic", system-ui, sans-serif;
+    background: var(--bg); color: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  button { font-family: inherit; color: inherit; cursor: pointer; }
+  ruby rt { font-size: 55%; }
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; }
+  .screen.on { display: flex; }
+  .titlescr { align-items: center; justify-content: center; gap: 2vh; padding: 16px; text-align: center; overflow-y: auto; }
+  .titlescr h1 { margin: 0; font-size: clamp(30px, 6vh, 58px); color: var(--main); text-shadow: 0 4px 0 #fff; }
+  .titlescr .lead { margin: 0; font-size: clamp(17px, 2.6vh, 23px); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .choice { padding: 12px 14px; border-radius: 20px; border: 4px solid #fff; background: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.15);
+    font-size: clamp(17px, 2.5vh, 22px); font-weight: bold; min-width: clamp(120px, 20vw, 200px); }
+  .choice .big { display: block; font-size: clamp(30px, 5vh, 48px); line-height: 1.15; }
+  .choice small { display: block; font-weight: normal; font-size: 14px; color: #666; margin-top: 3px; }
+  .choice.sel { border-color: var(--main); background: var(--tint); }
+  .choice:disabled { opacity: .45; filter: grayscale(1); }
+  .go { font-size: clamp(26px, 4.4vh, 40px); font-weight: bold; padding: 14px 56px; border: none; border-radius: 999px;
+    background: var(--main); color: #fff; box-shadow: 0 7px 0 rgba(0,0,0,.3); }
+  .go:active, .choice:active { transform: translateY(4px); box-shadow: none; }
+  .icobtn { min-width: 52px; height: 52px; border-radius: 16px; border: 3px solid #fff; background: #fff;
+    box-shadow: 0 4px 0 rgba(0,0,0,.12); font-size: 24px; padding: 0 10px; }
+  .icobtn.small { font-size: 15px; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); }
+  .top .ttl { flex: 1; font-weight: bold; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { font-size: 18px; background: #fff; border-radius: 999px; padding: 6px 14px; white-space: nowrap; }
+  .pad { display: grid; grid-template-columns: repeat(3, var(--k)); grid-auto-rows: var(--k); gap: 9px; }
+  .pad button { border: none; border-radius: 18px; background: #fff; box-shadow: 0 5px 0 rgba(0,0,0,.15); font-size: calc(var(--k) * .48); font-weight: bold; }
+  .pad button.ok { background: #2f9e44; color: #fff; box-shadow: 0 5px 0 #237032; font-size: calc(var(--k) * .3); }
+  .pad button.del { background: #ffe3e3; font-size: calc(var(--k) * .3); }
+  .pad button.down { transform: translateY(4px); box-shadow: none; }
+  .pad.off button { opacity: .35; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
+  .overlay.on { display: flex; }
+  .sheet { background: #fff; border-radius: 26px; padding: 22px; max-width: 660px; width: 100%; max-height: 92vh; overflow-y: auto; text-align: center; animation: pop .3s; }
+  .sheet h2 { margin: 6px 0 10px; font-size: clamp(26px, 4.6vh, 42px); }
+  .sheet p { font-size: 20px; margin: 8px 0; }
+  .sheet .bigic { font-size: 80px; line-height: 1; }
+  .sheet .btn { font-size: 22px; padding: 12px 26px; border-radius: 999px; border: none; background: var(--main); color: #fff;
+    box-shadow: 0 5px 0 rgba(0,0,0,.3); font-weight: bold; min-height: 56px; }
+  .sheet .btn.sub { background: #e9ecef; color: #333; box-shadow: 0 5px 0 #adb5bd; }
+  .adult { text-align: left; font-size: 16px; }
+  .adult table { border-collapse: collapse; width: 100%; }
+  .adult td, .adult th { border-bottom: 1px solid #eee; padding: 4px 6px; text-align: left; }
+  .tf { display: grid; grid-template-columns: repeat(5, 1fr) 8px repeat(5, 1fr); gap: 4px; margin: 4px auto; width: min(380px, 72vw); }
+  .tf i { display: block; aspect-ratio: 1; border-radius: 50%; border: 2px solid #ccc; position: relative; }
+  .tf i.a { background: #4dabf7; border-color: #1c7ed6; }
+  .tf i.b { background: #ffa94d; border-color: #e8590c; }
+  .confetti { position: fixed; top: -20px; width: 12px; height: 18px; z-index: 30; pointer-events: none; animation: fall linear forwards; }
+  @keyframes pop { from { transform: scale(.7); opacity: 0; } }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+
+  #title { background: linear-gradient(#ffe8cc, #fff4e6 55%); }
+  .play { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 4px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); align-items: flex-start; overflow-y: auto; }
+  .play > .left, .play > .right { margin-block: auto; }
+  .left { flex: 1; min-width: 0; display: flex; justify-content: center; }
+  .map { width: 100%; max-width: 860px; max-height: calc(100vh - 90px); background: #fff; border-radius: 20px; box-shadow: 0 5px 0 rgba(0,0,0,.08); touch-action: manipulation; }
+  .map .edge { stroke-width: 2.6; stroke-linecap: round; fill: none; }
+  .map .edge.on { stroke-width: 4.2; }
+  .map .edge.dim { opacity: .35; }
+  .map .halo { stroke: #ffd43b; stroke-width: 7; stroke-linecap: round; opacity: 0; }
+  .map .halo.on { opacity: .9; animation: blink 1s infinite; }
+  .map .pt circle { fill: #fff; stroke-width: .8; }
+  .map .pt text { font-size: 4.2px; font-weight: bold; text-anchor: middle; dominant-baseline: central; }
+  .map .arrow { font-size: 4px; text-anchor: middle; dominant-baseline: central; font-weight: bold; }
+  .map .node circle.dot { fill: #fff; stroke: #495057; stroke-width: 1; }
+  .map .node.cur circle.dot { fill: #ffd43b; stroke: #e67700; stroke-width: 1.4; }
+  .map .node.goal circle.dot { fill: #ff8787; stroke: #c92a2a; }
+  .map .node.can circle.dot { stroke: #2f9e44; stroke-width: 1.6; }
+  .map .node .kj, .map .node .kn { paint-order: stroke; stroke: #fff; stroke-width: .9px; stroke-linejoin: round; }
+  .map .node .kj { font-size: 3.6px; font-weight: bold; text-anchor: middle; }
+  .map .node .kn { font-size: 2.2px; text-anchor: middle; fill: #495057; }
+  .map .node .flag { font-size: 5px; text-anchor: middle; }
+  .map .node { cursor: pointer; }
+  .right { display: flex; flex-direction: column; align-items: center; gap: 10px; width: clamp(240px, 30vw, 340px); flex: none; }
+  .goalcard { background: #fff; border-radius: 16px; padding: 8px 12px; text-align: center; font-weight: bold; font-size: clamp(16px, 2.4vh, 20px); box-shadow: 0 4px 0 rgba(0,0,0,.08); width: 100%; }
+  .goalcard .tg { font-size: clamp(30px, 5vh, 46px); color: var(--main); line-height: 1.1; }
+  .meter { background: #212529; color: #ffd43b; border-radius: 12px; padding: 8px 12px; font-family: ui-monospace, monospace; font-weight: bold; font-size: clamp(18px, 2.8vh, 24px); width: 100%; text-align: center; min-height: 2.4em; display: flex; flex-direction: column; justify-content: center; }
+  .meter .rest { color: #69db7c; font-size: 80%; }
+  .meter .over { color: #ff8787; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .tools button { font-size: 17px; font-weight: bold; padding: 8px 14px; border-radius: 999px; border: none; background: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.12); min-height: 48px; }
+  .tools button:active { transform: translateY(3px); box-shadow: none; }
+  #msg { font-size: clamp(16px, 2.4vh, 20px); font-weight: bold; text-align: center; min-height: 2.6em; }
+  .found { font-size: 15px; text-align: center; }
+  .calc { display: none; flex-direction: column; align-items: center; gap: 6px; }
+  .calc.on { display: flex; }
+  .ansbox { display: inline-block; min-width: 1.8em; height: 1.25em; line-height: 1.2em; text-align: center; border-radius: 12px; background: #fff; color: #212529; border: 3px dashed #ffa94d; }
+  .note { font-size: 12px; color: #868e96; text-align: center; }
+  .zk { text-align: left; font-size: 15px; }
+  .zk div { margin: 4px 0; }
+  .toggle { font-size: 16px; display: flex; gap: 8px; align-items: center; background: #fff; border-radius: 999px; padding: 8px 14px; }
+  .toggle input { width: 24px; height: 24px; }
+  @keyframes blink { 50% { opacity: .3; } }
+  @media (orientation: portrait) {
+    .play { flex-direction: column; align-items: center; gap: 6px; }
+    .play > .left, .play > .right { margin-block: 0; }
+    .left { width: 100%; }
+    .map { max-height: 46vh; }
+    .right { width: 100%; max-width: 520px; }
+    .goalcard { padding: 4px 10px; }
+    .goalcard .tg { display: inline; font-size: 30px; }
+    #msg { min-height: 1.3em; }
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    :root { --k: clamp(30px, 8vh, 56px); }
+    .goalcard { font-size: 14px; padding: 2px 8px; } .goalcard .tg { font-size: 24px; }
+    .meter { font-size: 16px; min-height: 0; padding: 4px 8px; }
+    .tools button { min-height: 40px; padding: 4px 10px; font-size: 15px; }
+    #msg { min-height: 1.3em; font-size: 15px; }
+    .right { gap: 5px; }
+    .note { display: none; }
+  }
+  @media (orientation: portrait) and (max-height: 720px) {
+    .map { max-height: 40vh; }
+    .note { display: none; }
+  }
+</style>
+<!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head>
+<body>
+
+<section id="title" class="screen titlescr on">
+  <h1>🗺️ ぴったり ルート</h1>
+  <p class="lead">えきと えきの あいだの かずを たしながら すすもう。<br><b>ゴールで ごうけいが ぴったり</b> なら せいこう！ みちは 1つ じゃ ないよ。</p>
+  <div class="row" id="stages"></div>
+  <label class="toggle"><input type="checkbox" id="calcT"> とちゅうの ごうけいを じぶんで けいさんする</label>
+  <div class="row"><button class="go" id="goBtn">しゅっぱつ！</button></div>
+  <div class="row">
+    <button class="icobtn" id="sndT" aria-label="おと">🔊</button>
+    <button class="icobtn small" id="zukanB">📖 ルート ずかん</button>
+    <button class="icobtn small" id="adultT">おとな（ながおし）</button>
+  </div>
+  <p style="margin:0;font-size:14px;color:#666">ろせんと えきは ほんものの つながり（とちゅうの えきは はぶいて いるよ）。<br>くかんの かずは ゲームの ポイントで、うんちんや きょりでは ないよ。</p>
+</section>
+
+<section id="play" class="screen">
+  <div class="top">
+    <button class="icobtn" id="homeP" aria-label="もどる">🏠</button>
+    <div class="ttl" id="pTitle"></div>
+    <span class="pill" id="pn"></span>
+    <button class="icobtn" id="sndP" aria-label="おと">🔊</button>
+  </div>
+  <div class="play">
+    <div class="left"><svg class="map" id="map" viewBox="0 0 100 74"></svg></div>
+    <div class="right">
+      <div class="goalcard" id="goalcard"></div>
+      <div class="meter" id="meter"></div>
+      <div class="calc" id="calc"><div class="pad" id="pad"></div></div>
+      <div class="tools"><button id="undoB">↩️ 1つ もどる</button><button id="resetB">🔄 さいしょから</button><button id="hintB">💡 ヒント</button></div>
+      <div id="msg"></div>
+      <div class="found" id="found"></div>
+      <div class="note">かずは ゲームの ポイント（うんちんでは ないよ）</div>
+    </div>
+  </div>
+</section>
+
+<div class="overlay" id="ov"><div class="sheet" id="sheet"></div></div>
+<div class="overlay" id="adultOv"><div class="sheet adult" id="adultSheet"></div></div>
+
+<script>
+(function () {
+'use strict';
+var LS_KEY = 'pittari-route-v1';
+/* じつざいの ろせん（えきナンバリングの じゅん）。[かんじ, よみ] */
+var RAIL = {
+  toyoko: { name: 'とうきゅう とうよこせん', kanji: '東急東横線', mark: 'TY', color: '#da0442', st: '渋谷/しぶや 代官山/だいかんやま 中目黒/なかめぐろ 祐天寺/ゆうてんじ 学芸大学/がくげいだいがく 都立大学/とりつだいがく 自由が丘/じゆうがおか 田園調布/でんえんちょうふ 多摩川/たまがわ 新丸子/しんまるこ 武蔵小杉/むさしこすぎ 元住吉/もとすみよし 日吉/ひよし 綱島/つなしま 大倉山/おおくらやま 菊名/きくな 妙蓮寺/みょうれんじ 白楽/はくらく 東白楽/ひがしはくらく 反町/たんまち 横浜/よこはま' },
+  dt: { name: 'とうきゅう でんえんとしせん', kanji: '東急田園都市線', mark: 'DT', color: '#20a288', st: '渋谷/しぶや 池尻大橋/いけじりおおはし 三軒茶屋/さんげんぢゃや 駒沢大学/こまざわだいがく 桜新町/さくらしんまち 用賀/ようが 二子玉川/ふたこたまがわ 二子新地/ふたこしんち 高津/たかつ 溝の口/みぞのくち 梶が谷/かじがや 宮崎台/みやざきだい 宮前平/みやまえだいら 鷺沼/さぎぬま たまプラーザ/たまプラーザ あざみ野/あざみの 江田/えだ 市が尾/いちがお 藤が丘/ふじがおか 青葉台/あおばだい 田奈/たな 長津田/ながつた つくし野/つくしの すずかけ台/すずかけだい 南町田グランベリーパーク/みなみまちだグランベリーパーク つきみ野/つきみの 中央林間/ちゅうおうりんかん' },
+  yamanote: { name: 'JR やまのてせん', kanji: 'JR山手線', mark: 'JY', color: '#7ac143', st: '東京/とうきょう 神田/かんだ 秋葉原/あきはばら 御徒町/おかちまち 上野/うえの 鶯谷/うぐいすだに 日暮里/にっぽり 西日暮里/にしにっぽり 田端/たばた 駒込/こまごめ 巣鴨/すがも 大塚/おおつか 池袋/いけぶくろ 目白/めじろ 高田馬場/たかだのばば 新大久保/しんおおくぼ 新宿/しんじゅく 代々木/よよぎ 原宿/はらじゅく 渋谷/しぶや 恵比寿/えびす 目黒/めぐろ 五反田/ごたんだ 大崎/おおさき 品川/しながわ 高輪ゲートウェイ/たかなわゲートウェイ 田町/たまち 浜松町/はままつちょう 新橋/しんばし 有楽町/ゆうらくちょう' },
+  blue: { name: 'よこはま しえいちかてつ ブルーライン', kanji: '横浜市営地下鉄ブルーライン', mark: 'B', color: '#0070c0', st: '湘南台/しょうなんだい 下飯田/しもいいだ 立場/たてば 中田/なかだ 踊場/おどりば 戸塚/とつか 舞岡/まいおか 下永谷/しもながや 上永谷/かみながや 港南中央/こうなんちゅうおう 上大岡/かみおおおか 弘明寺/ぐみょうじ 蒔田/まいた 吉野町/よしのちょう 阪東橋/ばんどうばし 伊勢佐木長者町/いせざきちょうじゃまち 関内/かんない 桜木町/さくらぎちょう 高島町/たかしまちょう 横浜/よこはま 三ツ沢下町/みつざわしもちょう 三ツ沢上町/みつざわかみちょう 片倉町/かたくらちょう 岸根公園/きしねこうえん 新横浜/しんよこはま 北新横浜/きたしんよこはま 新羽/にっぱ 仲町台/なかまちだい センター南/センターみなみ センター北/センターきた 中川/なかがわ あざみ野/あざみの' },
+  meguro: { name: 'とうきゅう めぐろせん', kanji: '東急目黒線', mark: 'MG', color: '#009cd2', st: '目黒/めぐろ 不動前/ふどうまえ 武蔵小山/むさしこやま 西小山/にしこやま 洗足/せんぞく 大岡山/おおおかやま 奥沢/おくさわ 田園調布/でんえんちょうふ 多摩川/たまがわ 新丸子/しんまるこ 武蔵小杉/むさしこすぎ 元住吉/もとすみよし 日吉/ひよし' },
+  sotetsu: { name: 'そうてつ ほんせん', kanji: '相鉄本線', mark: 'SO', color: '#1e4c9a', st: '横浜/よこはま 平沼橋/ひらぬまばし 西横浜/にしよこはま 天王町/てんのうちょう 星川/ほしかわ 和田町/わだまち 上星川/かみほしかわ 西谷/にしや 鶴ケ峰/つるがみね 二俣川/ふたまたがわ 希望ケ丘/きぼうがおか 三ツ境/みつきょう 瀬谷/せや 大和/やまと 相模大塚/さがみおおつか さがみ野/さがみの かしわ台/かしわだい 海老名/えびな' },
+  ginza: { name: 'とうきょうメトロ ぎんざせん', kanji: '東京メトロ銀座線', mark: 'G', color: '#ff9500', st: '渋谷/しぶや 表参道/おもてさんどう 外苑前/がいえんまえ 青山一丁目/あおやまいっちょうめ 赤坂見附/あかさかみつけ 溜池山王/ためいけさんのう 虎ノ門/とらのもん 新橋/しんばし 銀座/ぎんざ 京橋/きょうばし 日本橋/にほんばし 三越前/みつこしまえ 神田/かんだ 末広町/すえひろちょう 上野広小路/うえのひろこうじ 上野/うえの 稲荷町/いなりちょう 田原町/たわらまち 浅草/あさくさ' },
+  marunouchi: { name: 'とうきょうメトロ まるのうちせん', kanji: '東京メトロ丸ノ内線', mark: 'M', color: '#f62e36', st: '荻窪/おぎくぼ 南阿佐ケ谷/みなみあさがや 新高円寺/しんこうえんじ 東高円寺/ひがしこうえんじ 新中野/しんなかの 中野坂上/なかのさかうえ 西新宿/にししんじゅく 新宿/しんじゅく 新宿三丁目/しんじゅくさんちょうめ 新宿御苑前/しんじゅくぎょえんまえ 四谷三丁目/よつやさんちょうめ 四ツ谷/よつや 赤坂見附/あかさかみつけ 国会議事堂前/こっかいぎじどうまえ 霞ケ関/かすみがせき 銀座/ぎんざ 東京/とうきょう 大手町/おおてまち 淡路町/あわじちょう 御茶ノ水/おちゃのみず 本郷三丁目/ほんごうさんちょうめ 後楽園/こうらくえん 茗荷谷/みょうがだに 新大塚/しんおおつか 池袋/いけぶくろ' },
+  odakyu: { name: 'おだきゅう おだわらせん', kanji: '小田急小田原線', mark: 'OH', color: '#2288cc', st: '新宿/しんじゅく 南新宿/みなみしんじゅく 参宮橋/さんぐうばし 代々木八幡/よよぎはちまん 代々木上原/よよぎうえはら 東北沢/ひがしきたざわ 下北沢/しもきたざわ 世田谷代田/せたがやだいた 梅ヶ丘/うめがおか 豪徳寺/ごうとくじ 経堂/きょうどう 千歳船橋/ちとせふなばし 祖師ヶ谷大蔵/そしがやおおくら 成城学園前/せいじょうがくえんまえ 喜多見/きたみ 狛江/こまえ 和泉多摩川/いずみたまがわ 登戸/のぼりと 向ヶ丘遊園/むこうがおかゆうえん 生田/いくた' },
+  tokaido: { name: 'JR とうかいどうせん', kanji: 'JR東海道線', mark: 'JT', color: '#f68b1e', st: '東京/とうきょう 新橋/しんばし 品川/しながわ 川崎/かわさき 横浜/よこはま 戸塚/とつか 大船/おおふな 藤沢/ふじさわ 辻堂/つじどう 茅ケ崎/ちがさき 平塚/ひらつか 大磯/おおいそ 二宮/にのみや 国府津/こうづ 鴨宮/かものみや 小田原/おだわら 早川/はやかわ 根府川/ねぶかわ 真鶴/まなづる 湯河原/ゆがわら 熱海/あたみ' }
+};
+Object.keys(RAIL).forEach(function (k) {
+  var L = RAIL[k];
+  L.id = k;
+  L.stations = L.st.split(' ').map(function (s, i) {
+    var p = s.split('/'), n = i + 1;
+    return { kanji: p[0], kana: p[1], n: n, code: L.mark ? L.mark + (n < 10 ? '0' : '') + n : '' };
+  });
+});
+
+/* ================= ほぞん・ふくしゅう箱 ================= */
+function load() { try { var s = JSON.parse(localStorage.getItem(LS_KEY)); if (s && typeof s === 'object') return s; } catch (e) {} return {}; }
+var S = load();
+S.sound = S.sound !== false; S.facts = S.facts || {}; S.rev = S.rev || {};
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {} }
+var STEPS = [1, 3, 7];
+function today() { var d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function addReview(k) { S.rev[k] = { due: today() + 1, step: 0 }; }
+function reviewResult(k, ok) {
+  var r = S.rev[k]; if (!r || today() < r.due) return;
+  if (ok) { r.step++; if (r.step >= STEPS.length) delete S.rev[k]; else r.due = today() + STEPS[r.step]; }
+  else { r.step = 0; r.due = today() + 1; }
+}
+function dueReviews() { var t = today(); return Object.keys(S.rev).filter(function (k) { return S.rev[k].due <= t; }); }
+// いっぱつめの こたえを きろく（まちがい・おそい → ふくしゅう箱）
+function recordFact(k, ok, ms, slowMs) {
+  var f = S.facts[k] || (S.facts[k] = [0, 0, 0]); f[0]++;
+  if (ok) { f[1]++; f[2] += Math.round(ms); if (ms > slowMs && !S.rev[k]) addReview(k); } else addReview(k);
+  reviewResult(k, ok); save();
+}
+
+/* ================= おと ================= */
+var AC = null;
+function ac() { if (!S.sound) return null; try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); return AC; } catch (e) { return null; } }
+function tone(f, d, type, v, when) {
+  var a = ac(); if (!a) return;
+  var t = a.currentTime + (when || 0), o = a.createOscillator(), g = a.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v || 0.18, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + (d || 0.15));
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + (d || 0.15) + 0.05);
+}
+function noise(d, v) {
+  var a = ac(); if (!a) return;
+  try {
+    var b = a.createBuffer(1, Math.floor(a.sampleRate * d), a.sampleRate), ch = b.getChannelData(0);
+    for (var i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+    var s = a.createBufferSource(), g = a.createGain(); g.gain.value = v || 0.15; s.buffer = b; s.connect(g); g.connect(a.destination); s.start();
+  } catch (e) {}
+}
+var SFX = {
+  key: function () { tone(880, 0.05, 'square', 0.05); },
+  ok: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.18, 'triangle', 0.17, i * 0.07); }); },
+  hmm: function () { tone(440, 0.18, 'sine', 0.14); tone(392, 0.3, 'sine', 0.14, 0.16); },
+  clack: function () { tone(180, 0.06, 'square', 0.14); noise(0.06, 0.25); tone(120, 0.08, 'square', 0.1, 0.07); },
+  door: function () { noise(0.35, 0.08); tone(300, 0.25, 'sine', 0.06); },
+  horn: function () { tone(370, 0.5, 'sawtooth', 0.05); tone(466, 0.5, 'sawtooth', 0.04); },
+  step: function (i) { tone(523 * Math.pow(2, (i % 12) / 12), 0.1, 'triangle', 0.14); },
+  melody: function () { [784, 659, 523, 659, 784, 1047, 988, 784].forEach(function (f, i) { tone(f, 0.18, 'sine', 0.1, i * 0.18); }); },
+  fanfare: function () { [523, 523, 523, 659, 784, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.22, 'square', 0.08, i * 0.14); }); }
+};
+function speak(t) {
+  if (!S.sound || !('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) {}
+}
+function hush() { try { speechSynthesis.cancel(); } catch (e) {} }
+
+/* ================= べんり ================= */
+var $ = function (id) { return document.getElementById(id); };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(0, i), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function ruby(st) { return (st.code ? st.code + ' ' : '') + '<ruby>' + st.kanji + '<rt>' + st.kana + '</rt></ruby>'; }
+function confetti() {
+  var cols = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#da77f2', '#ffa94d'];
+  for (var i = 0; i < 50; i++) {
+    var c = document.createElement('div'); c.className = 'confetti';
+    c.style.left = Math.random() * 100 + 'vw'; c.style.background = cols[i % cols.length];
+    c.style.animationDuration = (2 + Math.random() * 2) + 's'; c.style.animationDelay = Math.random() * 0.6 + 's';
+    document.body.appendChild(c); setTimeout(function (x) { x.remove(); }.bind(null, c), 5000);
+  }
+}
+function sheet(html, buttons) { // buttons: [[label, fn, sub]]
+  var h = html + '<div class="row" style="margin-top:14px">';
+  buttons.forEach(function (b, i) { h += '<button class="btn' + (b[2] ? ' sub' : '') + '" data-i="' + i + '">' + b[0] + '</button>'; });
+  $('sheet').innerHTML = h + '</div>'; $('ov').classList.add('on');
+  $('sheet').querySelectorAll('.btn').forEach(function (el) { el.onclick = function () { $('ov').classList.remove('on'); buttons[+el.dataset.i][1](); }; });
+}
+function soundButtons(ids) {
+  function set() { ids.forEach(function (x) { if ($(x)) $(x).textContent = S.sound ? '🔊' : '🔇'; }); }
+  ids.forEach(function (x) { if ($(x)) $(x).onclick = function () { S.sound = !S.sound; save(); set(); SFX.key(); }; });
+  set();
+}
+
+/* ================= すうじパッド ================= */
+// opts: { maxLen, onKey(k) } … 'del' / 'ok' / '0'-'9'
+function makePad(el, onKey) {
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].forEach(function (k) {
+    var b = document.createElement('button');
+    b.textContent = k === 'del' ? 'けす' : k === 'ok' ? 'けってい' : k;
+    if (k === 'del') b.className = 'del'; if (k === 'ok') b.className = 'ok';
+    b.addEventListener('pointerdown', function (e) { e.preventDefault(); b.classList.add('down'); onKey(k); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { b.addEventListener(ev, function () { b.classList.remove('down'); }); });
+    el.appendChild(b);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!el.offsetParent) return;
+    if (/^[0-9]$/.test(e.key)) onKey(e.key); else if (e.key === 'Backspace') onKey('del'); else if (e.key === 'Enter') onKey('ok');
+  });
+}
+
+/* ================= おとな（ながおし） ================= */
+// fmt(k) → しきの もじ、extra() → ついかの html
+function adultPanel(btn, fmt, extra) {
+  var tm = null;
+  btn.addEventListener('pointerdown', function () { tm = setTimeout(show, 800); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, function () { clearTimeout(tm); }); });
+  function show() {
+    var keys = Object.keys(S.facts), n = 0, ok = 0, ms = 0;
+    keys.forEach(function (k) { var f = S.facts[k]; n += f[0]; ok += f[1]; ms += f[2]; });
+    var weak = keys.filter(function (k) { return S.facts[k][0] >= 2; }).map(function (k) { var f = S.facts[k]; return { k: k, rate: f[1] / f[0], avg: f[1] ? f[2] / f[1] : 0, n: f[0] }; })
+      .sort(function (a, b) { return a.rate - b.rate || b.avg - a.avg; }).slice(0, 10);
+    var h = '<h2 style="text-align:center">おとな むけ きろく</h2>';
+    h += '<p>いっぱつ正答率: ' + (n ? Math.round(ok / n * 100) : '-') + '%（' + ok + '/' + n + '）／ 正解の平均時間: ' + (ok ? (ms / ok / 1000).toFixed(1) : '-') + '秒</p>';
+    h += extra ? extra() : '';
+    h += '<p>ふくしゅう箱: ' + Object.keys(S.rev).length + '問（きょう出す: ' + dueReviews().length + '問。まちがえた式・遅かった式を 翌日・3日後・7日後に出す）</p>';
+    h += '<table><tr><th>にがてな式（2回以上）</th><th>正答率</th><th>平均時間</th></tr>';
+    weak.forEach(function (w) { h += '<tr><td>' + fmt(w.k) + '</td><td>' + Math.round(w.rate * 100) + '%（' + w.n + '回）</td><td>' + (w.avg ? (w.avg / 1000).toFixed(1) + '秒' : '-') + '</td></tr>'; });
+    if (!weak.length) h += '<tr><td colspan="3">まだ データが ありません</td></tr>';
+    h += '</table><div class="row" style="margin-top:12px"><button class="btn sub" id="resetB">きろくを けす</button><button class="btn" id="closeA">とじる</button></div>';
+    $('adultSheet').innerHTML = h; $('adultOv').classList.add('on');
+    $('closeA').onclick = function () { $('adultOv').classList.remove('on'); };
+    $('resetB').onclick = function () { if (confirm('きろくを ぜんぶ けしますか？')) { try { localStorage.removeItem(LS_KEY); } catch (e) {} location.reload(); } };
+  }
+}
+
+
+/* ================= ろせんず（じつざいの つながり。とちゅうの えきは はぶく） ================= */
+var C = { oimachi: '#f18c43', toyoko: '#da0442', meguro: '#009cd2', ginza: '#ff9500', hanzo: '#8f76d6', fuku: '#9c5e31', chiyoda: '#00bb85', maru: '#f62e36', yamanote: '#7ac143', blue: '#0070c0', green: '#00b48d', jryoko: '#80c241', shinyoko: '#0068b7' };
+var MAPS = [
+  { id: 'a', name: 'じゆうがおか の まわり', n: {
+      ooka: ['大岡山', 'おおおかやま', 42, 12], jiyu: ['自由が丘', 'じゆうがおか', 18, 30], den: ['田園調布', 'でんえんちょうふ', 50, 40],
+      futa: ['二子玉川', 'ふたこたまがわ', 10, 60], kosugi: ['武蔵小杉', 'むさしこすぎ', 72, 50], hiyo: ['日吉', 'ひよし', 90, 66] },
+    e: [['ooka', 'jiyu', 'oimachi', 'おおいまちせん'], ['jiyu', 'futa', 'oimachi', 'おおいまちせん'], ['jiyu', 'den', 'toyoko', 'とうよこせん'], ['ooka', 'den', 'meguro', 'めぐろせん'],
+        ['den', 'kosugi', 'toyoko', 'とうよこせん・めぐろせん'], ['kosugi', 'hiyo', 'toyoko', 'とうよこせん・めぐろせん']] },
+  { id: 'b', name: 'しぶや・しんじゅく', n: {
+      shinjuku: ['新宿', 'しんじゅく', 14, 10], san: ['新宿三丁目', 'しんじゅくさんちょうめ', 44, 12], yotsuya: ['四ツ谷', 'よつや', 84, 12],
+      meiji: ['明治神宮前', 'めいじじんぐうまえ', 30, 38], omote: ['表参道', 'おもてさんどう', 54, 46], akasaka: ['赤坂見附', 'あかさかみつけ', 86, 42], shibuya: ['渋谷', 'しぶや', 14, 64] },
+    e: [['shibuya', 'omote', 'ginza', 'ぎんざせん'], ['omote', 'akasaka', 'ginza', 'ぎんざせん'], ['akasaka', 'yotsuya', 'maru', 'まるのうちせん'], ['yotsuya', 'san', 'maru', 'まるのうちせん'],
+        ['san', 'shinjuku', 'maru', 'まるのうちせん'], ['shinjuku', 'shibuya', 'yamanote', 'やまのてせん'], ['shibuya', 'meiji', 'fuku', 'ふくとしんせん'], ['meiji', 'san', 'fuku', 'ふくとしんせん'],
+        ['omote', 'meiji', 'chiyoda', 'ちよだせん']] },
+  { id: 'c', name: 'よこはまの きた', n: {
+      azami: ['あざみ野', 'あざみの', 10, 10], ckita: ['センター北', 'センターきた', 28, 24], cmin: ['センター南', 'センターみなみ', 22, 44], naka: ['中山', 'なかやま', 8, 64],
+      hiyo: ['日吉', 'ひよし', 66, 10], shinyo: ['新横浜', 'しんよこはま', 52, 50], kiku: ['菊名', 'きくな', 80, 34], yoko: ['横浜', 'よこはま', 88, 66] },
+    e: [['azami', 'ckita', 'blue', 'ブルーライン'], ['ckita', 'cmin', 'blue', 'ブルーライン・グリーンライン'], ['cmin', 'shinyo', 'blue', 'ブルーライン'], ['shinyo', 'yoko', 'blue', 'ブルーライン'],
+        ['ckita', 'hiyo', 'green', 'グリーンライン'], ['cmin', 'naka', 'green', 'グリーンライン'], ['naka', 'shinyo', 'jryoko', 'JRよこはません'], ['shinyo', 'kiku', 'jryoko', 'JRよこはません'],
+        ['hiyo', 'kiku', 'toyoko', 'とうよこせん'], ['kiku', 'yoko', 'toyoko', 'とうよこせん'], ['hiyo', 'shinyo', 'shinyoko', 'とうきゅう しんよこはません']] }
+];
+var STAGES = [
+  { name: 'やさしい', icon: '🟢', desc: 'じゆうがおかの まわり・10まで', map: 0, pts: [1, 4], max: 10, minus: 0 },
+  { name: 'ふつう', icon: '🟡', desc: 'しぶや・しんじゅく・20まで', map: 1, pts: [1, 6], max: 20, minus: 0 },
+  { name: 'むずかしい', icon: '🔴', desc: 'よこはま・やじるしは ひきざん', map: 2, pts: [1, 7], max: 20, minus: 2 }
+];
+var PER = 4;
+S.stage = S.stage || 0; S.unlocked = S.unlocked || 0; S.clear = S.clear || [0, 0, 0]; S.routes = S.routes || {}; S.calc = !!S.calc;
+
+function renderTitle() {
+  var el = $('stages'); el.innerHTML = '';
+  STAGES.forEach(function (st, i) {
+    var b = document.createElement('button'); b.className = 'choice' + (S.stage === i ? ' sel' : ''); b.disabled = i > S.unlocked;
+    b.innerHTML = '<span class="big">' + st.icon + '</span>' + st.name + '<small>' + st.desc + '<br>' + (i > S.unlocked ? '🔒 まえを クリア' : S.clear[i] ? '⭐ ' + S.clear[i] + 'かい クリア' : 'ちょうせん！') + '</small>';
+    b.onclick = function () { S.stage = i; save(); SFX.key(); renderTitle(); };
+    el.appendChild(b);
+  });
+  $('calcT').checked = S.calc;
+}
+$('calcT').onchange = function () { S.calc = $('calcT').checked; save(); SFX.key(); };
+soundButtons(['sndT', 'sndP']);
+
+/* ================= もんだいを つくる ================= */
+// e: {a, b, v, dir(+1: a→b で たす / −: ぎゃく)}
+function adj(P, x) { return P.edges.filter(function (e) { return e.a === x || e.b === x; }); }
+function other(e, x) { return e.a === x ? e.b : e.a; }
+function val(e, from) { return e.minus ? (from === e.a ? e.v : -e.v) : e.v; }
+function allRoutes(P, s, g) {
+  var out = [];
+  (function dfs(x, seen, path, sum) {
+    if (x === g) { out.push({ path: path.slice(), sum: sum }); return; }
+    adj(P, x).forEach(function (e) { var y = other(e, x); if (seen[y]) return; seen[y] = 1; path.push(y); dfs(y, seen, path, sum + val(e, x)); path.pop(); seen[y] = 0; });
+  })(s, (function () { var o = {}; o[s] = 1; return o; })(), [s], 0);
+  return out;
+}
+function makeProblem(st) {
+  var L = STAGES[st], M = MAPS[L.map], ids = Object.keys(M.n);
+  for (var t = 0; t < 500; t++) {
+    var edges = M.e.map(function (e) { return { a: e[0], b: e[1], c: C[e[2]], line: e[3], v: rnd(L.pts[0], L.pts[1]), minus: false }; });
+    if (L.minus) shuffle(edges.slice()).slice(0, L.minus).forEach(function (e) { e.minus = true; });
+    var P = { map: M, edges: edges }, s = ids[rnd(0, ids.length - 1)], g = ids[rnd(0, ids.length - 1)];
+    if (s === g || adj(P, s).some(function (e) { return other(e, s) === g; })) continue;
+    var rs = allRoutes(P, s, g), by = {};
+    rs.forEach(function (r) { (by[r.sum] = by[r.sum] || []).push(r); });
+    var cands = Object.keys(by).map(Number).filter(function (x) { return x >= 5 && x <= L.max; });
+    var multi = cands.filter(function (x) { return by[x].length >= 2; });
+    var pool = multi.length && (t < 300) ? multi : (t >= 300 ? cands : []);
+    if (!pool.length) continue;
+    var target = pool[rnd(0, pool.length - 1)];
+    return { P: P, s: s, g: g, target: target, routes: by[target], key: M.id + ':' + s + '>' + g };
+  }
+}
+
+/* ================= ちず ================= */
+function nodeName(id) { return G.q.P.map.n[id][0]; }
+function drawMap() {
+  var q = G.q, M = q.P.map, h = '', cur = G.path[G.path.length - 1];
+  var onEdge = {};
+  for (var i = 1; i < G.path.length; i++) onEdge[edgeKey(G.path[i - 1], G.path[i])] = true;
+  q.P.edges.forEach(function (e, ei) {
+    var A = M.n[e.a], B = M.n[e.b], k = edgeKey(e.a, e.b);
+    h += '<line class="halo" id="halo' + ei + '" x1="' + A[2] + '" y1="' + A[3] + '" x2="' + B[2] + '" y2="' + B[3] + '"/>';
+    h += '<line class="edge' + (onEdge[k] ? ' on' : (G.path.length > 1 ? ' dim' : '')) + '" stroke="' + e.c + '" x1="' + A[2] + '" y1="' + A[3] + '" x2="' + B[2] + '" y2="' + B[3] + '"/>';
+  });
+  q.P.edges.forEach(function (e) {
+    var A = M.n[e.a], B = M.n[e.b], mx = (A[2] + B[2]) / 2, my = (A[3] + B[3]) / 2;
+    h += '<g class="pt"><circle cx="' + mx + '" cy="' + my + '" r="3.3" stroke="' + e.c + '"/><text x="' + mx + '" y="' + my + '" fill="' + (e.minus ? '#c92a2a' : '#212529') + '">' + e.v + '</text></g>';
+    if (e.minus) { // やじるし（a→b が たす。ぎゃくは ひく）
+      var ang = Math.atan2(B[3] - A[3], B[2] - A[2]) * 180 / Math.PI, ax = mx + (B[2] - A[2]) * 0.18, ay = my + (B[3] - A[3]) * 0.18;
+      h += '<text class="arrow" x="' + ax + '" y="' + ay + '" fill="#c92a2a" transform="rotate(' + ang + ' ' + ax + ' ' + ay + ')">➤</text>';
+    }
+  });
+  var can = {}; adj(q.P, cur).forEach(function (e) { var y = other(e, cur); if (G.path.indexOf(y) < 0) can[y] = 1; });
+  Object.keys(M.n).forEach(function (id) {
+    var N = M.n[id], cls = 'node' + (id === cur ? ' cur' : '') + (id === q.g ? ' goal' : '') + (can[id] && !G.done ? ' can' : '');
+    var below = N[3] < 60;
+    h += '<g class="' + cls + '" data-id="' + id + '"><circle cx="' + N[2] + '" cy="' + N[3] + '" r="7" fill="transparent"/><circle class="dot" cx="' + N[2] + '" cy="' + N[3] + '" r="2.6"/>';
+    var ty = below ? N[3] + 8.4 : N[3] - 4.6;
+    h += '<text class="kn" x="' + N[2] + '" y="' + (ty - 3.3) + '">' + N[1] + '</text><text class="kj" x="' + N[2] + '" y="' + ty + '">' + N[0] + '</text>';
+    if (id === q.s) h += '<text class="flag" x="' + (N[2] - 4.5) + '" y="' + (N[3] - 2) + '">🚩</text>';
+    if (id === q.g) h += '<text class="flag" x="' + (N[2] + 4.5) + '" y="' + (N[3] - 2) + '">🏁</text>';
+    h += '</g>';
+  });
+  $('map').innerHTML = h;
+  $('map').querySelectorAll('.node').forEach(function (n) { n.addEventListener('pointerdown', function (ev) { ev.preventDefault(); tapNode(n.dataset.id); }); });
+}
+function edgeKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+function edgeOf(a, b) { return G.q.P.edges.filter(function (e) { return edgeKey(e.a, e.b) === edgeKey(a, b); })[0]; }
+
+/* ================= あそぶ ================= */
+var G = null, input = '';
+function start() {
+  ac();
+  G = { stage: S.stage, n: 0, first: 0 };
+  $('title').classList.remove('on'); $('play').classList.add('on');
+  newQ();
+}
+function newQ() {
+  G.q = makeProblem(G.stage); G.path = [G.q.s]; G.sums = [0]; G.done = false; G.tries = 0; G.hints = 0; G.calcWait = false; G.t0 = performance.now();
+  var q = G.q, M = q.P.map;
+  $('pTitle').textContent = STAGES[G.stage].icon + ' ' + M.name;
+  $('pn').textContent = (G.n + 1) + ' / ' + PER;
+  $('goalcard').innerHTML = '🚩 ' + nodeName(q.s) + ' → 🏁 ' + nodeName(q.g) + '<br>ぴったり <span class="tg">' + q.target + '</span>';
+  $('msg').textContent = 'となりの えきを タップして すすもう';
+  speak(M.n[q.s][1] + ' から ' + M.n[q.g][1] + ' まで、ぴったり ' + q.target + ' で いこう');
+  showFound(); render();
+}
+function sum() { return G.sums[G.sums.length - 1]; }
+function render() {
+  drawMap();
+  var q = G.q, parts = [];
+  for (var i = 1; i < G.path.length; i++) { var d = G.sums[i] - G.sums[i - 1]; parts.push(i === 1 ? String(d) : (d >= 0 ? '+ ' + d : '− ' + -d)); }
+  var s = sum(), rest = q.target - s, shown = G.calcWait ? '<span class="ansbox">' + input + '</span>' : s;
+  $('meter').innerHTML = '<div>' + (parts.length ? parts.join(' ') + ' = ' + shown : 'ごうけい 0') + '</div>' + (G.calcWait ? '' : '<div class="rest' + (rest < 0 ? ' over' : '') + '">' + (rest > 0 ? 'あと ' + rest : rest === 0 ? 'ぴったり！' : rest * -1 + ' おおい') + '</div>');
+  $('calc').classList.toggle('on', G.calcWait);
+}
+function showFound() {
+  var got = (S.routes[G.q.key + '=' + G.q.target] || []).length, all = G.q.routes.length;
+  $('found').textContent = 'この もくひょうの みち: ' + got + ' / ' + all + ' みつけた' + (got === all ? ' ★' : '');
+}
+function tapNode(id) {
+  if (!G || G.done || G.calcWait) return;
+  var cur = G.path[G.path.length - 1];
+  if (id === cur) return;
+  var e = edgeOf(cur, id);
+  if (!e) { SFX.hmm(); $('msg').textContent = 'となりの えき（みどりの まる）に すすめるよ'; return; }
+  if (G.path.indexOf(id) >= 0) { SFX.hmm(); $('msg').textContent = 'おなじ えきには もどれないよ（↩️ で もどせる）'; return; }
+  G.path.push(id); G.sums.push(sum() + val(e, cur)); SFX.clack();
+  $('msg').textContent = e.line + (e.minus ? (val(e, cur) < 0 ? '（やじるしと はんたい → ひく）' : '（やじるしの むき → たす）') : '');
+  if (S.calc && G.stage > 0 && G.path.length > 2) { G.calcWait = true; input = ''; $('msg').textContent = 'ごうけいは いくつ？'; }
+  render();
+  if (!G.calcWait) arrive();
+}
+makePad($('pad'), function (k) {
+  if (!G || !G.calcWait) return;
+  if (k === 'del') { input = input.slice(0, -1); SFX.key(); return render(); }
+  if (k === 'ok') { if (input) checkCalc(); return; }
+  if (input.length >= 2) return;
+  input += k; SFX.key(); render();
+  if (input.length >= String(sum()).length) setTimeout(function () { if (G && G.calcWait && input) checkCalc(); }, 350);
+});
+function checkCalc() {
+  var v = +input, s = sum(), a = G.sums[G.sums.length - 2], d = s - a;
+  recordFact(a + (d >= 0 ? '+' : '') + d, v === s, 0, 1e9);
+  if (v === s) { SFX.ok(); G.calcWait = false; render(); return arrive(); }
+  SFX.hmm(); $('msg').textContent = a + (d >= 0 ? ' + ' + d : ' − ' + -d) + ' は ' + s + ' だよ'; G.calcWait = false; render(); setTimeout(arrive, 1200);
+}
+async function arrive() {
+  var cur = G.path[G.path.length - 1], q = G.q, s = sum();
+  if (cur !== q.g) {
+    if (!adj(q.P, cur).some(function (e) { return G.path.indexOf(other(e, cur)) < 0; })) $('msg').textContent = 'いきどまり！ ↩️ で もどろう';
+    return;
+  }
+  if (s !== q.target) {
+    G.tries++; SFX.hmm();
+    $('msg').textContent = s > q.target ? 'ゴール！ でも ' + (s - q.target) + ' おおすぎ！ ちがう みちを さがそう' : 'ゴール！ でも ' + (q.target - s) + ' たりない。もっと まわりみち しよう';
+    speak(s > q.target ? 'おおすぎ！' : 'もっと まわりみち');
+    return;
+  }
+  // ぴったり！
+  G.done = true; SFX.fanfare(); render();
+  var rk = q.key + '=' + q.target, list = S.routes[rk] || (S.routes[rk] = []), sig = G.path.join('>'), isNew = list.indexOf(sig) < 0;
+  if (isNew) list.push(sig);
+  var first = G.tries === 0 && G.hints === 0;
+  if (!G.counted) { G.counted = true; recordFact(q.key + '=' + q.target, first, performance.now() - G.t0, 60000); if (first) G.first++; }
+  save(); showFound();
+  var got = list.length, all = q.routes.length;
+  $('msg').textContent = 'ぴったり ' + q.target + '！ ' + (isNew ? 'あたらしい みちを みつけた！' : 'この みちは もう ずかんに あるよ');
+  speak('ぴったり ' + q.target + '！');
+  await wait(900);
+  var h = '<div class="bigic">' + (got === all ? '🌟' : '🎯') + '</div><h2>ぴったり ' + q.target + '！</h2><p>' + G.path.map(nodeName).join(' → ') + '</p>';
+  h += '<p>この もくひょうの みち ' + got + ' / ' + all + (got === all ? ' ぜんぶ みつけた ★' : '') + '</p>';
+  var btns = [['つぎの もんだい', nextQ]];
+  if (got < all) btns.push(['ほかの みちも さがす', function () { G.path = [q.s]; G.sums = [0]; G.done = false; $('msg').textContent = 'ちがう みちで ぴったり ' + q.target + ' に しよう'; render(); }, true]);
+  sheet(h, btns);
+}
+function nextQ() {
+  G.n++; G.counted = false;
+  if (G.n < PER) return newQ();
+  S.clear[G.stage]++; var opened = false;
+  if (G.stage === S.unlocked && S.unlocked < STAGES.length - 1) { S.unlocked++; opened = true; }
+  save(); SFX.melody(); confetti();
+  var h = '<div class="bigic">🗺️</div><h2>ルート たんけん クリア！</h2><p>いっぱつで（ヒントなし）ぴったり ' + G.first + ' / ' + PER + '</p>';
+  if (opened) h += '<p>⭐ <b>「' + STAGES[G.stage + 1].name + '」が ひらいたよ！</b></p>';
+  sheet(h, [['もういちど', function () { if (opened) S.stage = G.stage + 1; save(); start(); }], ['メニュー', goTitle, true]]);
+}
+$('undoB').onclick = function () { if (!G || G.done || G.path.length < 2) return; G.path.pop(); G.sums.pop(); G.calcWait = false; SFX.key(); $('msg').textContent = ''; render(); };
+$('resetB').onclick = function () { if (!G || G.done) return; G.path = [G.q.s]; G.sums = [0]; G.calcWait = false; SFX.key(); $('msg').textContent = 'さいしょから'; render(); };
+$('hintB').onclick = function () {
+  if (!G || G.done || G.calcWait) return;
+  SFX.key(); G.hints++;
+  // いまの みちから ぴったりに なる つづきを さがして、つぎの くかんを ひからせる
+  var q = G.q, cur = G.path[G.path.length - 1], rest = q.target - sum(), found = null;
+  (function dfs(x, seen, s, firstE) {
+    if (found) return;
+    if (x === q.g) { if (s === rest && firstE) found = firstE; return; }
+    adj(q.P, x).forEach(function (e) { var y = other(e, x); if (seen[y]) return; var ns = Object.assign({}, seen); ns[y] = 1; dfs(y, ns, s + val(e, x), firstE || e); });
+  })(cur, G.path.reduce(function (o, p) { o[p] = 1; return o; }, {}), 0, null);
+  render();
+  if (!found) { $('msg').textContent = 'この さきでは ぴったりに ならないよ。↩️ で もどってみよう'; return; }
+  $('halo' + q.P.edges.indexOf(found)).classList.add('on');
+  $('msg').textContent = 'あと ' + rest + '。ひかっている くかんに すすんでみよう';
+};
+function goTitle() { G = null; hush(); $('play').classList.remove('on'); $('title').classList.add('on'); renderTitle(); }
+$('homeP').onclick = goTitle;
+$('goBtn').onclick = start;
+$('zukanB').onclick = function () {
+  var h = '<h2>📖 ルート ずかん</h2><div class="zk">', keys = Object.keys(S.routes);
+  if (!keys.length) h += '<p>まだ ないよ。ぴったりの みちを みつけよう！</p>';
+  keys.slice(-30).reverse().forEach(function (k) {
+    var m = k.match(/^(\w):(\w+)>(\w+)=(\d+)$/); if (!m) return;
+    var M = MAPS.filter(function (x) { return x.id === m[1]; })[0]; if (!M) return;
+    h += '<div>🎯 ' + M.n[m[2]][0] + ' → ' + M.n[m[3]][0] + '（ぴったり ' + m[4] + '）: ' + S.routes[k].length + 'つ<br><small>' + S.routes[k].map(function (r) { return r.split('>').map(function (x) { return M.n[x][0]; }).join('→'); }).join('<br>') + '</small></div>';
+  });
+  sheet(h + '</div>', [['とじる', function () {}]]);
+};
+adultPanel($('adultT'), function (k) {
+  var m = k.match(/^(-?\d+)([+-]\d+)$/); if (m) { var a = +m[1], d = +m[2]; return a + (d >= 0 ? ' + ' + d : ' − ' + -d) + ' = ' + (a + d); }
+  var r = k.match(/^(\w):(\w+)>(\w+)=(\d+)$/); if (r) { var M = MAPS.filter(function (x) { return x.id === r[1]; })[0]; return M ? M.n[r[2]][0] + '→' + M.n[r[3]][0] + ' ぴったり' + r[4] : k; }
+  return k;
+}, function () {
+  return '<p>1回 = 4問。各問の目標の数になる道は複数あり、見つけた道は ルートずかん に残ります（全部見つけると★）。「とちゅうの ごうけいを じぶんで けいさん」をオンにすると、ふつう・むずかしい で1区間ごとに合計を入力します。区間の数字はゲームのポイントで、運賃・距離ではありません。路線のつながりは実在（途中駅は省略）。</p>';
+});
+renderTitle();
+window.__pit = { get G() { return G; }, S: S, start: start, makeProblem: makeProblem, allRoutes: allRoutes };
+})();
+</script>
+</body>
+</html>
