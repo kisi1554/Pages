@@ -71,6 +71,13 @@
       bass: "1111111111111111", kick: "x.x.x.x.x.x.x.x.", snare: "....x..x....x.xx", hat: "xxxxxxxxxxxxxxxx",
       organ: true, toms: true, leadT: "sawtooth", leadV: 0.05, bassT: "sawtooth", padT: "sawtooth", padV: 0.025, arp: "13581358", arpV: 0.02,
     },
+    sky: {
+      bpm: 124, root: 55, sc: "mix", prog: [0, 6, 3, 0, 0, 6, 4, 4],
+      lead: ["5-6-8---a---8-6-", "5---3---2-------", "5-6-8---c---a-8-", "9---8---6-------",
+             "a-8-6---5-6-8---", "9---a---c-------", "8-6-5---3-5-6---", "5-------8-------"],
+      bass: "1..1..5.1..1..5.", kick: "x...x...x...x...", snare: "....x.......x...", hat: "..x...x...x...x.",
+      leadT: "triangle", leadV: 0.065, bassT: "triangle", padT: "sine", padV: 0.035, arp: "15a8", arpV: 0.025, bell: true,
+    },
     ending: {
       bpm: 90, root: 53, sc: "maj", prog: [0, 4, 5, 3, 0, 4, 3, 4],
       lead: ["3---5---8-------", "7---5---4-------", "6---8---a-------", "b-a-8-------5---",

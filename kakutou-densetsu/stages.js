@@ -14,6 +14,7 @@
     { id: "sera", name: "かみなりの まち" },
     { id: "temur", name: "だいちの そうげん" },
     { id: "noxus", name: "やみの しろ" },
+    { id: "sky", name: "そらの しんでん" },
   ];
 
   // きまった らんすう（まいかい おなじ けしき）
@@ -865,6 +866,87 @@
     ctx.fillStyle = "rgba(255,92,138,.5)"; ctx.fillRect(0, hz, W, 1.5);
   }
   // ただよう やみの きり と ひのこ
+  // =====================================================================
+  //  そらの しんでん（STEP17）: くもの うみに うかぶ しろい しんでん
+  // =====================================================================
+  function stageSky(ctx, v) {
+    const { W, H, sc } = v, hz = v.groundY - 40 * sc;
+    ctx.fillStyle = grad(ctx, 0, 0, 0, hz, [[0, "#1b4fa8"], [0.45, "#4f9ae6"], [0.8, "#a8dcff"], [1, "#eaf7ff"]]);
+    ctx.fillRect(0, 0, W, hz + 2);
+    // たいよう と ひかりの すじ
+    const sunX = sx(v, 120, 0.04), sunY = hz - 230 * sc;
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    ctx.translate(sunX, sunY); ctx.rotate(v.T * 0.03);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(TAU / 12);
+      ctx.fillStyle = "rgba(255,250,220,.07)";
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(900 * sc, -40 * sc); ctx.lineTo(900 * sc, 40 * sc); ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = radial(ctx, sunX, sunY, 160 * sc, [[0, "rgba(255,255,240,1)"], [0.25, "rgba(255,245,200,.7)"], [1, "rgba(255,240,200,0)"]]);
+    ctx.fillRect(sunX - 160 * sc, sunY - 160 * sc, 320 * sc, 320 * sc);
+    // とおくの くもの うみ
+    const far = layer(v, "s-far", 0.05, hz, (cx, LW, h) => {
+      const r = rng(5);
+      for (let i = 0; i < 40; i++) {
+        const x = r() * LW, y = h - (10 + r() * 60) * sc, w = (60 + r() * 120) * sc;
+        cx.fillStyle = `rgba(255,255,255,${0.55 + r() * 0.3})`;
+        cx.beginPath(); cx.ellipse(x, y, w, w * 0.3, 0, 0, TAU); cx.fill();
+      }
+    });
+    blit(ctx, v, far, 0.05, 0);
+    // うかぶ しま（たき と ちいさな しんでん）
+    const isl = layer(v, "s-isl", 0.18, hz, (cx, LW, h) => {
+      const m = LW / 2;
+      [[-520, 150, 1], [-120, 210, 0.7], [380, 130, 1.2], [800, 190, 0.8], [-900, 120, 0.9]].forEach(([ix, iy, k]) => {
+        const x = m + ix * sc, y = h - iy * sc, w = 90 * k * sc;
+        cx.fillStyle = "#7a6a58"; cx.beginPath(); cx.moveTo(x - w, y); cx.quadraticCurveTo(x - w * 0.3, y + w * 1.1, x, y + w * 1.4); cx.quadraticCurveTo(x + w * 0.4, y + w * 1.0, x + w, y); cx.closePath(); cx.fill();
+        cx.fillStyle = "#6fbf5a"; cx.beginPath(); cx.ellipse(x, y, w, w * 0.2, 0, 0, TAU); cx.fill();
+        cx.fillStyle = "rgba(220,245,255,.8)"; cx.fillRect(x + w * 0.5, y, 4 * sc * k, w * 1.3);
+        cx.fillStyle = "#f4f0e6";
+        cx.fillRect(x - w * 0.35, y - w * 0.45, w * 0.7, w * 0.45);
+        cx.beginPath(); cx.moveTo(x - w * 0.45, y - w * 0.45); cx.lineTo(x, y - w * 0.75); cx.lineTo(x + w * 0.45, y - w * 0.45); cx.fill();
+        cx.fillStyle = "#c9b98a"; for (let j = -2; j <= 2; j++) cx.fillRect(x + j * w * 0.14 - 2 * sc * k, y - w * 0.43, 3 * sc * k, w * 0.43);
+      });
+    });
+    blit(ctx, v, isl, 0.18, 0);
+    // ちかくの くも
+    const near = layer(v, "s-near", 0.35, hz, (cx, LW, h) => {
+      const r = rng(17);
+      for (let i = 0; i < 26; i++) {
+        const x = r() * LW, y = h - r() * 24 * sc, w = (80 + r() * 140) * sc;
+        cx.fillStyle = "rgba(255,255,255,.95)"; cx.beginPath(); cx.ellipse(x, y, w, w * 0.32, 0, 0, TAU); cx.fill();
+        cx.fillStyle = "rgba(190,220,250,.6)"; cx.beginPath(); cx.ellipse(x, y + w * 0.14, w * 0.9, w * 0.12, 0, 0, TAU); cx.fill();
+      }
+    });
+    blit(ctx, v, near, 0.35, 0);
+    // しんでんの ゆか（しろい だいりせき）
+    ctx.fillStyle = grad(ctx, 0, hz, 0, H, [[0, "#f6f1e4"], [0.5, "#e2d8c2"], [1, "#b9ab8e"]]);
+    ctx.fillRect(0, hz, W, H - hz);
+    floorRows(ctx, v, hz, "rgba(180,150,90,.35)", 9);
+    floorCols(ctx, v, hz, 90, "rgba(180,150,90,.3)");
+    ctx.fillStyle = "#d8b85a"; ctx.fillRect(0, hz - 3 * sc, W, 5 * sc);
+    ctx.fillStyle = radial(ctx, sunX, hz + 60 * sc, 320 * sc, [[0, "rgba(255,250,220,.45)"], [1, "rgba(255,250,220,0)"]]);
+    ctx.fillRect(0, hz, W, H - hz);
+    // ひかりの はね（ゆっくり おちる）
+    const st = P("sky");
+    while (st.list.length < 14) st.list.push({ x: Math.random() * W, y: Math.random() * hz, v: 12 + Math.random() * 18, a: Math.random() * TAU });
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for (const p of st.list) {
+      p.y += p.v * v.dt; p.a += v.dt * 1.5; p.x += Math.sin(p.a) * 20 * v.dt;
+      if (p.y > hz) { p.y = -10; p.x = Math.random() * W; }
+      ctx.fillStyle = "rgba(255,250,210,.55)"; ctx.beginPath(); ctx.ellipse(p.x, p.y, 5 * sc, 2 * sc, p.a, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function skyWisps(ctx, v) {
+    const st = P("sky-f");
+    while (st.list.length < 4) st.list.push({ x: Math.random() * v.W, y: v.groundY - (20 + Math.random() * 160) * v.sc, v: 20 + Math.random() * 30, w: 120 + Math.random() * 160 });
+    for (const p of st.list) {
+      p.x += p.v * v.dt; if (p.x - p.w * v.sc > v.W) { p.x = -p.w * v.sc; p.y = v.groundY - (20 + Math.random() * 160) * v.sc; }
+      ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.w * v.sc, 16 * v.sc, 0, 0, TAU); ctx.fill();
+    }
+  }
   function darkMist(ctx, v) {
     const st = P("noxus-f");
     while (st.list.length < 22) st.list.push({ x: Math.random() * v.W, y: v.groundY - Math.random() * v.H * 0.8, v: 10 + Math.random() * 30, a: Math.random() * TAU, s: 0.5 + Math.random() });
@@ -881,7 +963,7 @@
     ctx.fillRect(0, v.groundY - 30 * v.sc, v.W, v.H);
   }
 
-  const DRAW = { kaito: stageKaito, zain: stageZain, suiren: stageSuiren, sera: stageSera, temur: stageTemur, noxus: stageNoxus };
+  const DRAW = { kaito: stageKaito, zain: stageZain, suiren: stageSuiren, sera: stageSera, temur: stageTemur, noxus: stageNoxus, sky: stageSky };
   window.FighterStages = {
     LIST,
     has: (id) => !!DRAW[id],
@@ -892,6 +974,7 @@
       if (id === "sera") rain(ctx, v);
       if (id === "temur") steppeWind(ctx, v);
       if (id === "noxus") darkMist(ctx, v);
+      if (id === "sky") skyWisps(ctx, v);
       ctx.restore();
     },
     name: (id) => (LIST.find((s) => s.id === id) || {}).name || "",
