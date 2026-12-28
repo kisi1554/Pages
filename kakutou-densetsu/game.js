@@ -8,6 +8,7 @@
  *  STEP7: ステージ（stages.js）、アーケード（3にん かちぬき）、ふたりで たいせん（キーボード・タッチ・ゲームパッド）
  *  STEP8: ストーリー（アーケードの かいわ・エンディング: story.js）、おだい（わざの ミッション: trials.js）
  *  STEP9: 5にんめ テムル（つかみ わざ: m.grab → もちあげて たたきつける、ころがる いわ）
+ *  STEP18: 7にんめ ルミナ（ひかりの や・ch.float で ふわっと ジャンプ・ch.home = そらの しんでん）
  *  STEP13: BGM（bgm.js）と ド派手 えんしゅつ（しょうげきは・カメラ ズーム・しゅうちゅうせん・フラッシュ・いなずま）
  *  STEP12: ボスの だい2 けいたい（たいりょく はんぶん で「やみの かくせい」: つよく・はやく・ゲージ MAX・オーラ）
  *  STEP11: かちセリフ（けっか がめんで かった キャラが ひとこと: story.js の FighterStory.win）
@@ -383,9 +384,10 @@
           }
           break;
         case "air": {
-          this.vy -= GRAV * dt;
+          const gv = GRAV * (this.ch.float || 1); // ルミナ は ふわっと とぶ
+          this.vy -= gv * dt;
           this.y += this.vy * dt;
-          const T = (2 * JUMP_V) / GRAV;
+          const T = (2 * JUMP_V) / gv;
           if (this.jumpDir !== 0 && !this.atk) {
             const k = Math.max(0, Math.min(1, (this.t - 0.1) / (T - 0.28)));
             const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -1741,9 +1743,9 @@
   }
   // ---- ひっさつわざ の えがき ----
   const ELEM = {
-    fire: ["#ff5a1f", "#ffd27a"], wind: ["#2ee6a8", "#d9fff1"], ice: ["#5fd4ff", "#ffffff"], bolt: ["#b26bff", "#f3e6ff"], rock: ["#e8a33a", "#fff0c0"], dark: ["#9b4dff", "#ff5c8a"],
+    fire: ["#ff5a1f", "#ffd27a"], wind: ["#2ee6a8", "#d9fff1"], ice: ["#5fd4ff", "#ffffff"], bolt: ["#b26bff", "#f3e6ff"], rock: ["#e8a33a", "#fff0c0"], dark: ["#9b4dff", "#ff5c8a"], light: ["#ffd84a", "#ffffff"],
   };
-  const KIND = { kaito: "fire", zain: "wind", suiren: "ice", sera: "bolt", temur: "rock", noxus: "dark" };
+  const KIND = { kaito: "fire", zain: "wind", suiren: "ice", sera: "bolt", temur: "rock", noxus: "dark", lumina: "light" };
   function drawGhosts(f, g) {
     if (!f.ghosts.length) return;
     for (const gh of f.ghosts) gh.t += g.dtv;
@@ -1817,6 +1819,17 @@
         ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, 7); ctx.fill();
         ctx.lineWidth = 2 * sc; ctx.strokeStyle = c2; ctx.stroke();
         ctx.fillStyle = "#ff3b5c"; ctx.beginPath(); ctx.ellipse(r * 0.15, 0, r * 0.22, r * 0.1, 0, 0, 7); ctx.fill();
+      } else if (p.kind === "light") {
+        // ひかりの や（ながい ひかりの すじ と やじり）
+        const r = p.r * sc * grow, L = r * 6;
+        const gr = ctx.createLinearGradient(-L, 0, r * 1.5, 0);
+        gr.addColorStop(0, R.util.alpha(c1, 0)); gr.addColorStop(0.7, R.util.alpha(c1, 0.55)); gr.addColorStop(1, R.util.alpha(c2, 0.95));
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-L * 0.3, -r * 0.9, r * 0.8, -r * 0.35); ctx.lineTo(r * 0.8, r * 0.35); ctx.quadraticCurveTo(-L * 0.3, r * 0.9, -L, 0); ctx.fill();
+        const hg = ctx.createRadialGradient(r * 0.6, 0, 0, r * 0.6, 0, r * 2.4);
+        hg.addColorStop(0, "rgba(255,255,255,.95)"); hg.addColorStop(0.35, R.util.alpha(c1, 0.6)); hg.addColorStop(1, R.util.alpha(c1, 0));
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(r * 0.6, 0, r * 2.4, 0, 7); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(r * 2, 0); ctx.lineTo(r * 0.4, -r * 0.7); ctx.lineTo(r * 0.8, 0); ctx.lineTo(r * 0.4, r * 0.7); ctx.closePath(); ctx.fill();
+        for (let i = 0; i < 4; i++) { const x = -((T * 300 + i * 37) % L), y = Math.sin(T * 20 + i * 2) * r * 0.6; ctx.fillStyle = R.util.alpha(c2, 0.8); ctx.beginPath(); ctx.arc(x, y, r * 0.18, 0, 7); ctx.fill(); }
       } else if (p.kind === "rock") {
         // ころがる いわ（ひびから だいちの ちからが もれる）
         const r = p.r * sc * 1.15 * grow, rot = (p.x - (p.x0 == null ? (p.x0 = p.x) : p.x0)) / p.r * dir;
@@ -2554,7 +2567,7 @@
   }
 
   // BGM: たいせん は ステージの きょく、れんしゅう は じぶんの きょく
-  function musicFor(g) { if (window.BGM) BGM.play(g.vs ? g.stage || g.p2.ch.id : g.p1.ch.id); }
+  function musicFor(g) { if (window.BGM) BGM.play(g.vs ? g.stage || g.p2.ch.home || g.p2.ch.id : g.p1.ch.home || g.p1.ch.id); }
   const music = (fn) => { if (window.BGM) fn(window.BGM); };
   // えらんだ ステージ（たいせん・ふたりで）。アーケード は あいての ステージ
   function pickStage(opts) {
@@ -2567,7 +2580,7 @@
     return {
       p1: new Fighter(CH[i1], -130, 1), p2: new Fighter(CH[i2], 130, -1), i1, i2,
       mode: opts.mode || "training", level: opts.level || 0, slow: 1,
-      duo: !!opts.duo, arc: opts.arc || null, ghost: opts.ghost || null, stage: opts.stage || (opts.mode === "vs" ? pickStage(opts) || CH[i2].id : null),
+      duo: !!opts.duo, arc: opts.arc || null, ghost: opts.ghost || null, stage: opts.stage || (opts.mode === "vs" ? pickStage(opts) || CH[i2].home || CH[i2].id : null),
       vs: opts.mode === "vs" ? { round: 1, wins: [0, 0], timer: 99, phase: opts.arc && !opts.noTalk && window.FighterStory ? "talk" : "vs", pt: 0, said: {} } : null,
       trial: opts.mode === "trial" ? { list: window.FighterTrials.list(CH[i1]), idx: 0, cnt: 0, clearT: -1 } : null,
       camX: 0, sc: 1, groundY: 0, T: 0, last: performance.now(), fx: [], log: [], shakeA: 0,
