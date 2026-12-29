@@ -97,6 +97,15 @@
   .btabs button small { font-size: 11px; color: #868e96; }
   .btabs button.on { background: var(--c); color: #fff; }
   .btabs button.on small { color: #fff; }
+  .lvl { color: #f59f00; font-size: 14px; margin-left: 6px; letter-spacing: -1px; }
+  .rvl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; text-align: left; margin: 6px 0; }
+  .rv { border: 3px solid var(--c); border-radius: 14px; padding: 8px 12px; background: #fff; }
+  .rvh { font-size: 14px; font-weight: bold; color: #495057; }
+  .rvq { font-size: 22px; margin: 2px 0; }
+  .rvq b { color: #2b8a3e; font-size: 26px; }
+  .rvg { font-size: 14px; color: #868e96; }
+  .rvg s { color: #c92a2a; font-size: 16px; }
+  .rvt { font-size: 14px; background: #fff9db; border-radius: 8px; padding: 4px 8px; margin-top: 4px; }
   .weak { background: #fff3bf; border-radius: 999px; padding: 2px 10px; font-size: 13px; margin-left: 4px; }
   .hissan { font-family: ui-monospace, monospace; font-weight: bold; font-size: clamp(30px, 5.4vh, 46px); background: #fff; border-radius: 14px; padding: 6px 20px; text-align: right; line-height: 1.2; box-shadow: 0 4px 0 rgba(0,0,0,.08); }
   .hissan .ln { border-top: 4px solid #2b2f36; margin-top: 4px; min-width: 3.2ch; }
@@ -266,7 +275,7 @@
   <div class="cal" id="cal"></div>
   <div class="apps" id="apps"></div>
   <div class="row"><div class="mode" id="mode"><button data-n="5">5もん</button><button data-n="10">10もん</button></div><button class="bookB" id="bookB">📕 スタンプちょう</button></div>
-  <div class="row"><span class="rest" id="rest"></span><button class="bookB" id="wkB">📈 しゅうの ふりかえり</button></div>
+  <div class="row"><span class="rest" id="rest"></span><button class="bookB" id="wkB">📈 しゅうの ふりかえり</button><button class="bookB" id="rvB" hidden>🔍 きょうの みなおし</button></div>
   <div class="row"><button class="go" id="goBtn">きょうの 10もん！</button></div>
   <div class="revs" id="revs"></div>
   <div class="row">
@@ -624,12 +633,26 @@ function lockText(c) {
 }
 function lockCands(cl) { var r = []; for (var n = 10; n <= 99; n++) { var t = Math.floor(n / 10), o = n % 10; if (cl.every(function (c) { return lockPred(c, t, o); })) r.push(n); } return r; }
 
+/* ---- むずかしさの じどう ちょうせい（アプリごとに ★1〜3。はじめは ★2） ---- */
+var LVL = 2, NOLV = { mahou: 1 };
+function lv(a, b, c) { return LVL === 1 ? a : LVL === 3 ? c : b; }
+S.lv = S.lv || {}; S.lvs = S.lvs || {};
+function lvOf(id) { return NOLV[id] ? 0 : S.lv[id] || 2; }
+function stars(n) { return n ? '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n) : ''; }
+// いっぱつ せいかい（15びょう いない）が 3かい つづくと ★+1、2かい つづけて まちがえると ★-1
+function lvUpdate(q, good) {
+  if (NOLV[q.t]) return 0;
+  var id = q.t, c = S.lvs[id] || 0, l = lvOf(id);
+  if (good) { c = c > 0 ? c + 1 : 1; if (c >= 3) { c = 0; if (l < 3) { S.lv[id] = l + 1; S.lvs[id] = 0; return 1; } } }
+  else { c = c < 0 ? c - 1 : -1; if (c <= -2) { c = 0; if (l > 1) { S.lv[id] = l - 1; S.lvs[id] = 0; return -1; } } }
+  S.lvs[id] = c; return 0;
+}
 var GEN = {
-  yubi: function (p) { var a, b; if (p) { a = +p.split('+')[0]; b = +p.split('+')[1]; } else { a = ri(1, 7); b = ri(1, Math.min(5, 9 - a)); } return { t: 'yubi', p: a + '+' + b, a: a, b: b, ans: a + b, ui: 'write' }; },
-  mimi: function (p) { var n = p ? +p : ri(3, 9); return { t: 'mimi', p: String(n), n: n, ans: n, ui: 'pad' }; },
-  flash: function (p) { var a, b; if (p) { a = +p.split('+')[0]; b = +p.split('+')[1]; } else { a = ri(1, 9); b = ri(1, 9); } return { t: 'flash', p: a + '+' + b, a: a, b: b, ans: a + b, ui: 'pad' }; },
+  yubi: function (p) { var a, b; if (p) { a = +p.split('+')[0]; b = +p.split('+')[1]; } else if (LVL === 1) { a = ri(1, 4); b = ri(1, 5 - a); } else if (LVL === 3) { a = ri(5, 7); b = ri(1, Math.min(5, 9 - a)); } else { a = ri(1, 7); b = ri(1, Math.min(5, 9 - a)); } return { t: 'yubi', p: a + '+' + b, a: a, b: b, ans: a + b, ui: 'write' }; },
+  mimi: function (p) { var n = p ? +p : ri(lv(3, 3, 7), lv(5, 9, 9)); return { t: 'mimi', p: String(n), n: n, ans: n, ui: 'pad' }; },
+  flash: function (p) { var a, b; if (p) { a = +p.split('+')[0]; b = +p.split('+')[1]; } else if (LVL === 1) { a = ri(1, 5); b = ri(1, 5); } else if (LVL === 3) { a = ri(3, 9); b = ri(Math.max(2, 10 - a), 9); } else { a = ri(1, 9); b = ri(1, 9); } return { t: 'flash', p: a + '+' + b, a: a, b: b, ans: a + b, ui: 'pad' }; },
   graph: function (p) {
-    var kind = p || pick(['most', 'diff', 'sum']), v;
+    var kind = p || pick(lv(['most', 'sum'], ['most', 'diff', 'sum'], ['diff', 'sum'])), v;
     for (;;) { v = [ri(1, 7), ri(1, 7), ri(1, 7), ri(1, 7)]; var mx = Math.max.apply(null, v); if (v.filter(function (x) { return x === mx; }).length === 1) break; }
     var q = { t: 'graph', p: kind, kind: kind, v: v };
     if (kind === 'most') { q.ans = v.indexOf(Math.max.apply(null, v)); q.ui = 'choice'; q.opts = LINES4.map(function (l) { return l[0]; }); }
@@ -641,11 +664,11 @@ var GEN = {
     return q;
   },
   nazo: function (p) {
-    var r = p ? +p : (R() < 0.6 ? ri(1, 5) : -ri(1, 4)), xs = shuf([2, 3, 4, 5, 6, 7, 8, 9].filter(function (x) { return x + r >= 0; })).slice(0, 3);
+    var r = p ? +p : (LVL === 1 ? ri(1, 3) : LVL === 3 ? (R() < 0.5 ? ri(3, 5) : -ri(2, 4)) : R() < 0.6 ? ri(1, 5) : -ri(1, 4)), xs = shuf([2, 3, 4, 5, 6, 7, 8, 9].filter(function (x) { return x + r >= 0; })).slice(0, 3);
     return { t: 'nazo', p: String(r), r: r, xs: xs, ans: xs[2] + r, ui: 'pad' };
   },
   pittari: function (p) {
-    var T = p ? +p : ri(7, 15), good, bad = [], seen = {};
+    var T = p ? +p : ri(lv(7, 7, 12), lv(10, 15, 15)), good, bad = [], seen = {};
     var a = ri(Math.max(1, T - 9), Math.min(9, T - 1)); good = [a, T - a]; seen[T] = 1;
     while (bad.length < 2) { var x = ri(1, 9), y = ri(1, 9); if (!seen[x + y] && Math.abs(x + y - T) <= 3) { seen[x + y] = 1; bad.push([x, y]); } }
     var rs = shuf([good].concat(bad)), names = shuf(['おおいまちせん', 'めぐろせん', 'とうよこせん']);
@@ -656,11 +679,11 @@ var GEN = {
     return { t: 'mahou', p: String(hole), sol: sol, hole: hole, sum: sol[side[0]] + sol[side[1]] + sol[side[2]], ans: sol[hole], ui: 'pad' };
   },
   shiki: function (p) {
-    var n, a; if (p) { n = +p.split(':')[0]; a = +p.split(':')[1]; } else { n = ri(6, 15); a = ri(Math.max(1, n - 9), Math.min(9, n - 1)); }
+    var n, a; if (p) { n = +p.split(':')[0]; a = +p.split(':')[1]; } else { n = ri(lv(6, 6, 11), lv(10, 15, 15)); a = ri(Math.max(1, n - 9), Math.min(9, n - 1)); }
     return { t: 'shiki', p: n + ':' + a, n: n, a: a, ans: n - a, ui: 'pad' };
   },
   locker: function (p) {
-    var pat = p || pick(['sum+ten', 'sum+diff+ord']);
+    var pat = p || (LVL === 1 ? 'sum+ten' : LVL === 3 ? 'sum+diff+ord' : pick(['sum+ten', 'sum+diff+ord']));
     for (var k = 0; k < 2000; k++) {
       var n = ri(10, 99), t = Math.floor(n / 10), o = n % 10, cl = [];
       if (pat === 'sum+ten') cl = [{ k: 'sum', v: t + o }, { k: 'ten', v: t }];
@@ -672,28 +695,28 @@ var GEN = {
   },
   futari: function (p) {
     var kind = p ? (p === 'odd' ? 'odd' : 'dbl') : pick(['odd', 'dbl']);
-    if (kind === 'odd') { var n = ri(5, 15); return { t: 'futari', p: 'odd', kind: 'odd', n: n, ans: n % 2, ui: 'choice', opts: ['🙋 いる', '🙅 いない'], map: [1, 0] }; }
-    var a, b; if (p && p !== 'dbl') { a = +p.split('+')[0]; b = +p.split('+')[1]; } else { a = ri(2, 9); b = a + (R() < 0.7 ? 1 : -1); }
+    if (kind === 'odd') { var n = ri(lv(5, 5, 10), lv(9, 15, 15)); return { t: 'futari', p: 'odd', kind: 'odd', n: n, ans: n % 2, ui: 'choice', opts: ['🙋 いる', '🙅 いない'], map: [1, 0] }; }
+    var a, b; if (p && p !== 'dbl') { a = +p.split('+')[0]; b = +p.split('+')[1]; } else { a = ri(lv(2, 2, 5), lv(5, 9, 9)); b = a + (R() < 0.7 ? 1 : -1); }
     return { t: 'futari', p: a + '+' + b, kind: 'dbl', a: a, b: b, ans: a + b, ui: 'pad' };
   }
 };
 function sp(p) { return p.split(/[+\-:]/).map(Number); }
 function near(ans, lo) { var o = [ans], d = [1, -1, 2, -2, 3]; for (var i = 0; o.length < 3; i++) { var v = ans + d[i]; if (v >= (lo || 0)) o.push(v); } return shuf(o); }
-GEN.sugoroku = function (p) { var v = p ? sp(p) : [ri(1, 14), ri(1, 6)]; return { t: 'sugoroku', p: v[0] + '+' + v[1], a: v[0], d: v[1], ans: v[0] + v[1], ui: 'pad' }; };
-GEN.unten = function (p) { var v = p ? sp(p) : (function () { var a = ri(4, 12); return [a, ri(Math.max(1, a - 9), Math.min(9, a - 1))]; })(), ans = v[0] - v[1], o = near(ans, 0); return { t: 'unten', p: v[0] + '-' + v[1], a: v[0], b: v[1], ans: o.indexOf(ans), val: ans, ui: 'choice', opts: o.map(function (x) { return '🛤️ ' + x + ' の せんろ'; }) }; };
-GEN.kippu = function (p) { var v = p ? sp(p) : [ri(1, 10), ri(1, 10)]; return { t: 'kippu', p: v[0] + '+' + v[1], a: v[0], b: v[1], ans: v[0] + v[1], ui: 'pad' }; };
-GEN.renketsu = function (p) { var v = p ? sp(p) : (function () { var a = ri(5, 9); return [a, ri(11 - a, 9)]; })(); return { t: 'renketsu', p: v[0] + '+' + v[1], a: v[0], b: v[1], ans: v[0] + v[1], ui: 'pad' }; };
-GEN.senro = function (p) { var v = p ? sp(p) : (function () { var a = ri(12, 68); return [a, ri(11, Math.min(89, 99 - a))]; })(); return { t: 'senro', p: v[0] + '+' + v[1], a: v[0], b: v[1], ans: v[0] + v[1], ui: 'pad' }; };
-GEN.noriori = function (p) { var v = p ? sp(p) : (function () { var n = ri(3, 10), on = ri(1, 6); return [n, on, ri(1, Math.min(6, n + on - 1))]; })(); return { t: 'noriori', p: v[0] + '+' + v[1] + '-' + v[2], n: v[0], on: v[1], off: v[2], ans: v[0] + v[1] - v[2], st: ri(1, 20), ui: 'pad' }; };
-GEN.tunnel = function (p) { var v = p ? sp(p) : (function () { var n = ri(5, 10); return [n, ri(1, n - 1)]; })(); return { t: 'tunnel', p: v[0] + '-' + v[1], n: v[0], k: v[1], ans: v[0] - v[1], ui: 'pad' }; };
-GEN.kiri = function (p) { var v = p ? sp(p) : (function () { var a = ri(11, 18); return [a, ri(a % 10 + 1, 9)]; })(); return { t: 'kiri', p: v[0] + '-' + v[1], a: v[0], b: v[1], ans: v[0] - v[1], ui: 'pad' }; };
-GEN.cont = function (p) { var v = p ? sp(p) : (function () { for (;;) { var a = ri(31, 98), b = ri(12, a - 10); if (b % 10 > a % 10) return [a, b]; } })(); return { t: 'cont', p: v[0] + '-' + v[1], a: v[0], b: v[1], ans: v[0] - v[1], ui: 'pad' }; };
+GEN.sugoroku = function (p) { var v = p ? sp(p) : [ri(lv(1, 1, 8), lv(6, 14, 14)), ri(1, 6)]; return { t: 'sugoroku', p: v[0] + '+' + v[1], a: v[0], d: v[1], ans: v[0] + v[1], ui: 'pad' }; };
+GEN.unten = function (p) { var v = p ? sp(p) : (function () { var a = ri(lv(4, 4, 10), lv(8, 12, 12)); return [a, ri(Math.max(1, a - 9), Math.min(9, a - 1))]; })(), ans = v[0] - v[1], o = near(ans, 0); return { t: 'unten', p: v[0] + '-' + v[1], a: v[0], b: v[1], ans: o.indexOf(ans), val: ans, ui: 'choice', opts: o.map(function (x) { return '🛤️ ' + x + ' の せんろ'; }) }; };
+GEN.kippu = function (p) { var v = p ? sp(p) : [ri(lv(1, 1, 5), lv(5, 10, 10)), ri(lv(1, 1, 5), lv(5, 10, 10))]; return { t: 'kippu', p: v[0] + '+' + v[1], a: v[0], b: v[1], ans: v[0] + v[1], ui: 'pad' }; };
+GEN.renketsu = function (p) { var v = p ? sp(p) : (function () { var a = ri(5, 9); return [a, ri(LVL === 3 ? Math.max(11 - a, 6) : 11 - a, LVL === 1 ? Math.min(9, 12 - a) : 9)]; })(); return { t: 'renketsu', p: v[0] + '+' + v[1], a: v[0], b: v[1], ans: v[0] + v[1], ui: 'pad' }; };
+GEN.senro = function (p) { var v = p ? sp(p) : (function () { for (var k = 0; ; k++) { var a = ri(12, 68), b = ri(11, Math.min(89, 99 - a)), c = a % 10 + b % 10 >= 10; if (LVL === 2 || (LVL === 3) === c || k > 200) return [a, b]; } })(); return { t: 'senro', p: v[0] + '+' + v[1], a: v[0], b: v[1], ans: v[0] + v[1], ui: 'pad' }; };
+GEN.noriori = function (p) { var v = p ? sp(p) : (function () { var n = ri(lv(3, 3, 7), lv(6, 10, 10)), on = ri(lv(1, 1, 3), lv(3, 6, 6)); return [n, on, ri(lv(1, 1, 3), Math.min(lv(3, 6, 6), n + on - 1))]; })(); return { t: 'noriori', p: v[0] + '+' + v[1] + '-' + v[2], n: v[0], on: v[1], off: v[2], ans: v[0] + v[1] - v[2], st: ri(1, 20), ui: 'pad' }; };
+GEN.tunnel = function (p) { var v = p ? sp(p) : (function () { var n = ri(lv(5, 5, 8), lv(7, 10, 10)); return [n, ri(1, n - 1)]; })(); return { t: 'tunnel', p: v[0] + '-' + v[1], n: v[0], k: v[1], ans: v[0] - v[1], ui: 'pad' }; };
+GEN.kiri = function (p) { var v = p ? sp(p) : (function () { var a = ri(lv(11, 11, 14), lv(13, 18, 18)); return [a, ri(a % 10 + 1, 9)]; })(); return { t: 'kiri', p: v[0] + '-' + v[1], a: v[0], b: v[1], ans: v[0] - v[1], ui: 'pad' }; };
+GEN.cont = function (p) { var v = p ? sp(p) : (function () { for (;;) { var a = ri(lv(31, 31, 61), lv(60, 98, 98)), b = ri(12, a - 10); if (b % 10 > a % 10) return [a, b]; } })(); return { t: 'cont', p: v[0] + '-' + v[1], a: v[0], b: v[1], ans: v[0] - v[1], ui: 'pad' }; };
 GEN.matomari = function (p) {
-  var kind = p ? p.split(':')[0] : pick(['count', 'plus', 'minus']), n = p && p.split(':')[1] ? +p.split(':')[1] : (kind === 'minus' ? ri(20, 99) : kind === 'plus' ? ri(10, 89) : ri(12, 99));
+  var kind = p ? p.split(':')[0] : pick(lv(['count', 'plus'], ['count', 'plus', 'minus'], ['plus', 'minus'])), n = p && p.split(':')[1] ? +p.split(':')[1] : (kind === 'minus' ? ri(20, 99) : kind === 'plus' ? ri(10, 89) : ri(12, 99));
   return { t: 'matomari', p: kind + ':' + n, kind: kind, n: n, ans: kind === 'count' ? n : kind === 'plus' ? n + 10 : n - 10, ui: 'pad' };
 };
 GEN.ohanashi = function (p) {
-  var v = p ? p.split(':') : null, kind = v ? v[0] : pick(['on', 'off', 'cmp']), a = v ? +v[1] : ri(5, 12), b = v ? +v[2] : ri(2, kind === 'on' ? 8 : a - 1);
+  var v = p ? p.split(':') : null, kind = v ? v[0] : pick(lv(['on', 'off'], ['on', 'off', 'cmp'], ['off', 'cmp'])), a = v ? +v[1] : ri(lv(5, 5, 8), lv(8, 12, 12)), b = v ? +v[2] : ri(2, kind === 'on' ? 8 : a - 1);
   if (kind === 'cmp' && !v) { b = ri(2, a - 1); }
   return { t: 'ohanashi', p: kind + ':' + a + ':' + b, kind: kind, a: a, b: b, ans: kind === 'on' ? a + b : a - b, s1: ri(0, 15), ui: 'pad' };
 };
@@ -712,9 +735,11 @@ function weakApp() {
 }
 function qFor(id, due) {
   var k = due.filter(function (x) { return x.indexOf(id + ':') === 0; })[0], q = null;
+  LVL = lvOf(id) || 2;
   if (k) { try { q = GEN[id](k.slice(id.length + 1)); q.review = true; due.splice(due.indexOf(k), 1); } catch (e) { q = null; } }
+  LVL = lvOf(id) || 2;
   if (!q) q = GEN[id]();
-  q.tries = 0; return q;
+  q.lv = lvOf(id); q.tries = 0; return q;
 }
 function makeDay(practice, count) {
   count = count || S.count;
@@ -859,6 +884,7 @@ function renderTitle() {
   var cur = S.cur && S.cur.day === t && !S.cur.practice ? S.cur : null;
   var done = S.days[t] !== undefined && S.last && S.last.day === t && S.last.qs ? S.last : null, list = cur || done;
   var qs = list ? list.qs : makeDay(false), res = list ? list.res : [];
+  var rb = $('rvB'); rb.hidden = !(done && missList(done).length); rb.onclick = function () { SFX.key(); reviewSheet(done); };
   $('apps').innerHTML = '<div style="width:100%;text-align:center;font-size:14px;font-weight:bold">きょうの アプリ</div>' + qs.map(function (q, i) { var A = APP[q.t], r = res[i]; return '<span class="' + (r === true ? 'ok' : r === false ? 'ng' : '') + '" title="' + A.name + '">' + A.e + '</span>'; }).join('');
   var wk = weakApp(); if (wk && !list) $('apps').innerHTML += '<div style="width:100%;text-align:center;font-size:13px">💪 にがて とっくん: ' + APP[wk].e + ' ' + APP[wk].name + ' から 2もん</div>';
   $('mode').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.n === S.count); b.disabled = !!cur; });
@@ -959,7 +985,7 @@ function show() {
   runId++; busy = false; input = '';
   var q = G.qs[G.i], A = APP[q.t];
   dots(); $('msg').textContent = q.review ? '📝 まえに まちがえた もんだい だよ' : '';
-  $('src').innerHTML = '<span class="e">' + A.e + '</span>' + A.name + (q.weak ? '<span class="weak">💪 にがて とっくん</span>' : ''); $('src').style.setProperty('--c', A.c);
+  $('src').innerHTML = '<span class="e">' + A.e + '</span>' + A.name + (q.weak ? '<span class="weak">💪 にがて とっくん</span>' : '') + (q.lv ? '<span class="lvl" title="むずかしさ">' + stars(q.lv) + '</span>' : ''); $('src').style.setProperty('--c', A.c);
   $('tools').innerHTML = '';
   RENDER[q.t](q);
   answerUI(q);
@@ -1123,6 +1149,54 @@ function hintOf(q) {
     case 'futari': return q.kind === 'odd' ? '2にんずつ ゆびで かこんで みよう' : q.a + ' + ' + q.a + ' = ' + q.a * 2 + ' を つかおう';
   }
 }
+function giveText(q, v) {
+  if (q.ui === 'choice' && q.opts) return q.map ? (v ? 'いる' : 'いない') : String(q.opts[v]).replace(/<[^>]*>/g, '');
+  return String(v);
+}
+// もんだいを しき（ことば）で あらわす
+function qText(q) {
+  switch (q.t) {
+    case 'sugoroku': case 'kippu': case 'renketsu': case 'senro': case 'yubi': case 'flash': return q.a + ' + ' + (q.d !== undefined ? q.d : q.b);
+    case 'unten': case 'kiri': case 'cont': return q.a + ' − ' + q.b;
+    case 'noriori': return q.n + 'にん ＋ のった ' + q.on + 'にん − おりた ' + q.off + 'にん';
+    case 'tunnel': return 'ぜんぶで ' + q.n + 'りょう、みえるのは ' + q.k + 'りょう → ' + q.n + ' − ' + q.k;
+    case 'matomari': return q.kind === 'count' ? '10の まとまり ' + Math.floor(q.n / 10) + 'こ と ' + q.n % 10 : q.kind === 'plus' ? q.n + ' + 10' : q.n + ' − 10';
+    case 'ohanashi': return q.kind === 'on' ? q.a + 'にん ＋ のってきた ' + q.b + 'にん' : q.kind === 'off' ? q.a + 'にん − おりた ' + q.b + 'にん' : q.a + ' と ' + q.b + ' の ちがい';
+    case 'mimi': return 'きこえた おとの かず';
+    case 'graph': return q.kind === 'most' ? 'いちばん おおい ろせん' : q.v[q.i] + (q.kind === 'diff' ? ' − ' : ' + ') + q.v[q.j];
+    case 'nazo': return q.xs[0] + ' → ' + (q.xs[0] + q.r) + '、' + q.xs[1] + ' → ' + (q.xs[1] + q.r) + '、' + q.xs[2] + ' → ？';
+    case 'pittari': return 'あわせて ' + q.T + ' に なる ルート';
+    case 'mahou': return 'まほうじん（1へん ' + q.sum + '）の ？';
+    case 'shiki': return q.a + ' + □ = ' + q.n;
+    case 'locker': return 'ヒントから 2けたの かず';
+    case 'futari': return q.kind === 'odd' ? q.n + 'にんで 2にんずつ → ひとりは' : q.a + ' + ' + q.b;
+  }
+  return '';
+}
+function missList(list) { return list.qs.map(function (q, i) { return { q: q, ok: list.res[i] === true }; }).filter(function (x) { return !x.ok; }); }
+function reviewSheet(list) {
+  var miss = missList(list), h = '<h2>🔍 みなおし</h2>';
+  if (!miss.length) { sheet(h + '<p>ぜんぶ いっぱつ せいかい！ みなおす もんだいは ないよ 🌟</p>', [['とじる', function () {}]]); return; }
+  h += '<p style="font-size:15px;margin:2px 0">いっぱつで できなかった もんだい ' + miss.length + 'こ。こたえと やりかたを みてみよう</p><div class="rvl">';
+  miss.forEach(function (x) {
+    var q = x.q, A = APP[q.t];
+    h += '<div class="rv" style="--c:' + A.c + '"><div class="rvh"><span>' + A.e + '</span> ' + A.name + '</div>' +
+      '<div class="rvq">' + qText(q) + ' ＝ <b>' + ansText(q) + '</b></div>' +
+      (q.given !== undefined ? '<div class="rvg">きみの こたえ: <s>' + q.given + '</s></div>' : '<div class="rvg">' + (q.hinted ? '🔢 ボタンや ヒントを つかったよ' : 'じかんが かかったね') + '</div>') +
+      '<div class="rvt">💡 ' + hintOf(q) + '</div></div>';
+  });
+  h += '</div>';
+  sheet(h, [['🔁 この もんだいで れんしゅう', function () { retry(miss.map(function (x) { return x.q; })); }], ['とじる', function () {}, true]]);
+}
+// まちがえた もんだいと おなじ もんだいで れんしゅう（きろくは ふくしゅう箱 だけ）
+function retry(qs) {
+  ac();
+  var list = qs.map(function (q) { var n; LVL = lvOf(q.t) || 2; try { n = GEN[q.t](q.p); } catch (e) { n = null; } if (!n) return null; n.tries = 0; n.lv = lvOf(q.t); return n; }).filter(Boolean);
+  if (!list.length) return;
+  G = { day: today(), practice: true, retry: true, qs: list, i: 0, res: [] };
+  $('ov').classList.remove('on'); $('title').classList.remove('on'); $('play').classList.add('on');
+  show();
+}
 function ansText(q) {
   if (q.t === 'unten') return String(q.val);
   if (q.ui === 'choice' && q.opts) return q.map ? (q.ans ? 'いる' : 'いない') : q.opts[q.ans];
@@ -1132,7 +1206,10 @@ async function submit(v, btn) {
   var q = G.qs[G.i]; if (busy) return; busy = true;
   var ok = v === q.ans;
   if (q.tries === 0) {
-    recordFact(q.t + ':' + q.p, ok && !q.hinted, performance.now() - q.t0, 15000); G.res[G.i] = ok && !q.hinted;
+    var ms = performance.now() - q.t0;
+    recordFact(q.t + ':' + q.p, ok && !q.hinted, ms, 15000); G.res[G.i] = ok && !q.hinted;
+    if (!ok) q.given = giveText(q, v);
+    q.lvUp = lvUpdate(q, ok && !q.hinted && ms < 15000);
     var L = S.log || (S.log = {}), dl = L[today()] || (L[today()] = {}), la = dl[q.t] || (dl[q.t] = [0, 0]); la[0]++; if (ok && !q.hinted) la[1]++;
     Object.keys(L).forEach(function (d) { if (+d < today() - 120) delete L[d]; }); save();
   }
@@ -1144,6 +1221,7 @@ async function submit(v, btn) {
     if (q.t === 'senro' || q.t === 'cont') $('stage').querySelector('.ln').textContent = q.ans;
     if (q.t === 'flash') { ['w1', 'w2'].forEach(function (w) { $(w).classList.remove('hide'); }); }
     if (q.t === 'nazo') $('stage').querySelectorAll('.box')[5].textContent = q.ans;
+    if (q.lvUp > 0) { $('msg').textContent += ' ⭐ むずかしさ アップ！（' + stars(lvOf(q.t)) + '）'; }
     return after(q);
   }
   SFX.hmm(); input = ''; if ($('ansbox')) $('ansbox').textContent = ''; if (btn) btn.classList.add('x');
@@ -1182,7 +1260,12 @@ function next() {
   h += '<p>いっぱつ せいかい ' + n + ' / ' + N + '</p><p style="font-size:24px">' + G.qs.map(function (q, i) { return G.res[i] ? APP[q.t].e : '・'; }).join(' ') + '</p>';
   if (newStamp) h += '<p>🎉 <b>' + st + 'にち れんぞく！</b><br>' + LNAME[newStamp.line] + 'の えきスタンプ「' + ruby(newStamp.s) + '」を ゲット！' + (newStamp.bonus ? '<br>🛌 スタンプ 3こ たまったので <b>ごほうびの おやすみ券</b>を 1まい ゲット！' : '') + (lineFull(newStamp.line) ? '<br>🏁 ' + LNAME[newStamp.line] + ' ぜんえき コンプリート！<br>タイトルを ' + LNAME[newStamp.line] + 'の でんしゃが はしるよ！' : '') + '</p>';
   else if (!G.practice) h += '<p>' + (st > 1 ? '🔥 ' + st + 'にち れんぞく！' : 'あしたも まってるよ！') + '　つぎの えきスタンプまで あと ' + (7 - st % 7) + 'にち<br>まちがえた もんだいは あしたに でるよ</p>';
-  sheet(h, newStamp ? [['📕 スタンプちょう', function () { goTitle(); bookSheet(); }], ['メニュー', goTitle, true]] : [['メニュー', goTitle]]);
+  var miss = G.res.filter(function (x) { return x !== true; }).length, lst = { qs: G.qs, res: G.res };
+  if (miss) h += '<p style="font-size:15px">🔍 いっぱつで できなかった もんだいが ' + miss + 'こ。みなおして みよう</p>';
+  var bt = newStamp ? [['📕 スタンプちょう', function () { goTitle(); bookSheet(); }]] : [];
+  if (miss) bt.push(['🔍 みなおす', function () { goTitle(); reviewSheet(lst); }, !!newStamp]);
+  bt.push(['メニュー', goTitle, bt.length > 0]);
+  sheet(h, bt);
 }
 function goTitle() { runId++; busy = false; G = null; hush(); $('ov').classList.remove('on'); $('play').classList.remove('on'); $('title').classList.add('on'); renderTitle(); }
 $('homeP').onclick = goTitle;
@@ -1190,11 +1273,12 @@ $('goBtn').onclick = start;
 adultPanel($('adultT'), function (k) { var m = k.match(/^(\w+):(.*)$/); return m && APP[m[1]] ? APP[m[1]].name + '（' + m[2] + '）' : k; }, function () {
   var ds = Object.keys(S.days).map(Number).sort(), tot = ds.reduce(function (s, d) { return s + S.days[d]; }, 0);
   var st = appStats(), rows = APPS.filter(function (A) { return st[A.id]; }).map(function (A) { var a = st[A.id]; return A.e + ' ' + A.name + ' ' + Math.round(a.ok / a.n * 100) + '%（' + a.ok + '/' + a.n + '）'; });
-  return '<p>おやすみ券: 休んだ日（最大7日まで）を、タイトルを開いた時に自動で埋めて連続を保ちます。その月の1枚 → ごほうび券（スタンプ3個ごとに1枚）の順に使い、足りなければ使わず連続は途切れます。休んだ日は連続日数に数えません。ごほうび券の残り: ' + bonusLeft() + '枚。スタンプちょう: 東横線・田園都市線・山手線・目黒線・銀座線から集める路線を選べます（合計 ' + totalStamps() + '個）。今月: ' + (S.restUsed[monthKey(today())] !== undefined ? '使用済み' : '未使用') + '。📈 しゅうの ふりかえり で週ごとの正答率（この版から記録）。</p><p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに駅スタンプ。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
+  return '<p>むずかしさ（自動調整・★1〜3、はじめは★2）: ' + APPS.filter(function (a) { return !NOLV[a.id]; }).map(function (a) { return a.e + stars(lvOf(a.id)); }).join(' ') + '<br>いっぱつ正解（15秒以内）が3回続くと★が1つ上がり、続けて2回いっぱつで できないと1つ下がります（下がったことは子どもには表示しません）。★1は数を小さく・くり上がりなし、★3は数を大きく・くり上がり／くり下がりありなど。ふくしゅう箱の問題は前と同じ数のまま出します。まほうじんは対象外。<br><button id="lvReset" class="bookB">むずかしさを ★2に もどす</button></p><p>おやすみ券: 休んだ日（最大7日まで）を、タイトルを開いた時に自動で埋めて連続を保ちます。その月の1枚 → ごほうび券（スタンプ3個ごとに1枚）の順に使い、足りなければ使わず連続は途切れます。休んだ日は連続日数に数えません。ごほうび券の残り: ' + bonusLeft() + '枚。スタンプちょう: 東横線・田園都市線・山手線・目黒線・銀座線から集める路線を選べます（合計 ' + totalStamps() + '個）。今月: ' + (S.restUsed[monthKey(today())] !== undefined ? '使用済み' : '未使用') + '。📈 しゅうの ふりかえり で週ごとの正答率（この版から記録）。</p><p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに駅スタンプ。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
 });
 renderTitle();
 window.DIG_MODEL = function (d) { return DIG.model(d); };
-window.__mix = { lineFull: lineFull, bookSheet: bookSheet, totalStamps: totalStamps, bonusLeft: bonusLeft, weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
+document.addEventListener('click', function (e) { if (e.target && e.target.id === 'lvReset') { S.lv = {}; S.lvs = {}; save(); e.target.textContent = '★2に もどしたよ'; } });
+window.__mix = { qFor: qFor, reviewSheet: reviewSheet, retry: retry, qText: qText, lvOf: lvOf, lvUpdate: lvUpdate, missList: missList, lineFull: lineFull, bookSheet: bookSheet, totalStamps: totalStamps, bonusLeft: bonusLeft, weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
 })();
 </script>
 </body>
