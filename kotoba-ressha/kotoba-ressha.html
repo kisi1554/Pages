@@ -164,6 +164,16 @@
   #emojis button { height: 80px; font-size: 44px; line-height: 1; font-weight: 400; border-radius: 16px; background: #fff; border: 4px solid transparent; }
   #emojis button[aria-pressed="true"] { border-color: var(--red); background: #ffe9c9; }
   #omsg { min-height: 1.5em; color: #9c2a1b; }
+  .photo { display: block; width: 1.12em; height: 1.12em; border-radius: 16%; object-fit: cover; pointer-events: none; }
+  .car .photo { width: 1.36em; height: 1.36em; } .wcard .photo { width: 1.5em; height: 1.5em; }
+  .chosen { width: 80px; height: 80px; font-size: 58px; display: flex; align-items: center; justify-content: center; font-weight: 400; border-radius: 16px; background: #fff; border: 4px solid var(--red); overflow: hidden; }
+  .chosen .photo { width: 100%; height: 100%; border-radius: 0; }
+  #opick, #cropok { padding: 0 20px; } #cropok { background: var(--red); color: #fff; }
+  #crop { position: absolute; inset: 0; z-index: 70; background: rgba(59,47,42,.82); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px; font-size: 20px; text-align: center; }
+  #crop .btn { color: var(--ink); } #crop #cropok { color: #fff; }
+  #cropc { width: min(300px, 80vw, 44vh); height: min(300px, 80vw, 44vh); border-radius: 16%; background: #fff; touch-action: none; cursor: move; }
+  #crop label { display: flex; align-items: center; gap: 12px; } #cropz { width: min(260px, 60vw); height: 48px; accent-color: #ffc928; }
+  #crop .line { display: flex; gap: 14px; }
   .wcard .del { font-size: 18px; min-height: 80px; width: 100%; border-radius: 14px; background: #efe6d8; }
 
   @media (max-width: 619px) {
@@ -286,11 +296,20 @@
       <div>かぞくの なまえや すきなものを、ひらがなか カタカナで 2〜6もじで いれてください。この たんまつの なかだけに のこります。</div>
       <div class="line"><input id="oword" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="おかあさん" aria-label="ことば"><button class="btn" id="oadd">たす</button></div>
       <div id="omsg" aria-live="polite"></div>
-      <div>えを えらぶ</div><div id="emojis"></div>
+      <div class="line"><span class="chosen" id="ochosen"></span><button class="btn" id="opick"><span class="ico" aria-hidden="true">📷</span>しゃしんを つかう</button><span>または したの えを えらぶ</span></div>
+      <div id="emojis"></div>
     </div>
     <div class="grid" id="olist"></div>
   </div>
 </section>
+
+<div id="crop" role="dialog" aria-label="しゃしんを あわせる" hidden>
+  <div>ゆびで うごかして かおを まんなかに</div>
+  <canvas id="cropc" width="240" height="240"></canvas>
+  <label>おおきさ<input type="range" id="cropz" min="1" max="4" step="0.01" value="1"></label>
+  <div class="line"><button class="btn" id="cropno">やめる</button><button class="btn" id="cropok">これに する</button></div>
+</div>
+<input type="file" id="ofile" accept="image/*" hidden>
 
 <section class="screen" id="clear" hidden>
   <h2 id="ctext"></h2>
@@ -358,7 +377,11 @@ const $ = id => document.getElementById(id);
 const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const calm = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const picHTML = o => o.svg || o.e;
+/* しゃしんは おうちの ことばだけ。{ ことば: "data:image/jpeg;base64,..." } */
+const PKEY = "kotoba-ressha-photo-v1"; let photos = {};
+const okPhoto = d => typeof d === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(d);
+const photoHTML = d => '<img class="photo" alt="" draggable="false" src="' + d + '">';
+const picHTML = o => o.own && photos[o.w] ? photoHTML(photos[o.w]) : o.svg || o.e;
 const stageOf = s => s === OWN ? { name: "おうち", color: "#c2477f", extra: [1, 2], words: save.own } : STAGES[s];
 
 /* ---------------- ほぞん ---------------- */
@@ -372,7 +395,7 @@ const save = { open: 1, cleared: [], sound: true, run: null, last: {}, book: [],
     if (d.sound === false) save.sound = false;
     if (d.last && typeof d.last === "object") save.last = d.last;
     save.cleared.forEach(n => { save.open = Math.max(save.open, Math.min(STAGES.length, n + 2)); });   // あとから すてーじが ふえても つづきが あく
-    if (Array.isArray(d.own)) save.own = d.own.filter(o => o && okWord(o.w) && OWN_EMOJI.includes(o.e)).slice(0, OWN_MAX).map(o => ({ w: o.w, e: o.e }));
+    if (Array.isArray(d.own)) save.own = d.own.filter(o => o && okWord(o.w) && OWN_EMOJI.includes(o.e)).slice(0, OWN_MAX).map(o => ({ w: o.w, e: o.e, own: true }));
     // ずかんが なかった ころに くりあした ぶんも いれる
     save.book = [...new Set(Array.isArray(d.book) ? d.book.filter(w => typeof w === "string")
       : save.cleared.flatMap(n => Array.isArray(save.last[n]) ? save.last[n] : []))];
@@ -380,7 +403,16 @@ const save = { open: 1, cleared: [], sound: true, run: null, last: {}, book: [],
     if (r && stageOf(r.s) && (r.s === OWN || r.s < save.open) && Array.isArray(r.words) && r.words.length <= PER_STAGE &&
         r.words.every(w => stageOf(r.s).words.some(o => o.w === w)) && Number.isInteger(r.i) && r.i >= 0 && r.i < r.words.length) save.run = r;
   } catch (e) { /* ほぞんが つかえなくても あそべる */ }
+  try {
+    const d = JSON.parse(localStorage.getItem(PKEY)) || {};
+    save.own.forEach(o => { if (okPhoto(d[o.w])) photos[o.w] = d[o.w]; });
+  } catch (e) { /* えもじで あそべる */ }
 })();
+/* しゃしんを かきかえる。いれものが いっぱいなら もとに もどして false */
+function setPhoto(w, data) {
+  const old = photos; photos = { ...photos }; if (data) photos[w] = data; else delete photos[w];
+  try { localStorage.setItem(PKEY, JSON.stringify(photos)); return true; } catch (e) { photos = old; return false; }
+}
 function store() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* なにもしない */ } }
 
 /* ---------------- おと（ぜんぶ その場で つくる） ---------------- */
@@ -522,7 +554,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 function show(id) {
   token++; grab = null; clearTimeout(wrongTimer); clearTimeout(hintTimer); hush();
   ["title", "game", "clear", "book", "own"].forEach(s => { $(s).hidden = s !== id; });
-  $("fx").textContent = "";
+  $("fx").textContent = ""; closeCrop();
   $("ptrain").getAnimations && $("ptrain").getAnimations().forEach(a => a.cancel());
   return token;
 }
@@ -563,18 +595,20 @@ function showBook() {
 }
 
 /* ---------------- おうちの ことば ---------------- */
-let ownEmoji = OWN_EMOJI[0];
-function showOwn() { show("own"); $("edit").hidden = true; $("hold").hidden = false; $("omsg").textContent = ""; drawOwn(); }
+let ownEmoji = OWN_EMOJI[0], ownPhoto = null;     // ownPhoto: これから たす ことばの しゃしん
+function showOwn() { show("own"); ownPhoto = null; $("edit").hidden = true; $("hold").hidden = false; $("omsg").textContent = ""; drawOwn(); }
 function drawOwn() {
   const editing = !$("edit").hidden, list = $("olist"); list.textContent = "";
   $("oplay").hidden = !save.own.length;
   save.own.forEach(o => {
     const c = document.createElement("div"); c.className = "wcard"; c.style.setProperty("--c", "#c2477f");
-    c.innerHTML = '<span class="p">' + o.e + '</span><span class="t' + (o.w.length > 4 ? " long" : "") + '">' + o.w + "</span>";
+    c.innerHTML = '<span class="p">' + picHTML(o) + '</span><span class="t' + (o.w.length > 4 ? " long" : "") + '">' + o.w + "</span>";
     if (editing) {
+      const f = document.createElement("button"); f.className = "del"; f.textContent = photos[o.w] ? "しゃしんを かえる" : "しゃしんに する";
+      f.setAttribute("aria-label", o.w + " の " + f.textContent); f.addEventListener("click", () => pickPhoto(o.w)); c.appendChild(f);
       const d = document.createElement("button"); d.className = "del"; d.textContent = "けす"; d.setAttribute("aria-label", o.w + "を けす");
       tap(d, () => {
-        save.own = save.own.filter(q => q !== o);
+        save.own = save.own.filter(q => q !== o); setPhoto(o.w, null);
         if (save.run && save.run.s === OWN && save.run.words.includes(o.w)) save.run = null;
         store(); drawOwn();
       });
@@ -587,17 +621,53 @@ function openEdit() { $("hold").classList.remove("holding"); $("hold").hidden = 
 function drawEmojis() {
   $("emojis").textContent = "";
   OWN_EMOJI.forEach(e => {
-    const b = document.createElement("button"); b.textContent = e; b.setAttribute("aria-pressed", e === ownEmoji);
-    tap(b, () => { ownEmoji = e; [...$("emojis").children].forEach(x => x.setAttribute("aria-pressed", x === b)); });
+    const b = document.createElement("button"); b.textContent = e; b.setAttribute("aria-pressed", !ownPhoto && e === ownEmoji);
+    tap(b, () => { ownEmoji = e; ownPhoto = null; drawEmojis(); });
     $("emojis").appendChild(b);
   });
+  $("ochosen").innerHTML = ownPhoto ? photoHTML(ownPhoto) : ownEmoji;
 }
+/* しゃしんを えらぶ → ましかくに きりぬく → ちいさくして ほぞん（どこにも おくらない） */
+let pickFor = null, crop = null;                // pickFor: しゃしんを かえる ことば。null なら これから たす ことば
+function pickPhoto(w) { pickFor = w; $("ofile").value = ""; $("ofile").click(); }
+function openPhoto(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file), im = new Image(), t = token;
+  const fail = () => { URL.revokeObjectURL(url); $("omsg").textContent = "この しゃしんは ひらけませんでした。べつの しゃしんを えらんでください。"; $("omsg").scrollIntoView({ block: "center" }); };
+  im.onerror = fail;
+  im.onload = () => {
+    if (t !== token) { URL.revokeObjectURL(url); return; }
+    const k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    if (!im.naturalWidth) return fail();
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    crop = { c, x: c.width / 2, y: c.height / 2, z: 1 }; $("cropz").value = 1; $("omsg").textContent = ""; $("crop").hidden = false; drawCrop();
+  };
+  im.src = url;
+}
+const cropSide = () => Math.min(crop.c.width, crop.c.height) / crop.z;      // きりぬく ましかくの いっぺん
+function drawCrop() {
+  const s = cropSide(), h = s / 2, g = $("cropc").getContext("2d");
+  crop.x = Math.min(crop.c.width - h, Math.max(h, crop.x)); crop.y = Math.min(crop.c.height - h, Math.max(h, crop.y));
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 240, 240); g.imageSmoothingQuality = "high";
+  g.drawImage(crop.c, crop.x - h, crop.y - h, s, s, 0, 0, 240, 240);
+}
+function closeCrop() { crop = null; $("crop").hidden = true; }
+function useCrop() {
+  if (!crop) return;
+  const data = $("cropc").toDataURL("image/jpeg", .82), w = pickFor; closeCrop();
+  if (w === null) { ownPhoto = data; drawEmojis(); return; }
+  $("omsg").textContent = setPhoto(w, data) ? "「" + w + "」の しゃしんを かえました。" : FULL;
+  drawOwn();
+}
+const FULL = "たんまつの いれものが いっぱいで、しゃしんを ほぞん できませんでした。";
 function addOwn() {
   const w = $("oword").value.normalize("NFKC").replace(/\s/g, ""), m = t => { $("omsg").textContent = t; };
   if (!okWord(w)) return m("ひらがなか カタカナで、2〜6もじに してください。");
   if (save.own.some(o => o.w === w)) return m("「" + w + "」は もう あります。");
   if (save.own.length >= OWN_MAX) return m(OWN_MAX + "こまで いれられます。どれかを けしてください。");
-  save.own.push({ w, e: ownEmoji }); store(); $("oword").value = ""; m("「" + w + "」を たしました。"); sfx.clank(); drawOwn();
+  if (ownPhoto && !setPhoto(w, ownPhoto)) return m(FULL);
+  save.own.push({ w, e: ownEmoji, own: true }); store(); ownPhoto = null; drawEmojis(); $("oword").value = ""; m("「" + w + "」を たしました。"); sfx.clank(); drawOwn();
 }
 
 /* ---------------- げーむ ---------------- */
@@ -850,6 +920,19 @@ tap($("gobook"), showBook); tap($("bhome"), showTitle);
 tap($("goown"), showOwn); tap($("ohome"), showTitle); tap($("oplay"), () => startStage(OWN)); tap($("oadd"), addOwn);
 $("oword").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addOwn(); } });
 tap($("card"), () => { if (!G || G.busy) return; idle(); if (save.sound) speak(G.obj.w); else say("おとを つけると ことばを きけるよ"); });
+$("opick").addEventListener("click", () => pickPhoto(null));       // ファイルえらびは ほんものの click でないと ひらかない たんまつが ある
+$("ofile").addEventListener("change", e => openPhoto(e.target.files[0]));
+tap($("cropok"), useCrop); tap($("cropno"), closeCrop);
+$("cropz").addEventListener("input", e => { if (crop) { crop.z = +e.target.value; drawCrop(); } });
+{ // きりぬきを ゆびで うごかす
+  const c = $("cropc"); let p = null;
+  c.addEventListener("pointerdown", e => { if (!p) { p = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { c.setPointerCapture(e.pointerId); } catch (_) { /* なにもしない */ } } });
+  c.addEventListener("pointermove", e => {
+    if (!p || p.id !== e.pointerId || !crop) return;
+    const k = cropSide() / c.clientWidth; crop.x -= (e.clientX - p.x) * k; crop.y -= (e.clientY - p.y) * k; p.x = e.clientX; p.y = e.clientY; drawCrop();
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => c.addEventListener(ev, e => { if (p && p.id === e.pointerId) p = null; }));
+}
 { // ながおし（こどもが うっかり あけないように）
   const h = $("hold"); let timer = 0; const off = () => { clearTimeout(timer); h.classList.remove("holding"); };
   h.addEventListener("pointerdown", () => { off(); h.classList.add("holding"); timer = setTimeout(openEdit, 1500); });
