@@ -87,6 +87,22 @@
   .ticket { background: linear-gradient(90deg, #ffe8cc, #fff4e6); border: 3px dashed #e8590c; border-radius: 12px; padding: 10px 26px; font-weight: bold; font-size: clamp(30px, 5vh, 44px); font-family: ui-monospace, monospace; color: #d9480f; }
   .carsrow { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; align-items: center; font-size: clamp(22px, 3.6vh, 30px); max-width: 460px; }
   .carsrow .ten { background: #2b8a3e; color: #fff; font-size: 14px; font-weight: bold; border-radius: 6px; padding: 6px 6px; }
+  .rest { font-size: 15px; font-weight: bold; background: #fff; border-radius: 999px; padding: 4px 14px; box-shadow: 0 2px 0 rgba(0,0,0,.08); }
+  .rest.used { background: #e7f5ff; }
+  .wk { text-align: left; position: relative; }
+  .wk h3 { font-size: 17px; margin: 14px 0 4px; }
+  .wk .note { font-size: 13px; color: #868e96; margin: 2px 0; }
+  .wk svg { width: 100%; max-width: 520px; margin: 0 auto; height: auto; display: block; }
+  .wk .bar { cursor: pointer; }
+  .wk table { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 13px; }
+  .wk th { font-weight: bold; color: #495057; padding: 2px 4px; white-space: nowrap; }
+  .wk td { padding: 6px 4px; text-align: center; border-radius: 6px; font-weight: bold; min-width: 48px; }
+  .wk td.app { text-align: left; background: none; font-weight: bold; white-space: nowrap; }
+  .wk td.none { color: #adb5bd; background: #f8f9fa; }
+  .wk tr.all td { border-top: 2px solid #dee2e6; }
+  .wk .scale { display: flex; align-items: center; gap: 3px; font-size: 12px; color: #495057; margin-top: 6px; }
+  .wk .scale i { width: 26px; height: 12px; border-radius: 3px; display: inline-block; }
+  .tip { position: absolute; pointer-events: none; background: #2b2f36; color: #fff; font-size: 13px; padding: 6px 10px; border-radius: 8px; white-space: nowrap; transform: translate(-50%, -110%); display: none; z-index: 5; line-height: 1.4; }
   .revs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 560px; }
   .revs a { background: #fff; border-radius: 999px; padding: 6px 12px; font-weight: bold; font-size: 15px; text-decoration: none; color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,.1); }
   .play { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 4px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); align-items: flex-start; justify-content: center; overflow-y: auto; }
@@ -142,11 +158,15 @@
     .top .pill { font-size: 13px; padding: 2px 8px; }
   }
   @media (max-width: 600px) {
+    .wk .nm { display: none; }
+    .wk td { min-width: 0; padding: 6px 2px; font-size: 12px; }
+    .wk td.app { font-size: 18px; }
     .book { grid-template-columns: repeat(4, 1fr); gap: 6px; }
     .stamp { font-size: 10px; border-width: 3px; }
     .stamp.got .k { font-size: 12px; }
   }
   @media (orientation: landscape) and (max-height: 520px) {
+    .wk svg { max-width: 340px; }
     :root { --k: clamp(30px, 9vh, 44px); }
     .qtext { font-size: 15px; padding: 4px 10px; }
     #msg { min-height: 1.3em; font-size: 14px; }
@@ -228,6 +248,7 @@
   <div class="cal" id="cal"></div>
   <div class="apps" id="apps"></div>
   <div class="row"><div class="mode" id="mode"><button data-n="5">5もん</button><button data-n="10">10もん</button></div><button class="bookB" id="bookB">📕 スタンプちょう</button></div>
+  <div class="row"><span class="rest" id="rest"></span><button class="bookB" id="wkB">📈 しゅうの ふりかえり</button></div>
   <div class="row"><button class="go" id="goBtn">きょうの 10もん！</button></div>
   <div class="revs" id="revs"></div>
   <div class="row">
@@ -714,16 +735,31 @@ function bookSheet() {
   h += '</div><p style="font-size:15px">🔥 いま ' + st + 'にち れんぞく。つぎの スタンプまで あと <b>' + left + 'にち</b></p>';
   sheet(h, [['とじる', function () {}]]);
 }
-function streak() { var d = today(), n = 0; if (S.days[d] === undefined) d--; while (S.days[d] !== undefined) { n++; d--; } return n; }
+S.rest = S.rest || {}; S.restUsed = S.restUsed || {}; // おやすみ券（1かげつ 1まい）
+function monthKey(d) { var x = new Date(d * 86400000); return x.getUTCFullYear() * 100 + x.getUTCMonth() + 1; }
+function played(d) { return S.days[d] !== undefined || !!S.rest[d]; }
+function streak() { var d = today(), n = 0; if (!played(d)) d--; while (played(d)) { if (S.days[d] !== undefined) n++; d--; } return n; }
+// きのう だけ やすんだら、その つきの おやすみ券で れんぞくを まもる
+function applyRest() {
+  var y = today() - 1;
+  if (played(y) || !played(y - 1) || S.restUsed[monthKey(y)] !== undefined) return null;
+  S.rest[y] = true; S.restUsed[monthKey(y)] = y; S.restNote = y; save(); return y;
+}
 function renderTitle() {
+  applyRest();
   var t = today(), h = '', W = ['にち', 'げつ', 'か', 'すい', 'もく', 'きん', 'ど'];
   for (var d = t - 13; d <= t; d++) {
     var dt = new Date(d * 86400000), sc = S.days[d];
-    h += '<div class="' + (d === t ? 'today' : '') + '"><b>' + (sc === undefined ? (d === t ? '❓' : '・') : mark(d)) + '</b>' + (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + '</div>';
+    h += '<div class="' + (d === t ? 'today' : '') + '"><b>' + (sc === undefined ? (S.rest[d] ? '🛌' : d === t ? '❓' : '・') : mark(d)) + '</b>' + (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + '</div>';
   }
   $('cal').innerHTML = h;
   var st = streak();
   $('streak').textContent = st ? '🔥 ' + st + 'にち れんぞく！' : 'きょうから はじめよう！';
+  var mk = monthKey(t), used = S.restUsed[mk];
+  if (S.restNote !== undefined && S.restNote >= t - 1) { $('streak').textContent += '（きのうは 🛌 おやすみ券で おやすみ）'; }
+  $('rest').className = 'rest' + (used !== undefined ? ' used' : '');
+  $('rest').textContent = used !== undefined ? '🛌 おやすみ券: こんげつは つかったよ' : '🛌 おやすみ券: こんげつ 1まい';
+  $('rest').title = 'きのう だけ おやすみ したら、じどうで つかって れんぞくを まもるよ（1かげつ 1まい）';
   var cur = S.cur && S.cur.day === t && !S.cur.practice ? S.cur : null;
   var done = S.days[t] !== undefined && S.last && S.last.day === t && S.last.qs ? S.last : null, list = cur || done;
   var qs = list ? list.qs : makeDay(false), res = list ? list.res : [];
@@ -743,7 +779,64 @@ function renderTitle() {
   });
   $('revs').innerHTML = rv.length ? '<div style="width:100%;text-align:center;font-weight:bold;font-size:15px">ふくしゅうが まっている アプリ</div>' + rv.join('') : '';
 }
+/* ---- しゅうの ふりかえり（おとな むけ） ---- */
+var SEQ = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac'];
+function weekOf(d) { return Math.floor((d + 3) / 7); } // げつようび はじまり
+function weekLabel(w) { var x = new Date((w * 7 - 3) * 86400000); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate(); }
+function weekData(nw) {
+  var L = S.log || {}, cw = weekOf(today()), out = [];
+  for (var w = cw - nw + 1; w <= cw; w++) out.push({ w: w, n: 0, ok: 0, days: 0, apps: {} });
+  Object.keys(L).forEach(function (d) {
+    var i = weekOf(+d) - (cw - nw + 1); if (i < 0 || i >= nw) return;
+    var W = out[i], any = false;
+    Object.keys(L[d]).forEach(function (id) { var a = L[d][id], b = W.apps[id] || (W.apps[id] = [0, 0]); b[0] += a[0]; b[1] += a[1]; W.n += a[0]; W.ok += a[1]; any = true; });
+    if (any) W.days++;
+  });
+  return out;
+}
+function pct(a, b) { return b ? Math.round(a / b * 100) : null; }
+function cellColor(r) { var i = Math.min(5, Math.floor(r / 100 * 6)); return { bg: SEQ[i], fg: i >= 3 ? '#fff' : '#2b2f36' }; }
+function weeklySheet() {
+  var W6 = weekData(6), h = '<div class="wk"><h2 style="text-align:center">📈 しゅうの ふりかえり</h2>';
+  if (!W6.some(function (w) { return w.n; })) { sheet(h + '<p>まだ きろくが ないよ。きょうの もんだいを といてね。</p></div>', [['とじる', function () {}]]); return; }
+  // ① ぼうグラフ: しゅうごとの いっぱつ せいかいりつ
+  var VW = 360, VH = 190, L0 = 34, B0 = 150, top = 18, slot = (VW - L0 - 6) / 6, bw = Math.min(30, slot * 0.5);
+  var g = '<svg viewBox="0 0 ' + VW + ' ' + VH + '" role="img" aria-label="しゅうごとの いっぱつ せいかいりつ">';
+  [0, 50, 100].forEach(function (v) { var y = B0 - (B0 - top) * v / 100; g += '<line x1="' + L0 + '" x2="' + (VW - 4) + '" y1="' + y + '" y2="' + y + '" stroke="' + (v ? '#e9ecef' : '#adb5bd') + '" stroke-width="1"/><text x="' + (L0 - 4) + '" y="' + (y + 4) + '" text-anchor="end" font-size="10" fill="#868e96">' + v + '%</text>'; });
+  W6.forEach(function (w, i) {
+    var cx = L0 + slot * i + slot / 2, r = pct(w.ok, w.n);
+    if (r !== null) {
+      var y = B0 - (B0 - top) * r / 100, x = cx - bw / 2, rr = Math.min(4, B0 - y);
+      g += '<path d="M' + x + ',' + B0 + 'V' + (y + rr) + 'Q' + x + ',' + y + ' ' + (x + rr) + ',' + y + 'H' + (x + bw - rr) + 'Q' + (x + bw) + ',' + y + ' ' + (x + bw) + ',' + (y + rr) + 'V' + B0 + 'Z" fill="#2370cd"/>';
+      if (i === 5 || i === W6.length - 1) g += '<text x="' + cx + '" y="' + (y - 5) + '" text-anchor="middle" font-size="12" font-weight="bold" fill="#2b2f36">' + r + '%</text>';
+    }
+    g += '<text x="' + cx + '" y="' + (B0 + 14) + '" text-anchor="middle" font-size="10" fill="#495057">' + weekLabel(w.w) + '〜</text><text x="' + cx + '" y="' + (B0 + 27) + '" text-anchor="middle" font-size="10" fill="#868e96">' + (w.days ? w.days + 'にち' : '−') + '</text>';
+    g += '<rect class="bar" data-i="' + i + '" x="' + (cx - slot / 2) + '" y="' + top + '" width="' + slot + '" height="' + (B0 - top + 30) + '" fill="transparent"/>';
+  });
+  h += '<h3>しゅうごとの いっぱつ せいかいりつ</h3><p class="note">ぼうを タップすると くわしく でるよ。したの かずは といた ひのかず。</p>' + g + '</svg>';
+  // ② アプリ × しゅう（ちょくきん 4しゅう）
+  var W4 = W6.slice(2), ids = APPS.filter(function (A) { return W4.some(function (w) { return w.apps[A.id]; }); }).map(function (A) { return A.id; });
+  ids.sort(function (a, b) { function last(id) { for (var i = 3; i >= 0; i--) if (W4[i].apps[id]) return W4[i].apps[id][1] / W4[i].apps[id][0]; return 1; } return last(a) - last(b); });
+  var t = '<table><tr><th></th>' + W4.map(function (w) { return '<th>' + weekLabel(w.w) + '〜</th>'; }).join('') + '</tr>';
+  function cell(a, label) { if (!a || !a[0]) return '<td class="none">−</td>'; var r = pct(a[1], a[0]), c = cellColor(r); return '<td style="background:' + c.bg + ';color:' + c.fg + '" data-tip="' + label + '：' + a[1] + ' / ' + a[0] + 'もん">' + r + '%</td>'; }
+  ids.forEach(function (id) { var A = APP[id]; t += '<tr><td class="app" title="' + A.name + '">' + A.e + '<span class="nm"> ' + A.name + '</span></td>' + W4.map(function (w) { return cell(w.apps[id], A.name + ' ' + weekLabel(w.w) + '〜'); }).join('') + '</tr>'; });
+  t += '<tr class="all"><td class="app">ぜんたい</td>' + W4.map(function (w) { return cell([w.n, w.ok], 'ぜんたい ' + weekLabel(w.w) + '〜'); }).join('') + '</tr></table>';
+  var sc = '<div class="scale">0%' + SEQ.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '100%　（−は その しゅうに でなかった）</div>';
+  h += '<h3>アプリ × しゅう（いっぱつ せいかいりつ）</h3><p class="note">さいきんの しゅうで ひくい じゅんに ならんでいるよ（ますを タップで くわしく）。にがて とっくんの こうかが みられる。</p>' + t + sc + '<div class="tip" id="wkTip"></div></div>';
+  sheet(h, [['とじる', function () {}]]);
+  var box = $('sheet').querySelector('.wk'), tip = $('wkTip');
+  function showTip(el, html) { var b = box.getBoundingClientRect(), r = el.getBoundingClientRect(); tip.innerHTML = html; tip.style.display = 'block'; tip.style.left = Math.max(70, Math.min(b.width - 70, r.left - b.left + r.width / 2)) + 'px'; tip.style.top = (r.top - b.top) + 'px'; }
+  box.querySelectorAll('.bar').forEach(function (el) {
+    function on() { var w = W6[+el.dataset.i], r = pct(w.ok, w.n); showTip(el, weekLabel(w.w) + '〜 の しゅう<br>' + (r === null ? 'きろく なし' : 'いっぱつ ' + r + '%（' + w.ok + ' / ' + w.n + 'もん）<br>といた ひ ' + w.days + 'にち')); }
+    el.addEventListener('pointerenter', on); el.addEventListener('pointerdown', on); el.addEventListener('pointerleave', function () { tip.style.display = 'none'; });
+  });
+  box.querySelectorAll('td[data-tip]').forEach(function (el) {
+    function on() { showTip(el, el.dataset.tip); }
+    el.addEventListener('pointerenter', on); el.addEventListener('pointerdown', on); el.addEventListener('pointerleave', function () { tip.style.display = 'none'; });
+  });
+}
 soundButtons(['sndT', 'sndP']);
+$('wkB').onclick = function () { SFX.key(); weeklySheet(); };
 $('mode').querySelectorAll('button').forEach(function (b) { b.onclick = function () { S.count = +b.dataset.n; save(); SFX.key(); renderTitle(); }; });
 $('bookB').onclick = function () { SFX.key(); bookSheet(); };
 
@@ -941,7 +1034,11 @@ function ansText(q) {
 async function submit(v, btn) {
   var q = G.qs[G.i]; if (busy) return; busy = true;
   var ok = v === q.ans;
-  if (q.tries === 0) { recordFact(q.t + ':' + q.p, ok && !q.hinted, performance.now() - q.t0, 15000); G.res[G.i] = ok && !q.hinted; }
+  if (q.tries === 0) {
+    recordFact(q.t + ':' + q.p, ok && !q.hinted, performance.now() - q.t0, 15000); G.res[G.i] = ok && !q.hinted;
+    var L = S.log || (S.log = {}), dl = L[today()] || (L[today()] = {}), la = dl[q.t] || (dl[q.t] = [0, 0]); la[0]++; if (ok && !q.hinted) la[1]++;
+    Object.keys(L).forEach(function (d) { if (+d < today() - 120) delete L[d]; }); save();
+  }
   q.tries++;
   if (ok) {
     SFX.ok(); if (btn) btn.classList.add('good');
@@ -995,11 +1092,11 @@ $('goBtn').onclick = start;
 adultPanel($('adultT'), function (k) { var m = k.match(/^(\w+):(.*)$/); return m && APP[m[1]] ? APP[m[1]].name + '（' + m[2] + '）' : k; }, function () {
   var ds = Object.keys(S.days).map(Number).sort(), tot = ds.reduce(function (s, d) { return s + S.days[d]; }, 0);
   var st = appStats(), rows = APPS.filter(function (A) { return st[A.id]; }).map(function (A) { var a = st[A.id]; return A.e + ' ' + A.name + ' ' + Math.round(a.ok / a.n * 100) + '%（' + a.ok + '/' + a.n + '）'; });
-  return '<p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに東横線の駅スタンプ（' + S.book.length + '個）。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
+  return '<p>おやすみ券: 前日だけ休んだとき、その月に未使用なら自動で使って連続を保ちます（1か月1枚。休んだ日は連続日数に数えませんが途切れません）。今月: ' + (S.restUsed[monthKey(today())] !== undefined ? '使用済み' : '未使用') + '。📈 しゅうの ふりかえり で週ごとの正答率（この版から記録）。</p><p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに東横線の駅スタンプ（' + S.book.length + '個）。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
 });
 renderTitle();
 window.DIG_MODEL = function (d) { return DIG.model(d); };
-window.__mix = { get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
+window.__mix = { weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
 })();
 </script>
 </body>
