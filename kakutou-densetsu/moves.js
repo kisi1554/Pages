@@ -104,6 +104,7 @@
     if (ch.id === "kaito") T["cr.HP"].name = "しょうりゅう アッパー";
     if (ch.id === "zain") { T["st.HK"].name = "メイア・ルーア"; T["st.HK"].strike.legN = { t: 120, s: 112, f: 125 }; }
     if (ch.id === "suiren") { T["st.HP"].name = "しょうてい"; T["st.LP"].name = "てのひら うち"; }
+    if (ch.id === "rio") { T["st.HP"].name = "うしお ストレート"; T["cr.HK"].name = "なみ はらい"; }
     if (ch.id === "lumina") { T["st.HK"].name = "フェザー・キック"; T["j.HK"].name = "まいおり げり"; }
 
     const out = {};

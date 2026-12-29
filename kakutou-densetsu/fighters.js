@@ -583,7 +583,7 @@
         armF: { u: 90, f: 90 }, armN: { u: -55, f: 30 },
         legF: { t: 62, s: 12, f: 95 }, legN: { t: -48, s: -58, f: 60 },
       },
-      draw: drawKaito,
+      draw: drawKaito, altHue: 200, altDark: true,
     },
     {
       id: "zain", name: "ザイン", full: "ザイン・ラモス", sex: "m", age: 27, from: "ブラジル",
@@ -693,7 +693,7 @@
     },
     {
       // STEP18: 7にんめ（ひかりの つばさ）
-      id: "lumina", name: "ルミナ", full: "ルミナ・エアリス", sex: "f", age: 19, from: "そらの しんでん", home: "sky", float: 0.82,
+      id: "lumina", name: "ルミナ", full: "ルミナ・エアリス", sex: "f", age: 19, from: "そらの しんでん", home: "sky", float: 0.82, airDash: true,
       title: "ひかりの つばさ", style: "天翔拳", styleRuby: "てんしょう けん",
       element: "ひかり", elemIcon: "✨",
       aura: "#ffd84a", aura2: "#8fd8ff", bg: ["#04122e", "#1f5fa8", "#ffe9a0"],
@@ -717,6 +717,34 @@
         legF: { t: 50, s: 10, f: 96 }, legN: { t: -40, s: -50, f: 66 },
       },
       draw: drawLumina,
+    },
+    {
+      // STEP21: 8にんめ（みずの うみの こ）
+      id: "rio", name: "リオ", full: "リオ・マレア", sex: "m", age: 21, from: "みなみの しま", home: "zain", altHue: 120,
+      title: "うしおの こぶし", style: "海流拳", styleRuby: "かいりゅう けん",
+      element: "みず", elemIcon: "💧",
+      aura: "#1fb8ff", aura2: "#7cf5e6", bg: ["#021a2e", "#0a5a8a", "#5fe0ff"],
+      skin: "#c98a5e", eye: "#29c8ff", hair: "#123a5c", brow: "#0c2234",
+      stats: { power: 4, speed: 4, tech: 4, guard: 3 },
+      move: "タイダル・ウェーブ", moveDesc: "おおきな なみを おこして あいてを のみこむ",
+      bio: "みなみの しまの りょうしの むすこ。まいにち なみに のって きたえた からだで、うみの ながれの ように うけながし、どっと おしかえす。わらいごえが おおきい。",
+      bulk: 1.04,
+      stance: {
+        torso: 8, head: -4,
+        armF: { u: 56, f: 120, h: "open", ha: 80 }, armN: { u: 18, f: 150 },
+        legF: { t: 36, s: 8, f: 94 }, legN: { t: -28, s: -16, f: 80 },
+      },
+      victory: {
+        torso: -4, head: -12, mood: "smile",
+        armF: { u: 160, f: 176 }, armN: { u: 30, f: 150 },
+        legF: { t: 16, s: 4 }, legN: { t: -12, s: -8, f: 86 },
+      },
+      special: {
+        torso: 16, head: 2, mood: "shout",
+        armF: { u: 92, f: 92, h: "open", ha: 70 }, armN: { u: 80, f: 84, h: "open", ha: 100 },
+        legF: { t: 60, s: 12, f: 95 }, legN: { t: -46, s: -56, f: 60 },
+      },
+      draw: (ctx, S, ch, st) => drawRio(ctx, S, ch, st),
     },
     {
       // ボス（アーケードの さいごに あらわれる。かつと つかえる ように なる）
@@ -1271,7 +1299,8 @@
   }
 
   // ---------- ノクス（ボス） ----------
-  CHARS[6].hairBack = function (ctx, st, lw, ch) {
+  const NOX = CHARS.find((c) => c.id === "noxus");
+  NOX.hairBack = function (ctx, st, lw, ch) {
     // うしろに ながれる ながい ぎんぱつ
     const t = st.time;
     for (let i = 0; i < 7; i++) {
@@ -1279,7 +1308,7 @@
       ribbon(ctx, V(-0.28, y), V(-Math.cos(a), Math.sin(a) + 0.35), 1.6 + (i % 3) * 0.3, 0.2 - i * 0.012, 0.02, i % 2 ? ch.hair : darken(ch.hair, 0.12), t + i * 0.7, 0.28, lw * 1.1, 12);
     }
   };
-  CHARS[6].hairFront = function (ctx, st, lw, ch) {
+  NOX.hairFront = function (ctx, st, lw, ch) {
     const t = st.time, H = ch.hair, o = { line: "#4a4060" };
     const sw = Math.sin(t * 2.2) * 0.02;
     // うしろに なでつけた かみ
@@ -1474,12 +1503,93 @@
     drawArm(ctx, ch, S.armN, false, { bracer: white, bracerTrim: gold });
   }
 
+  // ---------- リオ（みず） ----------
+  const RIO = CHARS.find((c) => c.id === "rio");
+  RIO.hairBack = function (ctx, st, lw, ch) {
+    const t = st.time, H = ch.hair;
+    // バンダナの むすびめ と なびく はし
+    ribbon(ctx, V(-0.44, -0.24), V(-1, 0.3), 1.2, 0.08, 0.04, "#f4f8ff", t, 0.32, lw * 1.1);
+    ribbon(ctx, V(-0.44, -0.2), V(-1, 0.6), 0.95, 0.07, 0.035, "#cfe2f4", t + 0.7, 0.36, lw * 1.1);
+    // うしろあたま の ぼさぼさ（なみ の ように はねる）
+    const w = Math.sin(t * 2.2) * 0.02;
+    const pts = [V(0.4, -0.42), V(0.2, -0.74 + w), V(-0.06, -0.66), V(-0.3, -0.86 + w), V(-0.4, -0.6), V(-0.74, -0.66 + w), V(-0.52, -0.38), V(-0.82, -0.2 + w), V(-0.5, -0.08), V(-0.6, 0.14 + w), V(-0.34, 0.06), V(-0.16, 0.06), V(0.04, -0.3)];
+    ctx.beginPath(); smooth(ctx, pts, true, 0.06);
+    const g = ctx.createLinearGradient(0.2, -0.9, -0.6, 0.1);
+    g.addColorStop(0, "#2f6f9a"); g.addColorStop(0.5, H); g.addColorStop(1, "#06182a");
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = lw * 1.3; ctx.strokeStyle = "#020a12"; ctx.stroke();
+  };
+  RIO.hairFront = function (ctx, st, lw, ch) {
+    const H = ch.hair;
+    // まえがみ（はねた なみ の かたち）
+    const pts = [V(-0.38, -0.34), V(-0.14, -0.62), V(0.24, -0.62), V(0.5, -0.42), V(0.58, -0.14), V(0.46, -0.26), V(0.46, -0.06), V(0.32, -0.24), V(0.24, -0.08), V(0.14, -0.26), V(0.02, -0.12), V(-0.02, -0.28), V(-0.2, -0.2), V(-0.24, -0.02), V(-0.34, -0.16), V(-0.4, 0.04)];
+    ctx.beginPath(); smooth(ctx, pts, true, 0.04);
+    const g = ctx.createLinearGradient(0, -0.62, 0, 0);
+    g.addColorStop(0, "#3a86b8"); g.addColorStop(0.6, H); g.addColorStop(1, "#0a2a44");
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = "#020a12"; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-0.12, -0.5); ctx.quadraticCurveTo(0.12, -0.58, 0.36, -0.46);
+    ctx.lineWidth = 0.05; ctx.strokeStyle = "rgba(140,220,255,.45)"; ctx.stroke();
+    // しろい バンダナ（なみ の もよう）
+    ctx.beginPath();
+    ctx.moveTo(-0.45, -0.3); ctx.quadraticCurveTo(0.05, -0.46, 0.5, -0.36);
+    ctx.lineTo(0.5, -0.22); ctx.quadraticCurveTo(0.05, -0.32, -0.45, -0.15); ctx.closePath();
+    const hg = ctx.createLinearGradient(0, -0.44, 0, -0.18);
+    hg.addColorStop(0, "#ffffff"); hg.addColorStop(1, "#bcd4ea");
+    ctx.fillStyle = hg; ctx.fill(); ctx.lineWidth = lw * 1.2; ctx.strokeStyle = "#1a3a5a"; ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) { const x = -0.34 + i * 0.22; ctx.moveTo(x, -0.27 + i * 0.004); ctx.quadraticCurveTo(x + 0.06, -0.35, x + 0.12, -0.29); }
+    ctx.lineWidth = 0.035; ctx.strokeStyle = ch.aura; ctx.stroke();
+  };
+  function drawRio(ctx, S, ch, st) {
+    const navy = "#0d3a66", teal = "#14a7c8", foam = "#e8fbff", t = st.time;
+    const W = S.B.shW, sp = S.B.spine;
+    drawArm(ctx, ch, S.armF, true, { band: teal, wrap: foam });
+    // ひざ たけの ゆったり パンツ（すそ を まくって いる）
+    const legO = { shorts: navy, shortsLen: 0.92, shortsTrim: teal };
+    drawLeg(ctx, ch, S.legF, true, legO);
+    drawLeg(ctx, ch, S.legN, false, legO);
+    fillPath(ctx, torsoShape(S, [[-20, 14], [-22, -4], [-14, -16], [8, -18], [22, -6], [20, 14]]), torsoGrad(ctx, S, navy, ch.aura), "#03121f", 1.3);
+    // パンツ の なみ もよう
+    lines(ctx, S, [[[-16, -6], [-10, -10], [-4, -6], [2, -10], [8, -6], [14, -10]]], alpha(foam, 0.7), 1.4);
+    neck(ctx, S, ch, 8.4);
+    maleTorso(ctx, S, ch);
+    // そで なし の ベスト（まえ は あいている）
+    const back = torsoShape(S, [[-W * 0.34, sp + 4], [-W * 0.54, sp - 4], [-W * 0.5, sp - 22], [-W * 0.42, sp - 34], [-16, sp - 36], [-12, sp - 22], [-8, sp - 4], [-3, sp + 5]]);
+    fillPath(ctx, back, torsoGrad(ctx, S, teal, ch.aura2), "#04303e", 1.3);
+    const front = torsoShape(S, [[7, sp + 5], [W * 0.16, sp - 6], [W * 0.24, sp - 18], [W * 0.3, sp - 32], [W * 0.44, sp - 18], [W * 0.48, sp - 5], [W * 0.32, sp + 3]]);
+    fillPath(ctx, front, torsoGrad(ctx, S, darken(teal, 0.2), ch.aura2), "#04303e", 1.3);
+    lines(ctx, S, [[[-3, sp + 5], [-10, sp - 14], [-16, sp - 36]], [[7, sp + 5], [W * 0.22, sp - 14], [W * 0.3, sp - 32]]], foam, 2);
+    // せなか の なみ の しるし
+    lines(ctx, S, [[[-W * 0.48, sp - 12], [-W * 0.4, sp - 18], [-W * 0.3, sp - 12], [-W * 0.22, sp - 18]], [[-W * 0.46, sp - 20], [-W * 0.38, sp - 26], [-W * 0.3, sp - 20]]], alpha(foam, 0.8), 1.3);
+    // かいがら の くびかざり
+    const n0 = S.tp(-W * 0.24, sp - 1), n1 = S.tp(2, sp - 13), n2 = S.tp(W * 0.22, sp - 1);
+    const cy = n1.y + (n1.y - n0.y) * 0.4;
+    ctx.beginPath(); ctx.moveTo(n0.x, n0.y); ctx.quadraticCurveTo(n1.x, cy, n2.x, n2.y);
+    ctx.lineWidth = 1.1; ctx.strokeStyle = "#2a1a10"; ctx.stroke();
+    for (let i = 1; i < 6; i++) {
+      const k = i / 6, q = V((1 - k) * (1 - k) * n0.x + 2 * k * (1 - k) * n1.x + k * k * n2.x, (1 - k) * (1 - k) * n0.y + 2 * k * (1 - k) * cy + k * k * n2.y);
+      if (i === 3) {
+        ctx.beginPath(); ctx.moveTo(q.x - 4, q.y); ctx.quadraticCurveTo(q.x, q.y + 9, q.x + 4, q.y); ctx.quadraticCurveTo(q.x, q.y - 2, q.x - 4, q.y);
+        ctx.fillStyle = "#ffe2d0"; ctx.fill(); ctx.lineWidth = 0.9; ctx.strokeStyle = "#a0684a"; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x, q.y + 6); ctx.moveTo(q.x - 2, q.y); ctx.lineTo(q.x - 1.2, q.y + 5); ctx.moveTo(q.x + 2, q.y); ctx.lineTo(q.x + 1.2, q.y + 5); ctx.lineWidth = 0.6; ctx.stroke();
+      } else { ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, Math.PI * 2); ctx.fillStyle = i % 2 ? "#29c8ff" : "#f4f8ff"; ctx.fill(); }
+    }
+    // こし の ロープ の おび
+    belt(ctx, S, teal, st, ch, "#05586e");
+    drawHead(ctx, ch, S, st);
+    drawArm(ctx, ch, S.armN, false, { band: teal, wrap: foam });
+    // てまえ の うで の なみ の いれずみ
+    const A = S.armN, m1 = lerp(A.sh, A.elbow, 0.35), m2 = lerp(A.sh, A.elbow, 0.8);
+    ctx.beginPath(); ctx.moveTo(m1.x - 4, m1.y); ctx.quadraticCurveTo((m1.x + m2.x) / 2 + 4, (m1.y + m2.y) / 2 - 4, m2.x - 2, m2.y);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = alpha("#0a3a5a", 0.8); ctx.stroke();
+    void t;
+  }
+
   function animate(base, kind, time, ch) {
     const p = JSON.parse(JSON.stringify(base));
     const b = Math.sin(time * (kind === "stance" ? 2.6 : 1.8));
     const b2 = Math.sin(time * 2.6 + 1.2);
     const amp = kind === "stance" ? 1 : 0.5;
-    const bounce = ch.id === "zain" ? 1.8 : ch.id === "sera" ? 1.4 : ch.id === "temur" ? 0.7 : ch.id === "noxus" ? 0.5 : ch.id === "lumina" ? 1.2 : 1;
+    const bounce = ch.id === "zain" ? 1.8 : ch.id === "sera" ? 1.4 : ch.id === "temur" ? 0.7 : ch.id === "noxus" ? 0.5 : ch.id === "lumina" ? 1.2 : ch.id === "rio" ? 1.3 : 1;
     p.torso += b * 1.4 * amp;
     p.head += -b * 1 * amp;
     p.armF.u += b2 * 3 * amp; p.armF.f += b2 * 3 * amp;
@@ -1488,13 +1598,65 @@
       p.legF.t += b * 2 * bounce; p.legF.s -= b * 2 * bounce;
       p.legN.t -= b * 2 * bounce; p.legN.s += b * 1.6 * bounce;
     }
-    if (ch.id === "zain" && kind === "stance") p.px = Math.sin(time * 1.3) * 3;
+    if ((ch.id === "zain" || ch.id === "rio") && kind === "stance") p.px = Math.sin(time * (ch.id === "rio" ? 1.6 : 1.3)) * (ch.id === "rio" ? 2 : 3); // リオ は なみ の ように ゆれる
     if (ch.id === "lumina" && kind === "stance") p.lift = 3 + Math.sin(time * 2.2) * 3; // すこし ういて いる
     return p;
   }
 
+  // ---------- いろちがい: いろ を ぜんぶ ずらして かく（はだ の いろ は そのまま） ----------
+  const ALTMAP = new Map();
+  function toHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    if (mx === mn) return [0, 0, l];
+    const d = mx - mn, sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, sat, l];
+  }
+  function fromHsl(h, sat, l) {
+    h = ((h % 360) + 360) % 360 / 360;
+    const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, p = 2 * l - q;
+    const f = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((v) => Math.round(v * 255));
+  }
+  function altColor(c, ch) {
+    if (typeof c !== "string") return c;
+    const key = ch.id + "|" + c;
+    if (ALTMAP.has(key)) return ALTMAP.get(key);
+    let r, g, b, a = null, m;
+    if ((m = /^#([0-9a-f]{3})$/i.exec(c))) [r, g, b] = m[1].split("").map((x) => parseInt(x + x, 16));
+    else if ((m = /^#([0-9a-f]{6})$/i.exec(c))) [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+    else if ((m = /^rgba?\(([^)]+)\)$/i.exec(c))) { const v = m[1].split(",").map((x) => parseFloat(x)); [r, g, b] = v; if (v.length > 3) a = v[3]; }
+    else { ALTMAP.set(key, c); return c; }
+    const [h, sat, l] = toHsl(r, g, b), sk = toHsl(...hex(ch.skin));
+    let out = c;
+    const skinLike = Math.abs(h - sk[0]) < 16 && sat > 0.12 && sat < 0.8 && l > 0.2;
+    if (sat > 0.08 && !skinLike) {
+      const [R2, G2, B2] = fromHsl(h + (ch.altHue || 150), Math.min(1, sat * 1.05), l);
+      out = a == null ? `rgb(${R2},${G2},${B2})` : `rgba(${R2},${G2},${B2},${a})`;
+    } else if (sat <= 0.08 && ch.altDark && l < 0.5) { // くろい ふく は しろく
+      const v = Math.round((1 - l) * 230); out = a == null ? `rgb(${v},${v},${v + 8})` : `rgba(${v},${v},${v + 8},${a})`;
+    }
+    ALTMAP.set(key, out);
+    return out;
+  }
+  function altCtx(ctx, ch) {
+    const GR = new WeakMap(), f = (c) => altColor(c, ch);
+    return new Proxy(ctx, {
+      get(t, k) {
+        if (k === "createLinearGradient" || k === "createRadialGradient") return (...a) => { const gr = t[k](...a); const o = { addColorStop: (q, c) => gr.addColorStop(q, f(c)) }; GR.set(o, gr); return o; };
+        const v = t[k]; return typeof v === "function" ? v.bind(t) : v;
+      },
+      set(t, k, v) {
+        if (k === "fillStyle" || k === "strokeStyle" || k === "shadowColor") v = typeof v === "string" ? f(v) : GR.get(v) || v;
+        t[k] = v; return true;
+      },
+    });
+  }
+
   function draw(ctx, ch, pose, opt) {
     opt = opt || {};
+    if (opt.alt) ctx = altCtx(ctx, ch);
     const S = skeleton(ch, pose);
     const st = { time: opt.time || 0, mood: pose.mood || "fierce" };
     ctx.save();

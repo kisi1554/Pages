@@ -62,6 +62,7 @@
       if (id === "temur") { noise(0.8, 220, 60, 0.7, 0.5, "lowpass"); blip(55, 0.5, "triangle", 0.18, 0.7); setTimeout(() => noise(0.3, 900, 200, 1, 0.2, "lowpass"), 120); }
       if (id === "noxus") { blip(70, 0.7, "sawtooth", 0.1, 0.5); noise(0.7, 1800, 200, 3, 0.3, "lowpass"); setTimeout(() => blip(1100, 0.3, "sine", 0.05, 0.4), 150); }
       if (id === "lumina") { [1047, 1319, 1568, 2093, 2637].forEach((f, i) => setTimeout(() => blip(f, 0.4, "sine", 0.06, 0.6), i * 55)); noise(0.5, 3000, 7000, 1.5, 0.14, "highpass"); }
+      if (id === "rio") { noise(0.6, 1400, 300, 1.2, 0.4, "lowpass"); [330, 440, 520].forEach((f, i) => setTimeout(() => blip(f, 0.18, "sine", 0.07, 1.8), i * 60)); setTimeout(() => noise(0.4, 5000, 2000, 1, 0.12, "highpass"), 120); } // ざぶん！ と ぽこぽこ
       if (id === "sera") { noise(0.12, 4000, 1500, 0.5, 0.55, "highpass"); setTimeout(() => noise(0.6, 900, 80, 0.8, 0.5, "lowpass"), 90); }
     },
     // うごきの おと

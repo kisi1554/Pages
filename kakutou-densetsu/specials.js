@@ -131,6 +131,25 @@
         windup: over(cr, { torso: add(8), armF: { u: 150, f: 180, h: "open" }, armN: { u: 140, f: 170, h: "open" } }),
         strike: over(st, { torso: -28, head: -8, mood: "shout", armF: { u: -60, f: -30, h: "open" }, armN: { u: -40, f: -10, h: "open" }, legF: { t: 70, s: 70, f: 90 }, legN: { t: -20, s: -70, f: 50 } }) },
     ];
+    if (ch.id === "rio") return [
+      { cmd: "236", btn: "P", name: "アクア・ショット", desc: "みずの たまを うちだす（あたると すこし おしこむ）",
+        su: 12, ac: 2, rec: 29,
+        windup: over(st, { torso: add(-10), head: add(4), armF: { u: -20, f: 50, h: "open" }, armN: { u: -30, f: 40, h: "open" }, legF: { t: 46, s: 6, f: 94 }, legN: { t: -36, s: -38, f: 64 } }),
+        strike: over(st, { torso: add(14), mood: "shout", armF: { u: 90, f: 92, h: "open", ha: 70 }, armN: { u: 82, f: 86, h: "open", ha: 100 }, legF: { t: 58, s: 12, f: 95 }, legN: { t: -46, s: -56, f: 60 } }),
+        proj: { kind: "water", v: 400, dmg: 64, r: 20, hits: 1, iv: 0, x: 70, y: 116, push: 200 } },
+      { cmd: "623", btn: "K", name: "うずしお スピン", desc: "うずまきの ように まわって とびあがる（むてき）",
+        su: 4, ac: 18, inv: 6, dmg: 40, kd: true, launch: 580, hits: 3, iv: 6, landDur: 20, trail: true,
+        box: { x: 38, y: 120, r: 46 },
+        jump: { at: 3, vy: 840, vx: 50 }, spin: { a: TAU * 1.5, t0: 3, t1: 24 },
+        windup: over(cr, { torso: add(-8), armF: { u: 30, f: 70, h: "open" } }),
+        strike: over(st, { torso: -6, head: -12, mood: "shout", armF: { u: 150, f: 170, h: "open", ha: 180 }, armN: { u: 100, f: 120, h: "open" }, legF: { t: 80, s: 60, f: 100 }, legN: { t: -10, s: -40, f: 90 } }) },
+      { cmd: "214", btn: "P", name: "しぶき ハンマー", desc: "とびあがって りょうてで たたきつける（たって ガード）",
+        su: 12, ac: 14, dmg: 95, lv: "high", landDur: 14, trail: true,
+        limb: "armF", joint: "wrist", r: 26,
+        jump: { at: 5, vy: 460, vx: 200 },
+        windup: over(cr, { torso: add(-10), armF: { u: 170, f: 180 }, armN: { u: 160, f: 175 } }),
+        strike: over(st, { torso: 40, head: 14, mood: "shout", armF: { u: 110, f: 100 }, armN: { u: 100, f: 96 }, legF: { t: 50, s: 30, f: 94 }, legN: { t: -30, s: -50, f: 60 } }) },
+    ];
     if (ch.id === "noxus") return [
       { cmd: "236", btn: "P", name: "やみの たま", desc: "ゆっくり すすむ おおきな やみの たま（2かい あたる）",
         su: 16, ac: 2, rec: 30,
@@ -210,6 +229,11 @@
       dash: { v: 560, t0: 4, t1: 34 },
       windup: over(cr, { torso: add(10), armF: { u: 150, f: 180, h: "open" }, armN: { u: 150, f: 190, h: "open" } }),
       strike: over(ch.special, {}) });
+    if (ch.id === "rio") return Object.assign(base, { name: "タイダル・ウェーブ", desc: "きょだいな なみを おこして おしながす（5ヒット）",
+      su: 12, ac: 2, rec: 36, inv: 14,
+      windup: over(cr, { torso: add(10), mood: "shout", armF: { u: -40, f: -20, h: "open" }, armN: { u: -50, f: -30, h: "open" } }),
+      strike: over(st, { torso: add(6), head: -10, mood: "shout", armF: { u: 150, f: 160, h: "open", ha: 170 }, armN: { u: 140, f: 155, h: "open", ha: 160 }, legF: { t: 56, s: 12, f: 95 }, legN: { t: -44, s: -54, f: 60 } }),
+      proj: { kind: "water", v: 300, dmg: 60, r: 34, hits: 5, iv: 6, x: 70, y: 60, push: 26, tall: true, big: true } });
     if (ch.id === "noxus") return Object.assign(base, { name: "やみの ふういん", desc: "うしろに まわりこみ、やみの れんげきで ふうじこめる（6ヒット）",
       su: 14, ac: 30, rec: 26, inv: 14, dmg: 62, kd: true, launch: 680, hits: 6, iv: 5, push: 8, warp: { at: 8 },
       box: { x: 44, y: 110, r: 52 },
