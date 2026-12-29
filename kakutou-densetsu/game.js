@@ -759,6 +759,8 @@
     if (mode === "stand" || mode === "shoot") return { x: 0, y: 0 };
     if (mode === "crouch") return { x: 0, y: 1 };
     if (mode === "lowguard") return { x: back, y: 1 }; // いつも しゃがみ ガード（おだい よう）
+    if (mode === "highguard") return { x: back, y: 0 }; // いつも たって ガード（おだい よう）
+    if (mode === "guardfix") { if (!c.fx) c.fx = back; return { x: c.fx, y: 0 }; } // さいしょ の むき で ガード（うしろ に まわると きかない）
     if (mode === "guard") {
       // あいての わざに あわせて ただしく ガード
       const low = p1.atk && p1.atk.m.lv === "low";
