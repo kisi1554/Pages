@@ -10,7 +10,7 @@
    * 本のデータ → IndexedDB（books: 情報と表紙 / files: PDFそのもの）
    * 読んだ場所・しおり・設定 → localStorage（画面を閉じる瞬間でも確実に書ける） */
   const KEY = "manga-hondana-v1";
-  const save = { prog: {}, set: { layout: "auto", turn: "slide", look: "std", trim: "on", sort: "recent", guide: false } };
+  const save = { prog: {}, set: { layout: "auto", turn: "slide", look: "std", trim: "on", skew: "on", step: "off", sort: "recent", guide: false } };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     Object.assign(save.prog, s.prog); Object.assign(save.set, s.set);
@@ -132,7 +132,7 @@
           notes.add("端末に保存できませんでした（空き容量不足、またはプライベートブラウズ）。この画面を閉じるまでは読めます");
         }
         have.set(norm(id), book);
-        ok++;
+        ok++; only = "";
         await drawShelf();
       } catch (e) {
         console.error(e);
@@ -151,11 +151,25 @@
   async function drawShelf() { shelf = await allBooks(); renderShelf(); }
   // 全角半角・大文字小文字・ひらがなカタカナの違いを気にせず探す
   const fold = s => s.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96));
+  const stateOf = b => { const p = save.prog[b.id]; return !p || !p.t ? "new" : p.done ? "done" : "now"; };
+  let only = "";                                     // しぼりこみ（""=すべて）
+  // 持っている巻のあいだで、本棚にない巻
+  function missing(vols) {
+    const v = [...new Set(vols.filter(x => x != null))].sort((a, b) => a - b), out = [];
+    for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 1) out.push(v[i] - v[i - 1] === 2 ? v[i - 1] + 1 + "" : v[i - 1] + 1 + "〜" + (v[i] - 1));
+    return out.length ? out.slice(0, 8).join("、") + "巻" + (out.length > 8 ? " ほか" : "") : "";
+  }
   function renderShelf() {
     const list = shelf, groups = new Map(), words = fold($("q").value).split(/\s+/).filter(Boolean);
-    $("find").hidden = list.length < 2;
+    $("find").hidden = $("state").hidden = list.length < 2;
+    if ($("state").hidden) only = "";
+    for (const b of $("state").children) {
+      const n = b.dataset.s ? list.filter(x => stateOf(x) === b.dataset.s).length : list.length;
+      b.lastElementChild.textContent = n;
+      b.setAttribute("aria-pressed", b.dataset.s === only);
+    }
     const hit = b => { const s = fold(label(b)); return words.every(w => /^\d+巻?$/.test(w) && b.vol != null ? b.vol === parseInt(w, 10) || fold(b.series).includes(w) : s.includes(w)); };
-    for (const b of list) if ($("find").hidden || hit(b)) (groups.get(b.series) || groups.set(b.series, []).get(b.series)).push(b);
+    for (const b of list) if ((!only || stateOf(b) === only) && ($("find").hidden || hit(b))) (groups.get(b.series) || groups.set(b.series, []).get(b.series)).push(b);
     const stamp = b => Math.max(b.added, (save.prog[b.id] || {}).t || 0);
     const newest = (g, f) => Math.max(...g[1].map(f)), sort = save.set.sort;
     const sorted = [...groups].sort((a, b) => sort === "name" ? a[0].localeCompare(b[0], "ja", { numeric: true })
@@ -163,7 +177,7 @@
     $("blank").hidden = list.length > 0;
 
     $("resume").replaceChildren();
-    const cur = words.length ? null : list.filter(b => !b.gone && save.prog[b.id] && save.prog[b.id].t && !save.prog[b.id].done).sort((a, b) => save.prog[b.id].t - save.prog[a.id].t)[0];
+    const cur = words.length || only ? null : list.filter(b => !b.gone && save.prog[b.id] && save.prog[b.id].t && !save.prog[b.id].done).sort((a, b) => save.prog[b.id].t - save.prog[a.id].t)[0];
     if (cur) {
       const b = btn("", null, () => openBook(cur)), im = el("img"), s = el("span");
       im.src = cur.cover; im.alt = "";
@@ -196,10 +210,13 @@
         card.append(open, row);
         grid.append(card);
       }
-      sec.append(h, grid);
+      const lack = words.length || only ? "" : missing(books.map(b => b.vol));
+      sec.append(h);
+      if (lack) sec.append(el("p", "lack", "本棚にない巻: " + lack));
+      sec.append(grid);
       return sec;
     }));
-    if (list.length && !sorted.length) $("books").append(el("p", "note", "「" + $("q").value.trim() + "」に合う本はありません。"));
+    if (list.length && !sorted.length) $("books").append(el("p", "note", words.length ? "「" + $("q").value.trim() + "」に合う本はありません。" : { new: "未読の本はありません。", now: "読んでいる途中の本はありません。", done: "読み終わった本はまだありません。" }[only]));
 
     $("usage").textContent = "";
     if (list.length && navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
@@ -209,6 +226,7 @@
   }
 
   $("q").addEventListener("input", renderShelf);
+  for (const b of $("state").children) b.addEventListener("click", () => { only = b.dataset.s; renderShelf(); });
   $("sort").value = save.set.sort;
   $("sort").addEventListener("change", e => { save.set.sort = e.target.value; store(); renderShelf(); });
 
@@ -364,7 +382,7 @@
       const file = await getFile(b.id);
       if (!file) throw new PdfError("PDFのデータが見つかりません。もう一度追加してください");
       const pdf = await ScanPDF.open(file), books = await allBooks(), mates = inSeries(books, b);
-      R = { b, pdf, pr: prog(b.id), n: pdf.pages.length, cache: new Map(), crops: new Map(), nodes: new Map(), u: 0, units: [], z: 1, x: 0, y: 0,
+      R = { b, pdf, pr: prog(b.id), n: pdf.pages.length, cache: new Map(), looks: new Map(), nodes: new Map(), views: new Map(), u: 0, v: 0, fit: false, want: null, units: [], z: 1, x: 0, y: 0,
         next: b.vol == null ? null : mates.find(x => x.vol > b.vol) || null, W: 0, H: 0 };
       if (R.pr.done) { R.pr.done = false; R.pr.p = 0; }
       R.page = clamp(R.pr.p, 0, R.n - 1);
@@ -418,24 +436,151 @@
   function trim(center, keep) {
     for (const [i, p] of R.cache) if (Math.abs(i - center) > keep) { R.cache.delete(i); p.then(URL.revokeObjectURL, () => {}); }
   }
-  /* 余白カット: ページのまわりの白い部分の割合 {l,t,r,b} を調べる */
+  /* ページの絵を調べる: 傾き（rot 度）、余白（crop: まわりの白い部分の割合）、コマ（koma） */
   const NOCROP = { l: 0, t: 0, r: 0, b: 0 };
-  function cropOf(i) {
-    if (!R.crops.has(i)) R.crops.set(i, pageURL(i).then(async url => {
+  function lookAt(i) {
+    if (!R.looks.has(i)) R.looks.set(i, pageURL(i).then(async url => {
       const im = new Image();
       im.src = url;
       await im.decode();
-      const w = 240, h = Math.round(w * im.naturalHeight / im.naturalWidth), c = document.createElement("canvas");
-      c.width = w; c.height = h;
-      const g = c.getContext("2d", { willReadFrequently: true });
-      g.drawImage(im, 0, 0, w, h);
-      return findCrop(g.getImageData(0, 0, w, h).data, w, h);
-    }).catch(() => NOCROP));
-    return R.crops.get(i);
+      const shot = (w, rot) => {                     // 傾きを直した小さな絵（明るさだけ）
+        const h = Math.round(w * im.naturalHeight / im.naturalWidth), c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+        g.translate(w / 2, h / 2); g.rotate(rot * Math.PI / 180); g.drawImage(im, -w / 2, -h / 2, w, h);
+        const d = g.getImageData(0, 0, w, h).data, px = new Uint8Array(w * h);
+        for (let k = 0; k < px.length; k++) px[k] = d[k * 4] * .3 + d[k * 4 + 1] * .59 + d[k * 4 + 2] * .11;
+        return { px, w, h, rot };
+      };
+      const p = R0(), rot = p.skew ? findTilt(shot(480, 0)) : 0, o = { rot, crop: NOCROP, koma: [], dark: false };
+      const s = shot(240, rot);
+      if (p.trim) o.crop = findCrop(s);
+      if (rot) { let n = 0, d = 0; for (let y = 4; y < s.h - 4; y += 2) for (const x of [4, s.w - 5]) { n++; if (s.px[y * s.w + x] < 90) d++; } o.dark = d > n * .5; }
+      if (p.koma) o.koma = await komaOf(shot(300, rot), p.rtl);
+      return o;
+    }).catch(() => ({ rot: 0, crop: NOCROP, koma: [], dark: false })));
+    return R.looks.get(i);
   }
-  function findCrop(px, w, h) {
-    const ex = Math.ceil(w * .01), ey = Math.ceil(h * .01);   // いちばん外側はスキャンの影なので見ない
-    const ink = (x, y) => { const o = (y * w + x) * 4; return px[o] * .3 + px[o + 1] * .59 + px[o + 2] * .11 < 205; };
+  const R0 = () => ({ skew: save.set.skew === "on", trim: save.set.trim === "on", koma: save.set.step === "koma", rtl: !R || rtl() });
+
+  /* 傾き: コマの枠線が、横も縦もいちばんくっきり並ぶ角度をさがす。
+   * 横と縦の答えが合い、はっきり良くなるときだけ直す（斜めのコマ割りにだまされないように） */
+  function findTilt({ px, w, h }) {
+    const hx = [], hy = [], vx = [], vy = [], m = Math.ceil(w * .02);
+    for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) {
+      const o = y * w + x, v = px[o];
+      if (v < 130) {
+        if (px[o - w] > 175 || px[o + w] > 175) { hx.push(x - w / 2); hy.push(y - h / 2); }
+        if (px[o - 1] > 175 || px[o + 1] > 175) { vx.push(x - w / 2); vy.push(y - h / 2); }
+      }
+    }
+    if (hx.length < 800 || vx.length < 800) return 0;
+    const size = Math.ceil(Math.hypot(w, h)) + 4, bin = new Float32Array(size);
+    const score = (a, b, deg) => {                   // a + b*tan の値で数えて、とがり具合を見る
+      const t = Math.tan(deg * Math.PI / 180);
+      bin.fill(0);
+      for (let k = 0; k < a.length; k++) { const q = a[k] + b[k] * t + size / 2, f = Math.floor(q); bin[f] += 1 - (q - f); bin[f + 1] += q - f; }
+      let s = 0;
+      for (let k = 0; k < size; k++) s += bin[k] ** 3;
+      return s;
+    };
+    const best = (a, b) => {
+      let at = 0, top = -1;
+      for (let d = -3; d <= 3.01; d += .2) { const s = score(a, b, d); if (s > top) { top = s; at = d; } }
+      const c = at;
+      for (let d = c - .2; d <= c + .21; d += .05) { const s = score(a, b, d); if (s > top) { top = s; at = d; } }
+      return { at, gain: top / (score(a, b, 0) || 1) };
+    };
+    const H = best(hy, hx), V = best(vx, vy.map(v => -v));   // どちらも「この角度だけ回すとまっすぐ」
+    if (Math.abs(H.at - V.at) > .35 || H.gain < 1.25 || V.gain < 1.25) return 0;
+    const deg = (H.at + V.at) / 2;
+    return Math.abs(deg) < .25 || Math.abs(deg) > 2.8 ? 0 : Math.round(deg * 100) / 100;
+  }
+
+  // コマさがしは少し重いので、別のスレッドで動かす（使えなければそのまま）
+  let worker = null, wid = 0;
+  const waits = new Map();
+  function komaOf(pic, right) {
+    if (worker === null) {
+      try {
+        worker = new Worker(URL.createObjectURL(new Blob(["const f=" + findKoma + ";onmessage=e=>postMessage({id:e.data.id,k:f(e.data.pic,e.data.right)})"], { type: "text/javascript" })));
+        worker.onmessage = e => { const f = waits.get(e.data.id); waits.delete(e.data.id); if (f) f.ok(e.data.k); };
+        worker.onerror = () => { worker = false; for (const f of waits.values()) f.ok(findKoma(f.pic, f.right)); waits.clear(); };
+      } catch (e) { worker = false; }
+    }
+    if (!worker) return findKoma(pic, right);
+    return new Promise(ok => { waits.set(++wid, { ok, pic, right }); worker.postMessage({ id: wid, pic, right }); });
+  }
+
+  /* コマ: ページを、まっすぐ（少し斜めでもよい）に通る白か黒のすきまで切り分けていく。
+   * 読む順（上から下、「右から左」の本は右が先）の四角 {x0,y0,x1,y1}（ページに対する割合）を返す */
+  function findKoma({ px, w, h }, right) {
+    const out = [], e = Math.ceil(w * .012);
+    // cuts: 切った線 {v: たて線か, c: 位置, k: 傾き, s: どちら側か}
+    const inside = (cuts, x, y) => { for (const q of cuts) { const d = q.v ? x - (q.c + q.k * (y - h / 2)) : y - (q.c + q.k * (x - w / 2)); if (d * q.s < 0) return false; } return true; };
+    const slopes = [0]; for (let k = .02; k <= .3; k += .02) slopes.push(k, -k);
+    function cut(cuts, mask, bb, vert) {
+      const L = vert ? h : w, M = vert ? w : h;   // a: 線にそって, b: 線と交わる向き
+      const lim = L * .0075, a0 = bb[vert ? 1 : 0], a1 = bb[vert ? 3 : 2], b0 = bb[vert ? 0 : 1], b1 = bb[vert ? 2 : 3];
+      const found = [];
+      for (const k of slopes) {
+        let run = 0, start = 0;
+        const sway = Math.abs(k) * L / 2, c0 = Math.max(e, Math.floor(b0 - sway)), c1 = Math.min(M - e, Math.ceil(b1 + sway) + 1);
+        for (let c = c0; c <= c1; c++) {
+          let n = 0, white = 0, black = 0;
+          if (c < c1) for (let a = a0; a <= a1; a += 2) {
+            const b = Math.round(c + k * (a - L / 2)), o = vert ? a * w + b : b * w + a;
+            if (b < b0 || b > b1 || !mask[o]) continue;
+            const v = px[o];
+            n++; if (v > 205) white++; else if (v < 88) black++;
+            if (n - white > lim && n - black > lim) { n = 0; break; }
+          }
+          const ok = n * 2 > L * .12 && (white >= n * .985 || black >= n * .985);
+          if (ok) { if (!run) start = c; run++; }
+          else {
+            if (run >= 2) {
+              found.push({ c: start + run / 2, k, p: run - Math.abs(k) * w / 45 });
+            }
+            run = 0;
+          }
+        }
+      }
+      // 太いすきまから順に、両側がコマらしい大きさになるものを選ぶ（よく似た線は1回だけ調べる）
+      const tried = [];
+      for (const f of found.sort((a, b) => b.p - a.p)) {
+        if (tried.length > 12) break;
+        if (tried.some(t => Math.abs(t.c - f.c) < 4 && Math.abs(t.k - f.k) < .09)) continue;
+        tried.push(f);
+        const A = { v: vert, c: f.c, k: f.k, s: -1 }, B = { v: vert, c: f.c, k: f.k, s: 1 };
+        if (big(cuts.concat(A)) && big(cuts.concat(B))) return { A, B };
+      }
+      return null;
+    }
+    // その範囲にある絵の四角（まわりの余白はのぞく）
+    function box(cuts) {
+      let x0 = w, y0 = h, x1 = -1, y1 = -1, ink = 0;
+      for (let y = e; y < h - e; y += 2) for (let x = e; x < w - e; x += 2) if (px[y * w + x] < 200 && inside(cuts, x, y)) { ink++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      return ink > 40 ? { x0, y0, x1, y1 } : null;
+    }
+    const big = cuts => { const q = box(cuts); return q && q.x1 - q.x0 > w * .12 && q.y1 - q.y0 > h * .09; };
+    (function split(cuts, depth) {
+      const mask = new Uint8Array(w * h);
+      const bb = [w, h, 0, 0];                       // その範囲を囲む四角（中だけ調べて速くする）
+      for (let y = e; y < h - e; y++) for (let x = e; x < w - e; x++) if (inside(cuts, x, y)) { mask[y * w + x] = 1; if (x < bb[0]) bb[0] = x; if (x > bb[2]) bb[2] = x; if (y < bb[1]) bb[1] = y; if (y > bb[3]) bb[3] = y; }
+      const c = depth < 5 && (cut(cuts, mask, bb, false) || cut(cuts, mask, bb, true));
+      if (!c) { const q = box(cuts); if (q) out.push({ x0: q.x0 / w, y0: q.y0 / h, x1: (q.x1 + 1) / w, y1: (q.y1 + 1) / h }); return; }
+      const [a, b] = c.A.v && right ? [c.B, c.A] : [c.A, c.B];
+      split(cuts.concat(a), depth + 1); split(cuts.concat(b), depth + 1);
+    })([], 0);
+    // ほかのコマにほとんど入ってしまう四角は、切りすぎなのではぶく
+    const area = q => Math.max(0, q.x1 - q.x0) * Math.max(0, q.y1 - q.y0);
+    if (out.length > 14) return [];                  // 表や人物紹介など。細かすぎるのでページ全体で見せる
+    return out.filter(q => !out.some(o => o !== q && area(o) > area(q) && area({ x0: Math.max(o.x0, q.x0), y0: Math.max(o.y0, q.y0), x1: Math.min(o.x1, q.x1), y1: Math.min(o.y1, q.y1) }) > area(q) * .8));
+  }
+  function findCrop({ px, w, h, rot }) {
+    const tan = Math.abs(Math.tan(rot * Math.PI / 180)) / 2, ex = Math.ceil(w * .01 + h * tan), ey = Math.ceil(h * .01 + w * tan);   // いちばん外側はスキャンの影なので見ない
+    const ink = (x, y) => px[y * w + x] < 205;
     const box = (y0, y1) => {
       let l = w, r = -1, t = h, b = -1;
       for (let y = y0; y < y1; y++) for (let x = ex; x < w - ex; x++) if (ink(x, y)) {
@@ -463,8 +608,8 @@
     if (z !== null) y1 = z + 1;
     const k = box(y0, y1);
     if (k.r < 0 || (k.r - k.l) * (k.b - k.t) < w * h * .3) return NOCROP;   // 白いページ・絵の少ないページはそのまま
-    const cut = (v, size) => { v = v / size - .008; return v < .012 ? 0 : v; };
-    const c = { l: cut(k.l, w), t: cut(k.t, h), r: cut(w - 1 - k.r, w), b: cut(h - 1 - k.b, h) };
+    const cut = (v, size, skip) => { if (v <= skip) return 0; v = v / size - .008; return v < .012 ? 0 : v; };
+    const c = { l: cut(k.l, w, ex), t: cut(k.t, h, ey), r: cut(w - 1 - k.r, w, ex), b: cut(h - 1 - k.b, h, ey) };
     return Math.max(c.l, c.t, c.r, c.b) > .12 ? NOCROP : c;   // 広すぎる余白は、演出の「間」なので残す
   }
   // 見開きは、とじ側を切らず、上下は2ページでそろえる（またがる絵がずれないように）
@@ -485,12 +630,42 @@
     });
   }
 
+  /* コマ送り: いまの見開きの中で、順に大きく見せる場所（画面の座標、拡大していないとき） */
+  const stepping = () => save.set.step !== "off" && !vertical();
+  function viewsOf(boxes, pages, looks, cs) {
+    const out = [], half = R.W > R.H ? [[0, 0, 1, .54], [0, .46, 1, 1]] : [[.42, 0, 1, .54], [0, 0, .58, .54], [.42, .46, 1, 1], [0, .46, .58, 1]];
+    let base = 0;
+    const left = new Map();
+    for (const n of rtl() ? pages.map((_, k) => k).reverse() : pages.keys()) { left.set(n, base); base += parseFloat(boxes[n].style.width); }
+    pages.forEach((_, n) => {
+      const w = parseFloat(boxes[n].style.width), h = parseFloat(boxes[n].style.height), c = cs[n], X = v => left.get(n) + (v - c.l) / (1 - c.l - c.r) * w, Y = v => (v - c.t) / (1 - c.t - c.b) * h;
+      const add = (x0, y0, x1, y1) => out.push({ x0: Math.max(left.get(n), x0), y0: Math.max(0, y0), x1: Math.min(left.get(n) + w, x1), y1: Math.min(h, y1) });
+      if (save.set.step === "half") for (const q of half) { const f = rtl() ? q : [1 - q[2], q[1], 1 - q[0], q[3]]; add(left.get(n) + f[0] * w, f[1] * h, left.get(n) + f[2] * w, f[3] * h); }
+      else if (looks[n].koma.length > 1) for (const k of looks[n].koma) add(X(k.x0), Y(k.y0), X(k.x1), Y(k.y1));
+      else add(left.get(n), 0, left.get(n) + w, h);
+    });
+    return out;
+  }
+  function showView(v, anim) {
+    const vs = R.views.get(R.u), z = zoomEl();
+    if (!vs || !vs.length || !z) return;
+    R.v = clamp(v, 0, vs.length - 1);
+    const q = vs[R.v], pad = 8, w = q.x1 - q.x0, h = q.y1 - q.y0;
+    R.z = clamp(Math.min((R.W - pad * 2) / w, (R.H - pad * 2) / h), 1, 3.2);
+    R.x = R.W / 2 - (q.x0 + w / 2) * R.z - (R.W - z.offsetWidth) / 2;
+    R.y = R.H / 2 - (q.y0 + h / 2) * R.z - (R.H - z.offsetHeight) / 2;
+    R.fit = true;
+    applyZoom(anim, true);
+    status();
+  }
+
   function fill(box, i, ready) {
     const r = R;
     box.classList.add("wait");
     Promise.all([pageURL(i), ready]).then(([url]) => {
       if (R !== r) return;
       const im = el("img");
+      if (box.dataset.rot) im.style.transform = "rotate(" + box.dataset.rot + "deg)";
       im.alt = (i + 1) + "ページ"; im.draggable = false; im.src = url;
       const show = () => { box.replaceChildren(im); box.classList.remove("wait"); };
       (im.decode ? im.decode() : Promise.resolve()).then(show, show);
@@ -513,7 +688,7 @@
   function layout() {                                // 開いたとき・回転・設定変更
     R.W = reader.clientWidth; R.H = reader.clientHeight;
     reader.dataset.look = save.set.look;
-    R.nodes.clear(); strip.replaceChildren();
+    R.nodes.clear(); R.views.clear(); strip.replaceChildren();
     if (R.io) { R.io.disconnect(); R.io = null; }
     stage.hidden = vertical(); scroller.hidden = !vertical();
     $("b-shift").disabled = vertical() || !spread();
@@ -523,7 +698,7 @@
     scroller.replaceChildren();
     R.units = buildUnits();
     const at = R.ended ? R.units.length - 1 : R.units.findIndex(p => p.includes(R.page));
-    go(Math.max(0, at), false, true);
+    go(Math.max(0, at), false, true, R.v);
   }
 
   function node(k) {
@@ -534,7 +709,14 @@
     else {
       const boxes = pages.map(() => el("div", "pg")), r = R;
       sizeUnit(boxes, pages, pages.map(() => NOCROP));
-      const ready = save.set.trim === "on" ? Promise.all(pages.map(cropOf)).then(cs => { if (R === r && R.nodes.get(k) === box) sizeUnit(boxes, pages, unitCrops(cs)); }) : null;
+      const need = save.set.trim === "on" || save.set.skew === "on" || stepping();
+      const ready = need ? Promise.all(pages.map(lookAt)).then(ls => {
+        if (R !== r || R.nodes.get(k) !== box) return;
+        const cs = unitCrops(ls.map(l => l.crop));
+        sizeUnit(boxes, pages, cs);
+        ls.forEach((l, n) => { if (l.rot) { boxes[n].dataset.rot = l.rot; if (l.dark) boxes[n].style.background = "#111"; } });
+        if (stepping()) { r.views.set(k, viewsOf(boxes, pages, ls, cs)); if (r.u === k && r.want != null) { const v = r.want; r.want = null; showView(v, false); } }
+      }) : null;
       pages.forEach((i, n) => {
         const pg = boxes[n];
         fill(pg, i, ready);
@@ -561,9 +743,10 @@
 
   const place = dx => { strip.style.transform = "translate3d(" + ((rtl() ? R.u : -R.u) * R.W + (dx || 0)) + "px,0,0)"; };
 
-  function go(k, anim, force) {
+  function go(k, anim, force, view) {
     k = clamp(k, 0, R.units.length - 1);
-    if (R.z !== 1) resetZoom(false);
+    const step = stepping(), same = k === R.u && !force;
+    if (R.z !== 1 && !(step && same)) { if (step && R.nodes.has(R.u)) { R.z = 1; R.x = R.y = 0; } else resetZoom(false); }
     strip.classList.toggle("anim", !!anim && save.set.turn === "slide");
     const moved = k !== R.u || force;
     R.u = k;
@@ -571,13 +754,20 @@
       node(k);
       place(0);
       for (const d of [1, -1, 2]) if (R.units[k + d]) node(k + d);
-      for (const [n, e] of R.nodes) if (Math.abs(n - k) > 3) { e.remove(); R.nodes.delete(n); }
+      for (const [n, e] of R.nodes) if (Math.abs(n - k) > 3) { e.remove(); R.nodes.delete(n); R.views.delete(n); }
       const p = R.units[k];
       setPage(p.length ? p[0] : R.n - 1, !p.length);
       trim(R.page, 10);
+      R.fit = false; R.want = null;
+      if (step) { R.v = 0; R.want = view || 0; if (R.views.has(k)) { const v = R.want; R.want = null; showView(v, false); } }
     } else place(0);
   }
-  const turn = d => { menu(false); go(R.u + d, true); };
+  function turn(d) {
+    menu(false);
+    const vs = stepping() && R.views.get(R.u);
+    if (vs && vs[R.v + d]) return showView(R.v + d, true);   // コマ送り: まだこのページに続きがある
+    go(R.u + d, true, false, d < 0 ? 999 : 0);
+  }
 
   function setPage(p, ended) {
     R.page = p; R.ended = !!ended;
@@ -590,7 +780,9 @@
   function status(peekP) {
     const u = peekP != null ? unitPages(peekP) : shown();
     const txt = u.length ? (u.length > 1 ? (u[0] + 1) + "-" + (u[1] + 1) : u[0] + 1) + " / " + R.n : "おわり";
-    $("count").textContent = $("pageno").textContent = txt;
+    const vs = peekP == null && stepping() && R.fit && R.views.get(R.u);
+    $("count").textContent = txt;
+    $("pageno").textContent = txt + (vs && vs.length > 1 ? "（" + (R.v + 1) + "/" + vs.length + "）" : "");
     if (peekP == null) $("seek").value = R.page;
     $("seek").setAttribute("aria-valuetext", txt);
     const m = shown().some(i => R.pr.marks.includes(i));
@@ -643,26 +835,27 @@
 
   /* ---------- 指・マウスの操作 ---------- */
   const zoomEl = () => { const n = R.nodes.get(R.u); return n && n.querySelector(".zoom"); };
-  function applyZoom(anim) {
+  function applyZoom(anim, free) {
     const z = zoomEl();
     if (!z) return;
     const w = z.offsetWidth, h = z.offsetHeight, l = (R.W - w) / 2, t = (R.H - h) / 2;
     // 画面より大きければ端まで、小さければ中央に
     const fit = (v, size, view, off) => size * R.z <= view ? (view - size * R.z) / 2 - off : clamp(v, view - size * R.z - off, -off);
-    R.x = fit(R.x, w, R.W, l); R.y = fit(R.y, h, R.H, t);
+    if (!free) { R.x = fit(R.x, w, R.W, l); R.y = fit(R.y, h, R.H, t); }
     z.classList.toggle("anim", !!anim);
-    z.style.transform = R.z === 1 ? "" : "translate(" + R.x + "px," + R.y + "px) scale(" + R.z + ")";
+    z.style.transform = R.z === 1 && !R.x && !R.y ? "" : "translate(" + R.x + "px," + R.y + "px) scale(" + R.z + ")";
   }
   function zoomAt(nz, cx, cy, anim) {                // (cx,cy) の絵を動かさずに拡大
     const z = zoomEl();
     if (!z) return;
     nz = clamp(nz, 1, 5);
+    R.fit = false;
     const l = (R.W - z.offsetWidth) / 2, t = (R.H - z.offsetHeight) / 2, k = nz / R.z;
     R.x = cx - l - (cx - l - R.x) * k; R.y = cy - t - (cy - t - R.y) * k;
     R.z = nz;
     applyZoom(anim);
   }
-  function resetZoom(anim) { R.z = 1; R.x = R.y = 0; applyZoom(anim); }
+  function resetZoom(anim) { R.fit = false; R.z = 1; R.x = R.y = 0; applyZoom(anim); }
 
   const pts = new Map();
   let g = null, lastTap = null, tapT = 0;
@@ -689,10 +882,11 @@
     }
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (g.kind === "tap" && Math.hypot(dx, dy) > 9) {
-      g.kind = R.z > 1 ? "pan" : "drag";
+      g.kind = R.fit ? "flick" : R.z > 1 ? "pan" : "drag";
       strip.classList.remove("anim");
-      if (g.kind === "drag") menu(false);
+      if (g.kind !== "pan") menu(false);
     }
+    if (g.kind === "flick") g.dx = dx;
     if (g.kind === "pan") { R.x = g.sx + dx; R.y = g.sy + dy; applyZoom(false); }
     if (g.kind === "drag") {
       if (e.timeStamp > g.lt) { g.v = .5 * g.v + .5 * (e.clientX - g.lx) / (e.timeStamp - g.lt); g.lx = e.clientX; g.lt = e.timeStamp; }
@@ -716,6 +910,7 @@
       if (e.type === "pointerup" && (far || quick)) turn((rtl() ? k.dx > 0 : k.dx < 0) ? 1 : -1);
       else go(R.u, true);
     }
+    if (k.kind === "flick" && e.type === "pointerup" && Math.abs(k.dx) > 40) turn((rtl() ? k.dx > 0 : k.dx < 0) ? 1 : -1);
     if (k.kind === "tap" && e.type === "pointerup") tap(k.x, k.y, e.timeStamp);
   }
   stage.addEventListener("pointerup", up);
@@ -724,7 +919,7 @@
   function tap(x, y, t) {
     const side = x < R.W * .3 ? "l" : x > R.W * .7 ? "r" : "c";
     if (reader.classList.contains("menu")) { lastTap = null; return menu(false); }
-    if (R.z === 1 && side !== "c") {                 // 端は待たずにすぐめくる（連打できる）
+    if ((R.z === 1 || R.fit) && side !== "c") {                 // 端は待たずにすぐめくる（連打できる）
       clearTimeout(tapT); lastTap = null;
       return turn((side === "l") === rtl() ? 1 : -1);
     }
@@ -743,7 +938,7 @@
     e.preventDefault();
     if (!R) return;
     if (e.ctrlKey) return zoomAt(R.z * Math.exp(-e.deltaY * .01), e.clientX, e.clientY, false);
-    if (R.z > 1) { R.x -= e.deltaX; R.y -= e.deltaY; return applyZoom(false); }
+    if (R.z > 1 && !R.fit) { R.x -= e.deltaX; R.y -= e.deltaY; return applyZoom(false); }
     const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX * (rtl() ? -1 : 1);
     if (Math.abs(d) < 8 || e.timeStamp - wheelT < 260) return;
     wheelT = e.timeStamp;
@@ -755,7 +950,7 @@
     if (!R || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!$("guide").hidden) return endGuide();
     const k = e.key, onUi = e.target.closest && e.target.closest("button, input");
-    if (k === "Escape") { if (R.z > 1) resetZoom(true); else if (reader.classList.contains("menu")) menu(false); else history.back(); }
+    if (k === "Escape") { if (R.z > 1 && !R.fit) resetZoom(true); else if (reader.classList.contains("menu")) menu(false); else history.back(); }
     else if (onUi && [" ", "Enter"].includes(k) || e.target.id === "seek" && /^(Arrow|Page|Home|End)/.test(k)) return;
     else if (k === "Enter" || k === "m") menu();
     else if (k === "f") full();
@@ -875,7 +1070,7 @@
     const opt = (name, get, set, list) => {
       const o = el("div", "opt"), s = el("div", "seg");
       const mark = () => [...s.children].forEach((b, i) => b.setAttribute("aria-pressed", list[i][0] === get()));
-      s.append(...list.map(([v, t]) => btn("", t, () => { set(v); store(); mark(); R.z = 1; R.x = R.y = 0; layout(); })));
+      s.append(...list.map(([v, t]) => btn("", t, () => { set(v); store(); mark(); R.z = 1; R.x = R.y = 0; R.looks.clear(); layout(); })));
       s.setAttribute("role", "group"); s.setAttribute("aria-label", name);
       mark();
       o.append(el("span", "", name), s);
@@ -883,8 +1078,10 @@
     };
     const S = (k, name, list) => opt(name, () => save.set[k], v => { save.set[k] = v; }, list);
     S("layout", "ページの並べ方（自動: 縦持ちは1ページ、横持ちは見開き）", [["auto", "自動"], ["one", "1ページ"], ["two", "見開き"], ["scroll", "縦読み"]]);
+    S("step", "コマ送り（タップするたびに次のコマを大きく表示。縦読み以外）", [["off", "しない"], ["koma", "コマごと"], ["half", "ページを等分"]]);
     S("look", "画質", [["std", "そのまま"], ["clear", "くっきり"], ["paper", "紙の色"], ["night", "夜"]]);
     S("trim", "余白カット（ページのまわりの白い部分を切って大きく表示。縦読み以外）", [["on", "する"], ["off", "しない"]]);
+    S("skew", "傾きの補正（曲がってスキャンされたページをまっすぐに。縦読み以外）", [["on", "する"], ["off", "しない"]]);
     S("turn", "めくり方", [["slide", "スライド"], ["cut", "すぐ切りかえ"]]);
     opt("めくる向き（この本だけ）", () => R.pr.dir, v => { R.pr.dir = v; }, [["rtl", "右から左（まんが）"], ["ltr", "左から右"]]);
     box.append(btn("sub", "操作の説明を見る", () => { closeSheet(); menu(false); guide(); }));

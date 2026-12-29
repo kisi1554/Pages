@@ -1,5 +1,5 @@
 /* オフラインでも本棚を開けるようにする。つながるときは必ず新しいファイルを使う（ネット優先） */
-const CACHE = "manga-hondana-1";
+const CACHE = "manga-hondana-2";
 const FILES = ["./", "style.css", "scan-pdf.js", "app.js", "manifest.webmanifest", "icon.svg", "icon-180.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
