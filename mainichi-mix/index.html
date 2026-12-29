@@ -106,6 +106,17 @@
   .rvg { font-size: 14px; color: #868e96; }
   .rvg s { color: #c92a2a; font-size: 16px; }
   .rvt { font-size: 14px; background: #fff9db; border-radius: 8px; padding: 4px 8px; margin-top: 4px; }
+  .bdg { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; margin: 6px 0; }
+  .bd { border: 3px dashed #ced4da; border-radius: 14px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; background: #f8f9fa; color: #868e96; line-height: 1.25; }
+  .bd .be { font-size: 26px; filter: grayscale(1); opacity: .6; }
+  .bd b { font-size: 13px; }
+  .bd .bs { color: #f59f00; font-size: 13px; }
+  .bd small { font-size: 11px; }
+  .bd.got { border: 3px solid var(--c); background: linear-gradient(#fff9db, #fff); color: #2b2f36; }
+  .bd.got .be { filter: none; opacity: 1; font-size: 30px; }
+  .lvt { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; margin: 6px 0; }
+  .lvt label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; }
+  .lvt select { font-size: 16px; padding: 2px 4px; border-radius: 8px; }
   .weak { background: #fff3bf; border-radius: 999px; padding: 2px 10px; font-size: 13px; margin-left: 4px; }
   .hissan { font-family: ui-monospace, monospace; font-weight: bold; font-size: clamp(30px, 5.4vh, 46px); background: #fff; border-radius: 14px; padding: 6px 20px; text-align: right; line-height: 1.2; box-shadow: 0 4px 0 rgba(0,0,0,.08); }
   .hissan .ln { border-top: 4px solid #2b2f36; margin-top: 4px; min-width: 3.2ch; }
@@ -275,7 +286,7 @@
   <div class="cal" id="cal"></div>
   <div class="apps" id="apps"></div>
   <div class="row"><div class="mode" id="mode"><button data-n="5">5もん</button><button data-n="10">10もん</button></div><button class="bookB" id="bookB">📕 スタンプちょう</button></div>
-  <div class="row"><span class="rest" id="rest"></span><button class="bookB" id="wkB">📈 しゅうの ふりかえり</button><button class="bookB" id="rvB" hidden>🔍 きょうの みなおし</button></div>
+  <div class="row"><span class="rest" id="rest"></span><button class="bookB" id="wkB">📈 しゅうの ふりかえり</button><button class="bookB" id="bdgB">🏅 バッジ</button><button class="bookB" id="rvB" hidden>🔍 きょうの みなおし</button></div>
   <div class="row"><button class="go" id="goBtn">きょうの 10もん！</button></div>
   <div class="revs" id="revs"></div>
   <div class="row">
@@ -636,14 +647,18 @@ function lockCands(cl) { var r = []; for (var n = 10; n <= 99; n++) { var t = Ma
 /* ---- むずかしさの じどう ちょうせい（アプリごとに ★1〜3。はじめは ★2） ---- */
 var LVL = 2, NOLV = { mahou: 1 };
 function lv(a, b, c) { return LVL === 1 ? a : LVL === 3 ? c : b; }
-S.lv = S.lv || {}; S.lvs = S.lvs || {};
-function lvOf(id) { return NOLV[id] ? 0 : S.lv[id] || 2; }
+S.lv = S.lv || {}; S.lvs = S.lvs || {}; S.lvFix = S.lvFix || {}; S.badges = S.badges || {};
+function lvOf(id) { return NOLV[id] ? 0 : S.lvFix[id] || S.lv[id] || 2; }
+// ★3 バッジ（じどうで ★3に なった アプリ。まえの ばんで ★3の アプリにも わたす）
+Object.keys(S.lv).forEach(function (id) { if (S.lv[id] === 3 && !S.badges[id]) S.badges[id] = today(); });
+function lvApps() { return APPS.filter(function (a) { return !NOLV[a.id]; }); }
+function badgeCount() { return lvApps().filter(function (a) { return S.badges[a.id]; }).length; }
 function stars(n) { return n ? '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n) : ''; }
 // いっぱつ せいかい（15びょう いない）が 3かい つづくと ★+1、2かい つづけて まちがえると ★-1
 function lvUpdate(q, good) {
-  if (NOLV[q.t]) return 0;
+  if (NOLV[q.t] || S.lvFix[q.t]) return 0; // おとなが こてい した アプリは かわらない
   var id = q.t, c = S.lvs[id] || 0, l = lvOf(id);
-  if (good) { c = c > 0 ? c + 1 : 1; if (c >= 3) { c = 0; if (l < 3) { S.lv[id] = l + 1; S.lvs[id] = 0; return 1; } } }
+  if (good) { c = c > 0 ? c + 1 : 1; if (c >= 3) { c = 0; if (l < 3) { S.lv[id] = l + 1; S.lvs[id] = 0; if (l + 1 === 3 && !S.badges[id]) { S.badges[id] = today(); return 3; } return 1; } } }
   else { c = c < 0 ? c - 1 : -1; if (c <= -2) { c = 0; if (l > 1) { S.lv[id] = l - 1; S.lvs[id] = 0; return -1; } } }
   S.lvs[id] = c; return 0;
 }
@@ -818,6 +833,16 @@ function routeMap(line, collecting) {
   }
   return g + '</svg>' + (got.length >= n ? '<p style="font-size:16px;font-weight:bold">🏁 ' + LNAME[line] + ' ぜんえき コンプリート！ タイトルを でんしゃが はしっているよ</p>' : '');
 }
+function badgeSheet() {
+  var h = '<h2>🏅 ★3 バッジ</h2><p style="font-size:15px;margin:2px 0">いっぱつ せいかいを つづけて ★3に なると もらえるよ（' + badgeCount() + ' / ' + lvApps().length + '）</p><div class="bdg">';
+  lvApps().forEach(function (a) {
+    var g = S.badges[a.id], l = lvOf(a.id);
+    h += '<div class="bd' + (g ? ' got' : '') + '" style="--c:' + a.c + '"><span class="be">' + (g ? '🏅' : a.e) + '</span><b>' + a.name + '</b><span class="bs">' + (g ? a.e + ' ' : '') + stars(l) + (S.lvFix[a.id] ? '🔒' : '') + '</span>' +
+      (g ? '<small>' + (function (d) { var x = new Date(d * 86400000); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate(); })(g) + '</small>' : '<small>' + (S.lvFix[a.id] ? '🔒 こていちゅう' : l < 3 ? 'あと ★' + (3 - l) : 'もうすこし') + '</small>') + '</div>';
+  });
+  sheet(h + '</div>', [['とじる', function () {}]]);
+}
+$('bdgB').onclick = function () { SFX.key(); badgeSheet(); };
 function drawRunway() {
   var done = LINES_BOOK.filter(lineFull), el = $('runway'), h = '';
   done.forEach(function (l, i) {
@@ -890,6 +915,7 @@ function renderTitle() {
   $('mode').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.n === S.count); b.disabled = !!cur; });
   $('goBtn').textContent = S.days[t] !== undefined ? '🔁 れんしゅう ' + S.count + 'もん' : cur ? 'つづきから（' + (cur.i + 1) + 'もんめ）' : 'きょうの ' + S.count + 'もん！';
   drawRunway();
+  $('bdgB').textContent = '🏅 ★3 バッジ ' + badgeCount() + ' / ' + lvApps().length;
   var cl = collectLine(); $('bookB').textContent = '📕 スタンプちょう ' + totalStamps() + 'こ' + (cl ? '（' + RAIL[cl].mark + '）' : '');
   // ほかの アプリの ふくしゅう箱
   var rv = [];
@@ -985,7 +1011,7 @@ function show() {
   runId++; busy = false; input = '';
   var q = G.qs[G.i], A = APP[q.t];
   dots(); $('msg').textContent = q.review ? '📝 まえに まちがえた もんだい だよ' : '';
-  $('src').innerHTML = '<span class="e">' + A.e + '</span>' + A.name + (q.weak ? '<span class="weak">💪 にがて とっくん</span>' : '') + (q.lv ? '<span class="lvl" title="むずかしさ">' + stars(q.lv) + '</span>' : ''); $('src').style.setProperty('--c', A.c);
+  $('src').innerHTML = '<span class="e">' + A.e + '</span>' + A.name + (q.weak ? '<span class="weak">💪 にがて とっくん</span>' : '') + (q.lv ? '<span class="lvl" title="むずかしさ">' + stars(q.lv) + (S.lvFix[q.t] ? '🔒' : '') + (S.badges[q.t] ? '🏅' : '') + '</span>' : ''); $('src').style.setProperty('--c', A.c);
   $('tools').innerHTML = '';
   RENDER[q.t](q);
   answerUI(q);
@@ -1221,7 +1247,8 @@ async function submit(v, btn) {
     if (q.t === 'senro' || q.t === 'cont') $('stage').querySelector('.ln').textContent = q.ans;
     if (q.t === 'flash') { ['w1', 'w2'].forEach(function (w) { $(w).classList.remove('hide'); }); }
     if (q.t === 'nazo') $('stage').querySelectorAll('.box')[5].textContent = q.ans;
-    if (q.lvUp > 0) { $('msg').textContent += ' ⭐ むずかしさ アップ！（' + stars(lvOf(q.t)) + '）'; }
+    if (q.lvUp === 3) { $('msg').textContent += ' 🏅 ★3 バッジ ゲット！'; SFX.fanfare(); confetti(); (G.badges = G.badges || []).push(q.t); }
+    else if (q.lvUp > 0) { $('msg').textContent += ' ⭐ むずかしさ アップ！（' + stars(lvOf(q.t)) + '）'; }
     return after(q);
   }
   SFX.hmm(); input = ''; if ($('ansbox')) $('ansbox').textContent = ''; if (btn) btn.classList.add('x');
@@ -1260,6 +1287,7 @@ function next() {
   h += '<p>いっぱつ せいかい ' + n + ' / ' + N + '</p><p style="font-size:24px">' + G.qs.map(function (q, i) { return G.res[i] ? APP[q.t].e : '・'; }).join(' ') + '</p>';
   if (newStamp) h += '<p>🎉 <b>' + st + 'にち れんぞく！</b><br>' + LNAME[newStamp.line] + 'の えきスタンプ「' + ruby(newStamp.s) + '」を ゲット！' + (newStamp.bonus ? '<br>🛌 スタンプ 3こ たまったので <b>ごほうびの おやすみ券</b>を 1まい ゲット！' : '') + (lineFull(newStamp.line) ? '<br>🏁 ' + LNAME[newStamp.line] + ' ぜんえき コンプリート！<br>タイトルを ' + LNAME[newStamp.line] + 'の でんしゃが はしるよ！' : '') + '</p>';
   else if (!G.practice) h += '<p>' + (st > 1 ? '🔥 ' + st + 'にち れんぞく！' : 'あしたも まってるよ！') + '　つぎの えきスタンプまで あと ' + (7 - st % 7) + 'にち<br>まちがえた もんだいは あしたに でるよ</p>';
+  if (G.badges && G.badges.length) h += '<p>🏅 <b>★3 バッジ</b>を ゲット！ ' + G.badges.map(function (id) { return APP[id].e + ' ' + APP[id].name; }).join('、') + '<br>（バッジ ' + badgeCount() + ' / ' + lvApps().length + '）</p>';
   var miss = G.res.filter(function (x) { return x !== true; }).length, lst = { qs: G.qs, res: G.res };
   if (miss) h += '<p style="font-size:15px">🔍 いっぱつで できなかった もんだいが ' + miss + 'こ。みなおして みよう</p>';
   var bt = newStamp ? [['📕 スタンプちょう', function () { goTitle(); bookSheet(); }]] : [];
@@ -1273,12 +1301,14 @@ $('goBtn').onclick = start;
 adultPanel($('adultT'), function (k) { var m = k.match(/^(\w+):(.*)$/); return m && APP[m[1]] ? APP[m[1]].name + '（' + m[2] + '）' : k; }, function () {
   var ds = Object.keys(S.days).map(Number).sort(), tot = ds.reduce(function (s, d) { return s + S.days[d]; }, 0);
   var st = appStats(), rows = APPS.filter(function (A) { return st[A.id]; }).map(function (A) { var a = st[A.id]; return A.e + ' ' + A.name + ' ' + Math.round(a.ok / a.n * 100) + '%（' + a.ok + '/' + a.n + '）'; });
-  return '<p>むずかしさ（自動調整・★1〜3、はじめは★2）: ' + APPS.filter(function (a) { return !NOLV[a.id]; }).map(function (a) { return a.e + stars(lvOf(a.id)); }).join(' ') + '<br>いっぱつ正解（15秒以内）が3回続くと★が1つ上がり、続けて2回いっぱつで できないと1つ下がります（下がったことは子どもには表示しません）。★1は数を小さく・くり上がりなし、★3は数を大きく・くり上がり／くり下がりありなど。ふくしゅう箱の問題は前と同じ数のまま出します。まほうじんは対象外。<br><button id="lvReset" class="bookB">むずかしさを ★2に もどす</button></p><p>おやすみ券: 休んだ日（最大7日まで）を、タイトルを開いた時に自動で埋めて連続を保ちます。その月の1枚 → ごほうび券（スタンプ3個ごとに1枚）の順に使い、足りなければ使わず連続は途切れます。休んだ日は連続日数に数えません。ごほうび券の残り: ' + bonusLeft() + '枚。スタンプちょう: 東横線・田園都市線・山手線・目黒線・銀座線から集める路線を選べます（合計 ' + totalStamps() + '個）。今月: ' + (S.restUsed[monthKey(today())] !== undefined ? '使用済み' : '未使用') + '。📈 しゅうの ふりかえり で週ごとの正答率（この版から記録）。</p><p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに駅スタンプ。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
+  var lvt = lvApps().map(function (a) { var f = S.lvFix[a.id] || 0; return '<label>' + a.e + ' ' + a.name + (S.badges[a.id] ? ' 🏅' : '') + '<select class="lvSel" data-id="' + a.id + '">' + ['じどう（いま ' + stars(S.lv[a.id] || 2) + '）', '★1 に こてい', '★2 に こてい', '★3 に こてい'].map(function (t, i) { return '<option value="' + i + '"' + (i === f ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label>'; }).join('');
+  return '<p><b>むずかしさ</b>（アプリごとに「じどう」か ★1〜3 に固定。固定中は自動で変わらず、問題の上に🔒。★3バッジは自動で★3になったときだけ: ' + badgeCount() + '/' + lvApps().length + '）</p><div class="lvt">' + lvt + '</div><p>じどう: いっぱつ正解（15秒以内）が3回続くと★が1つ上がり、続けて2回いっぱつで できないと1つ下がります（下がったことは子どもには表示しません）。★1は数を小さく・くり上がりなし、★3は数を大きく・くり上がり／くり下がりありなど。ふくしゅう箱の問題は前と同じ数のまま出します。まほうじんは対象外。<br><button id="lvReset" class="bookB">じどうの ★を ★2に もどす（固定とバッジは そのまま）</button></p><p>おやすみ券: 休んだ日（最大7日まで）を、タイトルを開いた時に自動で埋めて連続を保ちます。その月の1枚 → ごほうび券（スタンプ3個ごとに1枚）の順に使い、足りなければ使わず連続は途切れます。休んだ日は連続日数に数えません。ごほうび券の残り: ' + bonusLeft() + '枚。スタンプちょう: 東横線・田園都市線・山手線・目黒線・銀座線から集める路線を選べます（合計 ' + totalStamps() + '個）。今月: ' + (S.restUsed[monthKey(today())] !== undefined ? '使用済み' : '未使用') + '。📈 しゅうの ふりかえり で週ごとの正答率（この版から記録）。</p><p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに駅スタンプ。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
 });
 renderTitle();
 window.DIG_MODEL = function (d) { return DIG.model(d); };
 document.addEventListener('click', function (e) { if (e.target && e.target.id === 'lvReset') { S.lv = {}; S.lvs = {}; save(); e.target.textContent = '★2に もどしたよ'; } });
-window.__mix = { qFor: qFor, reviewSheet: reviewSheet, retry: retry, qText: qText, lvOf: lvOf, lvUpdate: lvUpdate, missList: missList, lineFull: lineFull, bookSheet: bookSheet, totalStamps: totalStamps, bonusLeft: bonusLeft, weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
+document.addEventListener('change', function (e) { var t = e.target; if (t && t.classList && t.classList.contains('lvSel')) { var v = +t.value; if (v) S.lvFix[t.dataset.id] = v; else delete S.lvFix[t.dataset.id]; save(); } });
+window.__mix = { badgeSheet: badgeSheet, badgeCount: badgeCount, qFor: qFor, reviewSheet: reviewSheet, retry: retry, qText: qText, lvOf: lvOf, lvUpdate: lvUpdate, missList: missList, lineFull: lineFull, bookSheet: bookSheet, totalStamps: totalStamps, bonusLeft: bonusLeft, weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
 })();
 </script>
 </body>
