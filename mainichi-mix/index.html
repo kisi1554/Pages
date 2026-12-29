@@ -60,7 +60,9 @@
   @keyframes pop { from { transform: scale(.7); opacity: 0; } }
   @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
 
-  #title { background: linear-gradient(#e5dbff, #f3f0ff 55%); }
+  #title { background: linear-gradient(#e5dbff, #f3f0ff 55%); justify-content: flex-start; }
+  #title > :first-child { margin-top: auto; }
+  #title > :last-child { margin-bottom: auto; }
   .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; width: min(92vw, 420px); }
   .cal div { aspect-ratio: 1; border-radius: 10px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; color: #868e96; box-shadow: 0 2px 0 rgba(0,0,0,.08); }
   .cal div b { font-size: clamp(16px, 4vw, 22px); line-height: 1.1; }
@@ -80,6 +82,16 @@
   .stamp.got .k { font-size: 16px; }
   .stamp.got rt { font-size: 9px; }
   .stamp small { font-size: 10px; }
+  .rmap { width: 100%; height: auto; display: block; margin: 4px 0; }
+  .runway { position: relative; width: 100%; height: 0; overflow: hidden; flex: none; }
+  .runway.on { height: calc(var(--rw, 1) * 40px); margin: -4px 0 2px; background: linear-gradient(transparent 35px, #ced4da 35px 38px, transparent 38px 75px, #ced4da 75px 78px, transparent 78px); }
+  .rtrain { position: absolute; left: 0; display: flex; align-items: flex-end; height: 34px; animation: run var(--dur, 12s) linear infinite; animation-delay: var(--dl, 0s); cursor: pointer; transform: translateX(-110%); }
+  .rtrain .car { width: 54px; height: 26px; background: #f8f9fa; border: 2px solid #868e96; border-radius: 6px; margin-right: 3px; position: relative; box-shadow: inset 0 -7px 0 var(--c); }
+  .rtrain .car::before { content: ''; position: absolute; left: 7px; right: 7px; top: 4px; height: 8px; background: #a5d8ff; border-radius: 2px; }
+  .rtrain .car.head { border-radius: 6px 18px 6px 6px; }
+  .rtrain .car.head::after { content: attr(data-m); position: absolute; right: 6px; top: -1px; font-size: 10px; font-weight: bold; color: var(--c); background: #fff; border-radius: 3px; padding: 0 2px; }
+  @keyframes run { from { transform: translateX(-110%); } to { transform: translateX(110vw); } }
+  @media (prefers-reduced-motion: reduce) { .runway.on { background: none !important; } .rtrain { top: 0 !important; animation: none; transform: none; position: relative; display: inline-flex; margin-right: 10px; } .runway.on { display: flex; flex-wrap: wrap; justify-content: center; height: auto; } }
   .btabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 6px; }
   .btabs button { border: 3px solid var(--c); background: #fff; border-radius: 12px; padding: 4px 10px; font-weight: bold; font-size: 14px; min-height: 44px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
   .btabs button small { font-size: 11px; color: #868e96; }
@@ -247,6 +259,7 @@
 <body>
 
 <section id="title" class="screen titlescr on">
+  <div class="runway" id="runway"></div>
   <h1>📅 まいにち 1もん<br>ミックス</h1>
   <p class="lead">21この さんすうアプリから <b>1もんずつ</b>。<br>まいにち つづけて えきの スタンプを あつめよう！</p>
   <div class="streak" id="streak"></div>
@@ -744,6 +757,52 @@ function collectLine() { // あつめちゅうの ろせん（いっぱいなら
   for (var i = 0; i < LINES_BOOK.length; i++) if (!lineFull(LINES_BOOK[i])) return LINES_BOOK[i];
   return null;
 }
+// ろせんずの うえに スタンプを ならべる（いったり きたりの ジグザグ）
+function routeMap(line, collecting) {
+  var L = RAIL[line], got = S.books[line], n = L.stations.length;
+  var C = window.innerWidth < 640 ? 4 : 6, CW = 110, RH = 150, PX = 76, PY = 44;
+  var rows = Math.ceil(n / C), W = C * CW + PX * 2, H = rows * RH + PY + 10;
+  function pos(i) { var r = Math.floor(i / C), c = i % C; if (r % 2) c = C - 1 - c; return [PX + c * CW + CW / 2, PY + r * RH + 30]; }
+  var d = '', i;
+  for (i = 0; i < n; i++) {
+    var p = pos(i);
+    if (i === 0) { d += 'M' + p[0] + ',' + p[1]; continue; }
+    var q = pos(i - 1);
+    if (q[1] === p[1]) d += 'L' + p[0] + ',' + p[1];
+    else { var side = q[0] > W / 2 ? 1 : -1, ox = q[0] + side * 66; d += 'C' + ox + ',' + q[1] + ' ' + ox + ',' + p[1] + ' ' + p[0] + ',' + p[1]; }
+  }
+  var g = '<svg class="rmap" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + LNAME[line] + 'の ろせんず">';
+  g += '<path d="' + d + '" fill="none" stroke="' + L.color + '" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>';
+  if (line === 'yamanote') g += '<text x="' + (W / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="13" fill="#868e96">やまのてせんは わに なっていて、さいごは とうきょうに もどるよ</text>';
+  for (i = 0; i < n; i++) {
+    var st = L.stations[i], P = pos(i), x = P[0], y = P[1], has = got[i] !== undefined, nxt = collecting && i === got.length;
+    var fs = Math.min(17, 96 / st.kanji.length), kfs = Math.min(11, 104 / st.kana.length);
+    if (has) {
+      var dt = new Date(got[i] * 86400000);
+      g += '<g class="stp" transform="rotate(-8 ' + x + ' ' + y + ')"><circle cx="' + x + '" cy="' + y + '" r="27" fill="#fff" stroke="' + L.color + '" stroke-width="4"/><circle cx="' + x + '" cy="' + y + '" r="21" fill="none" stroke="' + L.color + '" stroke-width="1.5"/>' +
+        '<text x="' + x + '" y="' + (y - 5) + '" text-anchor="middle" font-size="10" font-weight="bold" fill="' + L.color + '">' + st.code + '</text>' +
+        '<text x="' + x + '" y="' + (y + 11) + '" text-anchor="middle" font-size="11" font-weight="bold" fill="' + L.color + '">' + (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + '</text></g>';
+    } else {
+      g += '<circle cx="' + x + '" cy="' + y + '" r="' + (nxt ? 18 : 14) + '" fill="#fff" stroke="' + (nxt ? '#fab005' : '#adb5bd') + '" stroke-width="' + (nxt ? 4 : 3) + '"' + (nxt ? ' stroke-dasharray="5 3"' : '') + '/>';
+      g += '<text x="' + x + '" y="' + (y + 5) + '" text-anchor="middle" font-size="' + (nxt ? 15 : 9) + '" font-weight="bold" fill="' + (nxt ? '#e67700' : '#868e96') + '">' + (nxt ? '？' : st.code) + '</text>';
+    }
+    // えきめい（ふりがな つき）
+    g += '<text x="' + x + '" y="' + (y + 46) + '" text-anchor="middle" font-size="' + kfs + '" fill="#868e96">' + st.kana + '</text>';
+    g += '<text x="' + x + '" y="' + (y + 46 + fs + 2) + '" text-anchor="middle" font-size="' + fs + '" font-weight="bold" fill="' + (has ? '#2b2f36' : '#adb5bd') + '">' + st.kanji + '</text>';
+    if (has && i === got.length - 1 && got.length < n) g += '<text x="' + x + '" y="' + (y - 34) + '" text-anchor="middle" font-size="12" font-weight="bold" fill="#2b2f36">🚃 いま ここ</text>';
+  }
+  return g + '</svg>' + (got.length >= n ? '<p style="font-size:16px;font-weight:bold">🏁 ' + LNAME[line] + ' ぜんえき コンプリート！ タイトルを でんしゃが はしっているよ</p>' : '');
+}
+function drawRunway() {
+  var done = LINES_BOOK.filter(lineFull), el = $('runway'), h = '';
+  done.forEach(function (l, i) {
+    var L = RAIL[l], cars = '';
+    for (var k = 0; k < 4; k++) cars += '<div class="car' + (k === 3 ? ' head' : '') + '"' + (k === 3 ? ' data-m="' + L.mark + '"' : '') + '></div>';
+    h += '<div class="rtrain" data-l="' + l + '" style="--c:' + L.color + ';top:' + (i % 2) * 40 + 'px;--dur:' + (10 + i * 2) + 's;--dl:' + (-i * 4) + 's" title="' + LNAME[l] + ' コンプリート">' + cars + '</div>';
+  });
+  el.innerHTML = h; el.classList.toggle('on', done.length > 0); el.style.setProperty('--rw', done.length > 1 ? 2 : 1);
+  el.querySelectorAll('.rtrain').forEach(function (t) { t.addEventListener('pointerdown', function () { ac(); SFX.horn(); speak(LNAME[t.dataset.l] + ' コンプリート！'); }); });
+}
 function bookSheet(view) {
   view = view || collectLine() || S.bookLine;
   var L = RAIL[view], got = S.books[view], cl = collectLine();
@@ -752,12 +811,7 @@ function bookSheet(view) {
   h += '</div>';
   if (view !== cl && !lineFull(view)) h += '<p style="margin:4px 0"><button class="btn" id="setLine" style="font-size:16px">🚃 つぎの スタンプは ' + LNAME[view] + ' で あつめる</button></p>';
   else if (view === cl) h += '<p style="font-size:14px;margin:2px 0">🚃 いま ' + LNAME[view] + ' を あつめちゅう</p>';
-  h += '<div class="book">';
-  L.stations.forEach(function (st, i) {
-    var d = got[i];
-    if (d !== undefined) { var dt = new Date(d * 86400000); h += '<div class="stamp got" style="--c:' + L.color + '"><small>' + st.code + '</small><span class="k"><ruby>' + st.kanji + '<rt>' + st.kana + '</rt></ruby></span><small>' + (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + '</small></div>'; }
-    else h += '<div class="stamp"><small>' + st.code + '</small>' + (i === got.length && view === cl ? '？' : '') + '</div>';
-  });
+  h += routeMap(view, view === cl);
   var stv = streak(), left = 7 - (stv % 7), bl = bonusLeft(), nb = 3 - (totalStamps() % 3);
   h += '</div>';
   h += '<p style="font-size:15px">🔥 いま ' + stv + 'にち れんぞく。つぎの スタンプまで あと <b>' + left + 'にち</b><br>🛌 スタンプ 3こ ごとに ごほうびの おやすみ券（いま ' + bl + 'まい・あと ' + nb + 'こで 1まい）</p>';
@@ -809,6 +863,7 @@ function renderTitle() {
   var wk = weakApp(); if (wk && !list) $('apps').innerHTML += '<div style="width:100%;text-align:center;font-size:13px">💪 にがて とっくん: ' + APP[wk].e + ' ' + APP[wk].name + ' から 2もん</div>';
   $('mode').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.n === S.count); b.disabled = !!cur; });
   $('goBtn').textContent = S.days[t] !== undefined ? '🔁 れんしゅう ' + S.count + 'もん' : cur ? 'つづきから（' + (cur.i + 1) + 'もんめ）' : 'きょうの ' + S.count + 'もん！';
+  drawRunway();
   var cl = collectLine(); $('bookB').textContent = '📕 スタンプちょう ' + totalStamps() + 'こ' + (cl ? '（' + RAIL[cl].mark + '）' : '');
   // ほかの アプリの ふくしゅう箱
   var rv = [];
@@ -1125,7 +1180,7 @@ function next() {
   save(); var good = n >= Math.ceil(N * 0.7); if (good || newStamp) { SFX.fanfare(); confetti(); } else SFX.ok();
   var st = streak(), h = '<div class="bigic">' + (G.practice ? '📝' : mark(t)) + '</div><h2>' + (G.practice ? 'れんしゅう おわり！' : 'きょうの スタンプ！') + '</h2>';
   h += '<p>いっぱつ せいかい ' + n + ' / ' + N + '</p><p style="font-size:24px">' + G.qs.map(function (q, i) { return G.res[i] ? APP[q.t].e : '・'; }).join(' ') + '</p>';
-  if (newStamp) h += '<p>🎉 <b>' + st + 'にち れんぞく！</b><br>' + LNAME[newStamp.line] + 'の えきスタンプ「' + ruby(newStamp.s) + '」を ゲット！' + (newStamp.bonus ? '<br>🛌 スタンプ 3こ たまったので <b>ごほうびの おやすみ券</b>を 1まい ゲット！' : '') + (lineFull(newStamp.line) ? '<br>🏁 ' + LNAME[newStamp.line] + ' ぜんえき コンプリート！' : '') + '</p>';
+  if (newStamp) h += '<p>🎉 <b>' + st + 'にち れんぞく！</b><br>' + LNAME[newStamp.line] + 'の えきスタンプ「' + ruby(newStamp.s) + '」を ゲット！' + (newStamp.bonus ? '<br>🛌 スタンプ 3こ たまったので <b>ごほうびの おやすみ券</b>を 1まい ゲット！' : '') + (lineFull(newStamp.line) ? '<br>🏁 ' + LNAME[newStamp.line] + ' ぜんえき コンプリート！<br>タイトルを ' + LNAME[newStamp.line] + 'の でんしゃが はしるよ！' : '') + '</p>';
   else if (!G.practice) h += '<p>' + (st > 1 ? '🔥 ' + st + 'にち れんぞく！' : 'あしたも まってるよ！') + '　つぎの えきスタンプまで あと ' + (7 - st % 7) + 'にち<br>まちがえた もんだいは あしたに でるよ</p>';
   sheet(h, newStamp ? [['📕 スタンプちょう', function () { goTitle(); bookSheet(); }], ['メニュー', goTitle, true]] : [['メニュー', goTitle]]);
 }
@@ -1139,7 +1194,7 @@ adultPanel($('adultT'), function (k) { var m = k.match(/^(\w+):(.*)$/); return m
 });
 renderTitle();
 window.DIG_MODEL = function (d) { return DIG.model(d); };
-window.__mix = { bookSheet: bookSheet, totalStamps: totalStamps, bonusLeft: bonusLeft, weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
+window.__mix = { lineFull: lineFull, bookSheet: bookSheet, totalStamps: totalStamps, bonusLeft: bonusLeft, weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
 })();
 </script>
 </body>
