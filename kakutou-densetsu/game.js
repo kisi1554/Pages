@@ -758,6 +758,7 @@
     const back = -toward;
     if (mode === "stand" || mode === "shoot") return { x: 0, y: 0 };
     if (mode === "crouch") return { x: 0, y: 1 };
+    if (mode === "lowguard") return { x: back, y: 1 }; // いつも しゃがみ ガード（おだい よう）
     if (mode === "guard") {
       // あいての わざに あわせて ただしく ガード
       const low = p1.atk && p1.atk.m.lv === "low";
@@ -809,7 +810,9 @@
     if (f.shootT > 0 || !f.grounded() || g.projs.some((p) => p.owner === f)) return;
     f.shootT = 1.6 + Math.random() * 0.6;
     let m = SPX.get(f.ch, "236", "M");
-    if (!m || !m.proj) m = SPX.get(CH[0], "236", "M");
+    const jumpable = g.trial && (g.trial.list[g.trial.idx] || {}).jumpable; // とびこえる おだい は ひくい たま
+    if (jumpable) m = SPX.get(CH.find((c) => c.id === "temur") || CH[0], "236", "M"); // ころがる いわ
+    else if (!m || !m.proj) m = SPX.get(CH[0], "236", "M");
     if (m && m.proj) f.startSpecial(m, g, true);
   }
   // ふっとぶ むき（おくゆき）: こうげき した ひと から はなれる ほう
@@ -2227,6 +2230,7 @@
   function trialGo(g, i) {
     const T = g.trial; T.idx = i; T.cnt = 0; T.clearT = -1; T.startT = g.T;
     const t = T.list[i];
+    if (t.reset) t.reset();
     g.cpuMode = t.cpu; g.p2.cpu = null;
     // ばしょを もとに もどす
     const s1 = g.p1.sg;
@@ -2239,17 +2243,17 @@
     const T = g.trial, t = T.list[T.idx], d = trialDone(g.p1.ch.id);
     const el = root.querySelector(".tr-trial");
     const ts = (load("tstar", {})[g.p1.ch.id] || {}), st = ts[t.id] || 0;
-    el.querySelector(".no").innerHTML = `おだい ${T.idx + 1} / ${T.list.length}${d.includes(t.id) ? " ✅" : ""}${st ? ` <span class="tst">${"⭐".repeat(st)}${"☆".repeat(3 - st)}</span>` : ""}`;
+    el.querySelector(".no").innerHTML = `${t.sp ? `<span class="tsp">✨ とくべつ</span> ` : ""}おだい ${T.idx + 1} / ${T.list.length}${d.includes(t.id) ? " ✅" : ""}${st ? ` <span class="tst">${"⭐".repeat(st)}${"☆".repeat(3 - st)}</span>` : ""}`;
     el.querySelector(".tx").textContent = t.text + (t.n > 1 ? `（${T.cnt} / ${t.n}）` : "");
     el.querySelector(".how").textContent = t.how;
     el.querySelector(".tip").textContent = "コツ: " + t.tip + `（⭐⭐⭐ は ${t.par || 6}びょう いない）`;
-    el.querySelector(".dots").innerHTML = T.list.map((x, k) => `<i class="${d.includes(x.id) ? "ok" : ""} ${k === T.idx ? "now" : ""}"></i>`).join("");
+    el.querySelector(".dots").innerHTML = T.list.map((x, k) => `<i class="${d.includes(x.id) ? "ok" : ""} ${k === T.idx ? "now" : ""} ${x.sp ? "sp" : ""}"></i>`).join("");
     el.classList.toggle("clear", T.clearT >= 0);
   }
   function trialEv(g, type, d) {
     const T = g.trial; if (T.clearT >= 0) return;
     const t = T.list[T.idx];
-    const e = { type, me: (d.att || d.f) === g.p1, m: d.m || {}, combo: d.combo || 0, s: d.s, counter: !!d.counter };
+    const e = { type, me: (d.att || d.f) === g.p1, m: d.m || {}, combo: d.combo || 0, s: d.s, counter: !!d.counter, air: !!(d.def && (d.def.y > 0 || d.def.state === "air")) };
     if (!t.check(e)) return;
     T.cnt++;
     if (T.cnt < (t.n || 1)) { renderTrial(g); SFX.blip(880, 0.06, "triangle", 0.07); return; }

@@ -1,7 +1,8 @@
 /* かくとう でんせつ — おだい（STEP8）
  *  わざを ひとつずつ ためして クリアする ミッション。
  *  FighterTrials.list(ch) → [{ id, par（⭐⭐⭐ の めやす びょう）, text, how, tip, cpu, n, gap（はじめの きょり）, check(ev) }]
- *  ev = { type: "hit" | "block" | "throw" | "state", me: P1か, m, combo, s }
+ *  ev = { type: "hit" | "block" | "throw" | "state", me: P1か, m, combo, s, air: あいてが くうちゅう }
+ *  STEP19: キャラ ごとの とくべつ おだい（いまは ルミナ）。reset() が あれば はじめる たびに よぶ
  */
 (function () {
   "use strict";
@@ -41,7 +42,26 @@
       { id: "super", par: 6, text: `スーパーわざ ${su.name} を あてよう`, how: `${su.arrows} ＋ P か K（スーパー ボタン でも OK）`, tip: "ゲージ が MAX の とき だけ だせる", cpu: "stand",
         check: (e) => e.type === "hit" && e.me && e.m.sup },
     ];
+    if (ch.id === "lumina") T.push(...luminaTrials(sp, by));
     return T;
+  }
+  // ---- ✨ ルミナ とくべつ: そらを とぶ たたかいかた ----
+  function luminaTrials(sp, by) {
+    const ya = by("236"), up = by("623"), dive = by("214");
+    let seen = new Set();
+    return [
+      { id: "lu-float", par: 8, gap: 250, sp: "lumina", jumpable: true, text: "✨ ころがる いわ を とびこえて ジャンプ こうげき", how: "いわが きたら ↗ → きょうK", tip: "ルミナの ジャンプは ながく うく！ いわの うえを とおって けりこもう", cpu: "shoot",
+        check: (e) => e.type === "hit" && e.me && e.m.air },
+      { id: "lu-dive", par: 8, gap: 190, sp: "lumina", text: `✨ しゃがみ ガード を ${dive.name} で くずそう`, how: `${dive.arrows} ＋ キック`, tip: "うえから おりる けりは しゃがんで いると ふせげない！", cpu: "lowguard",
+        check: (e) => e.type === "hit" && e.me && e.m.sp && !e.m.sup && e.m.cmd === "214" },
+      { id: "lu-aa", par: 10, gap: 150, sp: "lumina", text: `✨ とんで くる あいてを ${up.name} で おとそう`, how: `あいてが とんだら ${up.arrows} ＋ キック`, tip: "はやめに だすと むてき で かてる", cpu: "jump",
+        check: (e) => e.type === "hit" && e.me && e.m.sp && e.m.cmd === "623" && e.air },
+      { id: "lu-ya", par: 9, gap: 440, n: 3, sp: "lumina", text: `✨ とおくから ${ya.name} を 3かい あてよう`, how: `${ya.arrows} ＋ パンチ`, tip: "はやい やは とおくても すぐ とどく！", cpu: "stand",
+        check: (e) => e.type === "hit" && e.me && e.m.sp && !e.m.sup && e.m.cmd === "236" },
+      { id: "lu-all", par: 14, gap: 220, n: 3, sp: "lumina", text: "✨ ひっさつわざ 3しゅるい を ぜんぶ あてよう", how: sp.map((w) => w.arrows).join(" ・ "), tip: "おなじ わざは 1かい だけ かぞえるよ", cpu: "stand",
+        reset: () => { seen = new Set(); },
+        check: (e) => { if (e.type !== "hit" || !e.me || !e.m.sp || e.m.sup || seen.has(e.m.cmd)) return false; seen.add(e.m.cmd); return true; } },
+    ];
   }
   window.FighterTrials = { list };
 })();
