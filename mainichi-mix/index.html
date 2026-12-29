@@ -80,6 +80,11 @@
   .stamp.got .k { font-size: 16px; }
   .stamp.got rt { font-size: 9px; }
   .stamp small { font-size: 10px; }
+  .btabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 6px; }
+  .btabs button { border: 3px solid var(--c); background: #fff; border-radius: 12px; padding: 4px 10px; font-weight: bold; font-size: 14px; min-height: 44px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+  .btabs button small { font-size: 11px; color: #868e96; }
+  .btabs button.on { background: var(--c); color: #fff; }
+  .btabs button.on small { color: #fff; }
   .weak { background: #fff3bf; border-radius: 999px; padding: 2px 10px; font-size: 13px; margin-left: 4px; }
   .hissan { font-family: ui-monospace, monospace; font-weight: bold; font-size: clamp(30px, 5.4vh, 46px); background: #fff; border-radius: 14px; padding: 6px 20px; text-align: right; line-height: 1.2; box-shadow: 0 4px 0 rgba(0,0,0,.08); }
   .hissan .ln { border-top: 4px solid #2b2f36; margin-top: 4px; min-width: 3.2ch; }
@@ -681,7 +686,7 @@ GEN.ohanashi = function (p) {
 };
 
 /* ---- きょうの もんだいを えらぶ ---- */
-S.count = S.count === 5 ? 5 : 10; S.seen = S.seen || {}; S.book = S.book || [];
+S.count = S.count === 5 ? 5 : 10; S.seen = S.seen || {};
 function appStats() {
   var o = {};
   Object.keys(S.facts).forEach(function (k) { var id = k.split(':')[0], f = S.facts[k]; if (!APP[id]) return; var a = o[id] || (o[id] = { n: 0, ok: 0 }); a.n += f[0]; a.ok += f[1]; });
@@ -722,28 +727,64 @@ function makeDay(practice, count) {
 S.days = S.days || {}; // daynum → せいかいすう
 S.dn = S.dn || {};      // daynum → もんだいすう
 function mark(d) { var sc = S.days[d], n = S.dn[d] || 10; return sc >= n ? '🌟' : sc >= Math.ceil(n * 0.7) ? '🚃' : '⭕'; }
-/* ---- えきスタンプちょう（7にち つづけると 1こ） ---- */
-var BOOK = RAIL.toyoko.stations.map(function (s) { return { s: s, c: RAIL.toyoko.color }; }).concat(RAIL.meguro.stations.slice(0, 5).map(function (s) { return { s: s, c: RAIL.meguro.color }; }));
-function bookSheet() {
-  var h = '<h2>📕 えきスタンプちょう</h2><p style="font-size:15px">7にち つづけると とうよこせんの えきの スタンプが 1こ もらえるよ（' + S.book.length + ' / ' + BOOK.length + '）</p><div class="book">';
-  BOOK.forEach(function (b, i) {
-    var got = S.book[i];
-    if (got !== undefined) { var dt = new Date(got * 86400000); h += '<div class="stamp got" style="--c:' + b.c + '"><small>' + b.s.code + '</small><span class="k">' + '<ruby>' + b.s.kanji + '<rt>' + b.s.kana + '</rt></ruby></span><small>' + (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + '</small></div>'; }
-    else h += '<div class="stamp"><small>' + b.s.code + '</small>' + (i === S.book.length ? '？' : '') + '</div>';
-  });
-  var st = streak(), left = 7 - (st % 7);
-  h += '</div><p style="font-size:15px">🔥 いま ' + st + 'にち れんぞく。つぎの スタンプまで あと <b>' + left + 'にち</b></p>';
-  sheet(h, [['とじる', function () {}]]);
+/* ---- えきスタンプちょう（7にち つづけると 1こ。ろせんを えらべる） ---- */
+var LINES_BOOK = ['toyoko', 'dt', 'yamanote', 'meguro', 'ginza'];
+var LNAME = { toyoko: 'とうよこせん', dt: 'でんえんとしせん', yamanote: 'やまのてせん', meguro: 'めぐろせん', ginza: 'ぎんざせん' };
+S.books = S.books || null;
+if (!S.books) { // まえの ばんの S.book（とうよこせん → めぐろせん）を ひきつぐ
+  S.books = {}; LINES_BOOK.forEach(function (l) { S.books[l] = []; });
+  (S.book || []).forEach(function (d, i) { if (i < RAIL.toyoko.stations.length) S.books.toyoko.push(d); else S.books.meguro.push(d); });
 }
-S.rest = S.rest || {}; S.restUsed = S.restUsed || {}; // おやすみ券（1かげつ 1まい）
+LINES_BOOK.forEach(function (l) { S.books[l] = S.books[l] || []; });
+S.bookLine = LINES_BOOK.indexOf(S.bookLine) >= 0 ? S.bookLine : 'toyoko';
+function totalStamps() { return LINES_BOOK.reduce(function (n, l) { return n + S.books[l].length; }, 0); }
+function lineFull(l) { return S.books[l].length >= RAIL[l].stations.length; }
+function collectLine() { // あつめちゅうの ろせん（いっぱいなら つぎの ろせん）
+  if (!lineFull(S.bookLine)) return S.bookLine;
+  for (var i = 0; i < LINES_BOOK.length; i++) if (!lineFull(LINES_BOOK[i])) return LINES_BOOK[i];
+  return null;
+}
+function bookSheet(view) {
+  view = view || collectLine() || S.bookLine;
+  var L = RAIL[view], got = S.books[view], cl = collectLine();
+  var h = '<h2>📕 えきスタンプちょう</h2><div class="btabs">';
+  LINES_BOOK.forEach(function (l) { h += '<button data-l="' + l + '" class="' + (l === view ? 'on' : '') + '" style="--c:' + RAIL[l].color + '">' + RAIL[l].mark + ' ' + LNAME[l] + '<small>' + S.books[l].length + '/' + RAIL[l].stations.length + (l === cl ? ' あつめちゅう' : '') + '</small></button>'; });
+  h += '</div>';
+  if (view !== cl && !lineFull(view)) h += '<p style="margin:4px 0"><button class="btn" id="setLine" style="font-size:16px">🚃 つぎの スタンプは ' + LNAME[view] + ' で あつめる</button></p>';
+  else if (view === cl) h += '<p style="font-size:14px;margin:2px 0">🚃 いま ' + LNAME[view] + ' を あつめちゅう</p>';
+  h += '<div class="book">';
+  L.stations.forEach(function (st, i) {
+    var d = got[i];
+    if (d !== undefined) { var dt = new Date(d * 86400000); h += '<div class="stamp got" style="--c:' + L.color + '"><small>' + st.code + '</small><span class="k"><ruby>' + st.kanji + '<rt>' + st.kana + '</rt></ruby></span><small>' + (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + '</small></div>'; }
+    else h += '<div class="stamp"><small>' + st.code + '</small>' + (i === got.length && view === cl ? '？' : '') + '</div>';
+  });
+  var stv = streak(), left = 7 - (stv % 7), bl = bonusLeft(), nb = 3 - (totalStamps() % 3);
+  h += '</div>';
+  h += '<p style="font-size:15px">🔥 いま ' + stv + 'にち れんぞく。つぎの スタンプまで あと <b>' + left + 'にち</b><br>🛌 スタンプ 3こ ごとに ごほうびの おやすみ券（いま ' + bl + 'まい・あと ' + nb + 'こで 1まい）</p>';
+  sheet(h, [['とじる', function () {}]]);
+  $('sheet').querySelectorAll('.btabs button').forEach(function (b) { b.onclick = function () { SFX.key(); bookSheet(b.dataset.l); }; });
+  var sb = $('setLine'); if (sb) sb.onclick = function () { S.bookLine = view; save(); SFX.ok(); bookSheet(view); renderTitle(); };
+}
+S.rest = S.rest || {}; S.restUsed = S.restUsed || {}; S.restBonusUsed = S.restBonusUsed || 0; // おやすみ券
 function monthKey(d) { var x = new Date(d * 86400000); return x.getUTCFullYear() * 100 + x.getUTCMonth() + 1; }
+function bonusLeft() { return Math.max(0, Math.floor(totalStamps() / 3) - S.restBonusUsed); }
 function played(d) { return S.days[d] !== undefined || !!S.rest[d]; }
 function streak() { var d = today(), n = 0; if (!played(d)) d--; while (played(d)) { if (S.days[d] !== undefined) n++; d--; } return n; }
-// きのう だけ やすんだら、その つきの おやすみ券で れんぞくを まもる
+// やすんだ ひ（きのうから さかのぼって）を おやすみ券で うめる。
+// その つきの券（1まい）→ ごほうびの券 の じゅん。たりなければ つかわない（れんぞくは とぎれる）
 function applyRest() {
-  var y = today() - 1;
-  if (played(y) || !played(y - 1) || S.restUsed[monthKey(y)] !== undefined) return null;
-  S.rest[y] = true; S.restUsed[monthKey(y)] = y; S.restNote = y; save(); return y;
+  var y = today() - 1, gap = [], d;
+  for (d = y; !played(d) && gap.length < 8; d--) gap.push(d);
+  if (!gap.length || gap.length >= 8 || !played(d) || S.days[d] === undefined && !S.rest[d]) return null;
+  var plan = [], usedM = {}, bonus = bonusLeft();
+  for (var i = 0; i < gap.length; i++) {
+    var mk = monthKey(gap[i]);
+    if (S.restUsed[mk] === undefined && !usedM[mk]) { usedM[mk] = 1; plan.push([gap[i], 'm']); }
+    else if (bonus > 0) { bonus--; plan.push([gap[i], 'b']); }
+    else return null;
+  }
+  plan.forEach(function (x) { S.rest[x[0]] = x[1]; if (x[1] === 'm') S.restUsed[monthKey(x[0])] = x[0]; else S.restBonusUsed++; });
+  S.restNote = { day: today(), n: plan.length }; save(); return plan.length;
 }
 function renderTitle() {
   applyRest();
@@ -756,10 +797,11 @@ function renderTitle() {
   var st = streak();
   $('streak').textContent = st ? '🔥 ' + st + 'にち れんぞく！' : 'きょうから はじめよう！';
   var mk = monthKey(t), used = S.restUsed[mk];
-  if (S.restNote !== undefined && S.restNote >= t - 1) { $('streak').textContent += '（きのうは 🛌 おやすみ券で おやすみ）'; }
-  $('rest').className = 'rest' + (used !== undefined ? ' used' : '');
-  $('rest').textContent = used !== undefined ? '🛌 おやすみ券: こんげつは つかったよ' : '🛌 おやすみ券: こんげつ 1まい';
-  $('rest').title = 'きのう だけ おやすみ したら、じどうで つかって れんぞくを まもるよ（1かげつ 1まい）';
+  if (S.restNote && typeof S.restNote === 'object' && S.restNote.day === t) { $('streak').textContent += '（🛌 おやすみ券を ' + S.restNote.n + 'まい つかって つづいているよ）'; }
+  var bl = bonusLeft();
+  $('rest').className = 'rest' + (used !== undefined && !bl ? ' used' : '');
+  $('rest').textContent = '🛌 おやすみ券: ' + (used !== undefined ? 'こんげつぶんは つかったよ' : 'こんげつ 1まい') + (bl ? ' ＋ ごほうび ' + bl + 'まい' : '');
+  $('rest').title = 'やすんだ ひは じどうで おやすみ券を つかって れんぞくを まもるよ（1かげつ 1まい ＋ スタンプ 3こ ごとに ごほうび 1まい）';
   var cur = S.cur && S.cur.day === t && !S.cur.practice ? S.cur : null;
   var done = S.days[t] !== undefined && S.last && S.last.day === t && S.last.qs ? S.last : null, list = cur || done;
   var qs = list ? list.qs : makeDay(false), res = list ? list.res : [];
@@ -767,7 +809,7 @@ function renderTitle() {
   var wk = weakApp(); if (wk && !list) $('apps').innerHTML += '<div style="width:100%;text-align:center;font-size:13px">💪 にがて とっくん: ' + APP[wk].e + ' ' + APP[wk].name + ' から 2もん</div>';
   $('mode').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.n === S.count); b.disabled = !!cur; });
   $('goBtn').textContent = S.days[t] !== undefined ? '🔁 れんしゅう ' + S.count + 'もん' : cur ? 'つづきから（' + (cur.i + 1) + 'もんめ）' : 'きょうの ' + S.count + 'もん！';
-  $('bookB').textContent = '📕 スタンプちょう ' + S.book.length + 'こ';
+  var cl = collectLine(); $('bookB').textContent = '📕 スタンプちょう ' + totalStamps() + 'こ' + (cl ? '（' + RAIL[cl].mark + '）' : '');
   // ほかの アプリの ふくしゅう箱
   var rv = [];
   APPS.forEach(function (A) {
@@ -1077,12 +1119,13 @@ function next() {
   if (!G.practice) {
     S.days[t] = n; S.dn[t] = N; S.last = { day: t, res: G.res, qs: G.qs }; S.cur = null;
     var stk = streak();
-    if (stk > 0 && stk % 7 === 0 && S.book.length < BOOK.length && S.book.indexOf(t) < 0) { S.book.push(t); newStamp = BOOK[S.book.length - 1]; }
+    var cl = collectLine(), already = LINES_BOOK.some(function (l) { return S.books[l].indexOf(t) >= 0; });
+    if (stk > 0 && stk % 7 === 0 && cl && !already) { S.books[cl].push(t); newStamp = { s: RAIL[cl].stations[S.books[cl].length - 1], line: cl, bonus: totalStamps() % 3 === 0 }; }
   }
   save(); var good = n >= Math.ceil(N * 0.7); if (good || newStamp) { SFX.fanfare(); confetti(); } else SFX.ok();
   var st = streak(), h = '<div class="bigic">' + (G.practice ? '📝' : mark(t)) + '</div><h2>' + (G.practice ? 'れんしゅう おわり！' : 'きょうの スタンプ！') + '</h2>';
   h += '<p>いっぱつ せいかい ' + n + ' / ' + N + '</p><p style="font-size:24px">' + G.qs.map(function (q, i) { return G.res[i] ? APP[q.t].e : '・'; }).join(' ') + '</p>';
-  if (newStamp) h += '<p>🎉 <b>' + st + 'にち れんぞく！</b><br>えきスタンプ「' + newStamp.s.code + ' ' + ruby(newStamp.s).replace(newStamp.s.code + ' ', '') + '」を ゲット！</p>';
+  if (newStamp) h += '<p>🎉 <b>' + st + 'にち れんぞく！</b><br>' + LNAME[newStamp.line] + 'の えきスタンプ「' + ruby(newStamp.s) + '」を ゲット！' + (newStamp.bonus ? '<br>🛌 スタンプ 3こ たまったので <b>ごほうびの おやすみ券</b>を 1まい ゲット！' : '') + (lineFull(newStamp.line) ? '<br>🏁 ' + LNAME[newStamp.line] + ' ぜんえき コンプリート！' : '') + '</p>';
   else if (!G.practice) h += '<p>' + (st > 1 ? '🔥 ' + st + 'にち れんぞく！' : 'あしたも まってるよ！') + '　つぎの えきスタンプまで あと ' + (7 - st % 7) + 'にち<br>まちがえた もんだいは あしたに でるよ</p>';
   sheet(h, newStamp ? [['📕 スタンプちょう', function () { goTitle(); bookSheet(); }], ['メニュー', goTitle, true]] : [['メニュー', goTitle]]);
 }
@@ -1092,11 +1135,11 @@ $('goBtn').onclick = start;
 adultPanel($('adultT'), function (k) { var m = k.match(/^(\w+):(.*)$/); return m && APP[m[1]] ? APP[m[1]].name + '（' + m[2] + '）' : k; }, function () {
   var ds = Object.keys(S.days).map(Number).sort(), tot = ds.reduce(function (s, d) { return s + S.days[d]; }, 0);
   var st = appStats(), rows = APPS.filter(function (A) { return st[A.id]; }).map(function (A) { var a = st[A.id]; return A.e + ' ' + A.name + ' ' + Math.round(a.ok / a.n * 100) + '%（' + a.ok + '/' + a.n + '）'; });
-  return '<p>おやすみ券: 前日だけ休んだとき、その月に未使用なら自動で使って連続を保ちます（1か月1枚。休んだ日は連続日数に数えませんが途切れません）。今月: ' + (S.restUsed[monthKey(today())] !== undefined ? '使用済み' : '未使用') + '。📈 しゅうの ふりかえり で週ごとの正答率（この版から記録）。</p><p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに東横線の駅スタンプ（' + S.book.length + '個）。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
+  return '<p>おやすみ券: 休んだ日（最大7日まで）を、タイトルを開いた時に自動で埋めて連続を保ちます。その月の1枚 → ごほうび券（スタンプ3個ごとに1枚）の順に使い、足りなければ使わず連続は途切れます。休んだ日は連続日数に数えません。ごほうび券の残り: ' + bonusLeft() + '枚。スタンプちょう: 東横線・田園都市線・山手線・目黒線・銀座線から集める路線を選べます（合計 ' + totalStamps() + '個）。今月: ' + (S.restUsed[monthKey(today())] !== undefined ? '使用済み' : '未使用') + '。📈 しゅうの ふりかえり で週ごとの正答率（この版から記録）。</p><p>アプリ別 いっぱつ正答率: ' + (rows.join('、') || 'まだ記録なし') + '。正答率70%未満（3問以上）のいちばん低いアプリは「にがて とっくん」として1日2問。</p><p>毎日' + S.count + '問（5問／10問はタイトルで切替）を案1〜6・11〜25の21アプリから選ぶ（復習が来ているアプリ → にがて → しばらく出ていないアプリの順）。7日連続ごとに駅スタンプ。問題は日付で決まり、途中でやめても続きから。いっぱつ正解でない問題は その種類の ふくしゅう箱へ入り、翌日以降その アプリの枠で先に出します。15秒以上かかった問題も復習へ。🔁・👀・ボタン切替を使った問題は いっぱつに数えません。</p><p>取り組んだ日: ' + ds.length + '日（平均 ' + (ds.length ? (tot / ds.length).toFixed(1) : '-') + '問）／ 連続: ' + streak() + '日。2回目以降は「れんしゅう」（記録はふくしゅう箱のみ）。</p>';
 });
 renderTitle();
 window.DIG_MODEL = function (d) { return DIG.model(d); };
-window.__mix = { weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
+window.__mix = { bookSheet: bookSheet, totalStamps: totalStamps, bonusLeft: bonusLeft, weeklySheet: weeklySheet, applyRest: applyRest, streak: streak, get G() { return G; }, get busy() { return busy; }, S: S, start: start, makeDay: makeDay, GEN: GEN, renderTitle: renderTitle, submit: function (v) { return submit(v); } };
 })();
 </script>
 </body>
