@@ -9,6 +9,7 @@
  *  STEP8: ストーリー（アーケードの かいわ・エンディング: story.js）、おだい（わざの ミッション: trials.js）
  *  STEP9: 5にんめ テムル（つかみ わざ: m.grab → もちあげて たたきつける、ころがる いわ）
  *  STEP18: 7にんめ ルミナ（ひかりの や・ch.float で ふわっと ジャンプ・ch.home = そらの しんでん）
+ *  STEP22: ストーリーモード（opts.story → g.arc.story。しょう ごとの ナレーション・かいわ・つぎ の ヒント・とくべつ エンディング）
  *  STEP21: おてほん（demoInput）・ヒント・いろちがい（opt.alt）・ルミナ の くうちゅう ダッシュ・8にんめ リオ（みず）
  *  STEP13: BGM（bgm.js）と ド派手 えんしゅつ（しょうげきは・カメラ ズーム・しゅうちゅうせん・フラッシュ・いなずま）
  *  STEP12: ボスの だい2 けいたい（たいりょく はんぶん で「やみの かくせい」: つよく・はやく・ゲージ MAX・オーラ）
@@ -2063,7 +2064,7 @@
     if (on) {
       const side = (f, cls, tag) => `<div class="${cls}" style="--c:${f.ch.aura};--c2:${f.ch.aura2}"><small>${tag}</small><b>${f.ch.name}</b><span>${f.ch.elemIcon} ${f.ch.style}</span></div>`;
       const a = game.arc;
-      const t2 = game.duo ? "2P" : a ? `${a.idx === a.order.length - 1 ? (game.p2.ch.boss ? "なぞの ちょうせんしゃ" : "さいご の あいて") : `${a.idx + 1}にんめ`} ・ ${LEVELS[game.level].name}` : "CPU ・ " + LEVELS[game.level].name;
+      const t2 = game.duo ? "2P" : a && a.story ? `だい${a.idx + 1}しょう ・ ${FighterStory.story(a.story).chapters[a.idx].title}` : a ? `${a.idx === a.order.length - 1 ? (game.p2.ch.boss ? "なぞの ちょうせんしゃ" : "さいご の あいて") : `${a.idx + 1}にんめ`} ・ ${LEVELS[game.level].name}` : "CPU ・ " + LEVELS[game.level].name;
       const boss = game.p2.ch.boss && !game.duo;
       v.classList.toggle("boss", boss);
       if (boss) [0, 0.45, 0.9].forEach((d) => setTimeout(() => SFX.blip(880, 0.22, "square", 0.07, 0.5), d * 1000));
@@ -2173,7 +2174,7 @@
   }
   function startTalk(g) {
     const last = g.arc && g.arc.idx === g.arc.order.length - 1;
-    g.talk = { lines: FighterStory.talk(g.p1.ch.id, g.p2.ch.id, last), i: 0 };
+    g.talk = { lines: g.arc && g.arc.story ? FighterStory.storyTalk(g.arc.story, g.arc.idx) : FighterStory.talk(g.p1.ch.id, g.p2.ch.id, last), i: 0 };
     if (!g.talk.lines.length) { g.talk = null; g.vs.phase = "vs"; g.vs.pt = 0; return; }
     const t = root.querySelector(".tr-talk");
     portrait(t.querySelector(".pa"), g.p1.ch, false);
@@ -2183,13 +2184,13 @@
     showLine(g);
   }
   function showLine(g) {
-    const t = root.querySelector(".tr-talk"), L = g.talk.lines[g.talk.i], f = L.who ? g.p2 : g.p1;
+    const t = root.querySelector(".tr-talk"), L = g.talk.lines[g.talk.i], nar = L.who === "n", f = L.who ? g.p2 : g.p1;
     t.dataset.who = L.who;
     const bub = t.querySelector(".bub");
-    bub.querySelector("small").textContent = (L.tag ? L.tag + " ・ " : "") + f.ch.name;
+    bub.querySelector("small").textContent = nar ? L.tag || "📖" : (L.tag ? L.tag + " ・ " : "") + f.ch.name; // ナレーション は なまえ なし
     bub.querySelector("p").textContent = L.text;
     bub.classList.remove("in"); void bub.offsetWidth; bub.classList.add("in");
-    SFX.blip(L.who ? 520 : 660, 0.05, "triangle", 0.06);
+    SFX.blip(nar ? 440 : L.who ? 520 : 660, 0.05, "triangle", 0.06);
   }
   function talkNext(g) {
     if (g.ending) { endNext(g); return; }
@@ -2202,8 +2203,8 @@
     g.talk = null; g.vs.phase = "vs"; g.vs.pt = 0;
   }
   // ---------- ストーリー: エンディング ----------
-  function startEnding(g, done) {
-    g.ending = { lines: FighterStory.ending(g.p1.ch.id), i: 0, done, t0: g.T, lastT: performance.now() };
+  function startEnding(g, done, lines) {
+    g.ending = { lines: lines || FighterStory.ending(g.p1.ch.id), i: 0, done, t0: g.T, lastT: performance.now() };
     music((B) => B.play("ending"));
     const e = root.querySelector(".tr-end");
     e.style.setProperty("--c", g.p1.ch.aura); e.style.setProperty("--c2", g.p1.ch.aura2);
@@ -2419,7 +2420,7 @@
   // かった キャラの ひとこと（かお と ふきだし）
   function quoteHtml(q) {
     if (!q || !window.FighterStory || !FighterStory.win) return "";
-    const text = FighterStory.win(q.w.ch.id, q.l.ch.id);
+    const text = q.text || FighterStory.win(q.w.ch.id, q.l.ch.id);
     if (!text) return "";
     return `<div class="quote" style="--c:${q.w.ch.aura};--c2:${q.w.ch.aura2}"><canvas width="200" height="200"></canvas><p><small>${q.w.ch.name}</small>「${text}」</p></div>`;
   }
@@ -2450,6 +2451,8 @@
       if (!draw) fanfare();
       return;
     }
+    // ストーリー
+    if (g.arc && g.arc.story) { storyResult(g, win, draw, score); return; }
     // アーケード
     if (g.arc) {
       const a = g.arc, last = a.idx === a.order.length - 1;
@@ -2509,6 +2512,47 @@
     on("again", () => rematch(g.i1, g.i2));
     on("next", () => { let j = g.i2; do { j = (j + 1) % CH.length; } while (j === g.i1 || !usable(j)); rematch(g.i1, j); });
     on("sel", () => Training.stop());
+  }
+  // ---------- ストーリー の けっか ----------
+  function storyResult(g, win, draw, score) {
+    const a = g.arc, S = FighterStory.story(a.story), last = a.idx === a.order.length - 1, ch = S.chapters[a.idx];
+    const road = `<div class="road story">${S.chapters.map((c, k) => `<i class="${k < a.idx || (k === a.idx && win) ? "done" : k === a.idx ? "now" : ""}" style="--c:${CH[a.order[k]].aura}">${k < a.idx || (k === a.idx && win) ? "✔" : ""}${k + 1}${k === a.idx ? " " + c.title : ""}</i>`).join("<em>▶</em>")}</div>`;
+    if (win) {
+      const sv = load("story", {}), prev = sv[a.story] || 0; // いくつ の しょう を クリア したか
+      sv[a.story] = Math.max(prev, a.idx + 1); store("story", sv);
+    }
+    if (win && last && !g.endShown) {
+      g.endShown = true; root.querySelector(".tr-result").classList.remove("show");
+      startEnding(g, () => showResult(g), S.ending);
+      return;
+    }
+    if (win && last) {
+      const boss = g.p2.ch.boss, newBoss = boss && !bossOpen();
+      if (boss) store("boss", true);
+      const done = load("storyc", {}), first = !done[a.story]; done[a.story] = true; store("storyc", done);
+      const on = resultBox("w champ", "ものがたり クリア！", `${S.title}`,
+        `${first ? "📖 はじめて の クリア！" : "📖 また さいご まで よんだ！"}${a.conts ? ` ・ コンティニュー ${a.conts}かい` : " ・ ノーコンティニュー！"}`,
+        [["again", "📖 はじめ から"], ["sel", "キャラを えらぶ"]], road + (newBoss ? `<p class="unlock">🔓 ${g.p2.ch.name} が つかえる ように なった！</p>` : ""));
+      on("again", () => { const lv = a.base; game = null; Training.start(g.i1, null, { story: true, chapter: 0, level: lv }); });
+      on("sel", () => Training.stop());
+      [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => setTimeout(() => SFX.blip(f, 0.24, "triangle", 0.1), 300 + i * 130));
+      g.confetti = 1;
+      return;
+    }
+    if (win) {
+      const nx = S.chapters[a.idx + 1];
+      const on = resultBox("w", `だい${a.idx + 1}しょう クリア！`, `${g.p2.ch.name} が てがかり を おしえて くれた！`, `${score} ・ つぎは だい${a.idx + 2}しょう「${nx.title}」`,
+        [["again", "つぎの しょう ▶"], ["sel", "やめる（つづき から できる）"]], road, { w: g.p2, l: g.p1, text: ch.after || "つよかった……！" });
+      on("again", () => { a.idx++; rematch(g.i1, a.order[a.idx], { arc: a }); });
+      on("sel", () => Training.stop());
+      fanfare();
+      return;
+    }
+    const on = resultBox("l", "コンティニュー？", draw ? "ひきわけ… もういちど！" : "まけちゃった… でも しまの みんなが まってる！", `${score} ・ おなじ しょう から もういちど`,
+      [["again", "▶ コンティニュー"], ["sel", "やめる"]], road, draw ? null : { w: g.p2, l: g.p1 });
+    on("again", () => { a.conts++; rematch(g.i1, g.i2, { arc: a, noTalk: true }); });
+    on("sel", () => Training.stop());
+    SFX.blip(330, 0.6, "triangle", 0.08, 0.6);
   }
   // ---------- ランキング（アーケード の クリア タイム、はやい じゅん 5い まで） ----------
   const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
@@ -2831,6 +2875,7 @@
     active: false,
     start(i1, i2, opts) {
       if (!root) buildDom();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // セレクト の ボタン に Enter が とどかない ように
       root.style.display = "block";
       document.body.classList.add("training");
       resize();
@@ -2847,6 +2892,13 @@
         if (!CH[i1].boss) CH.forEach((c, i) => { if (c.boss) order.push(i); });
         const arc = { order, idx: 0, base: opts.level || 0, conts: 0 };
         opts = { mode: "vs", arc, level: arcLevel(arc) }; i2 = order[0];
+      } else if (opts.story && window.FighterStory && FighterStory.story(CH[i1].id)) {
+        // ストーリー: しょう の じゅんばん は きまって いる。とちゅう から も はじめられる
+        const id = CH[i1].id, S = FighterStory.story(id);
+        const order = S.chapters.map((c) => CH.findIndex((x) => x.id === c.opp));
+        const idx = Math.max(0, Math.min(order.length - 1, opts.chapter || 0));
+        const arc = { order, idx, base: opts.level || 0, conts: 0, story: id, from: idx };
+        opts = { mode: "vs", arc, level: arcLevel(arc) }; i2 = order[idx];
       }
       clearInput();
       duo = !!opts.duo;
