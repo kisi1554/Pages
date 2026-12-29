@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ポルカと おはなし</title>
+<meta name="description" content="うみべを はしる ゆうびん れっしゃ「ポルカ」と おしゃべりする アプリ">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+:root{color-scheme:light;--ink:#12383d;--kaki:#e8542b;--cream:#fff3d6;--sea:#0f6b70}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{height:100dvh}
+body{margin:0;background:var(--cream);color:var(--ink);font:500 17px/1.6 "Hiragino Maru Gothic ProN","Yu Gothic","Meiryo",sans-serif;display:grid;grid-template:minmax(0,42%) minmax(0,1fr)/minmax(0,1fr);overflow:hidden}
+#scene{position:relative;overflow:hidden;background:#f9b384}
+#scene svg{position:absolute;inset:0;width:100%;height:100%}
+#train{overflow:visible;pointer-events:none}
+#car{pointer-events:auto;cursor:pointer;transform-origin:200px 400px;animation:sway 2.4s ease-in-out infinite}
+h1{position:absolute;z-index:1;margin:0;left:16px;top:12px;font-size:clamp(26px,4vw,44px);line-height:1.05;font-weight:900}
+h1 small{display:block;font-size:14px;font-weight:700;line-height:1.5;margin-top:4px}
+#horn{position:absolute;z-index:1;right:16px;bottom:14px;background:var(--cream)}
+main{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0}
+button{font:inherit;font-weight:700;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:22px;min-height:52px;padding:0 16px;cursor:pointer;white-space:nowrap}
+button[aria-pressed=true]{background:var(--sea);color:#fff}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--kaki);outline-offset:2px}
+[hidden]{display:none!important}
+#bar{display:flex;gap:8px;padding:8px 16px;align-items:center}#ideas{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px}#bar a{margin-left:auto;color:inherit;font-size:15px;font-weight:700;padding:12px 0;white-space:nowrap}#mic,#send{flex:none;padding:0 14px}#bar button{padding:0 13px}#mic[aria-pressed=true]{background:#b93a16}
+#log{overflow-y:auto;padding:6px 16px;display:flex;flex-direction:column;gap:10px}
+#log p{margin:0;max-width:85%;padding:9px 15px;border-radius:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant{background:#fff;align-self:flex-start;border-bottom-left-radius:4px!important}
+.user{background:var(--sea);color:#fff;align-self:flex-end;border-bottom-right-radius:4px!important}
+form{display:flex;gap:8px;padding:6px 16px calc(12px + env(safe-area-inset-bottom))}
+#msg{flex:1;font:inherit;color:inherit;background:#fff;border:2px solid var(--ink);border-radius:24px;padding:0 16px;height:54px}
+#send{background:#b93a16;color:#fff;height:54px}
+.lid{transform:scaleY(0);transform-box:fill-box;transform-origin:top;animation:blink 5s infinite}
+#mouth,.brow{transition:all .2s}
+@keyframes blink{0%,95%,100%{transform:scaleY(0)}97%{transform:scaleY(1)}}
+@keyframes sway{50%{transform:translateY(-3px) rotate(.5deg)}}
+@media(orientation:landscape) and (min-width:560px){body{grid-template:minmax(0,1fr)/minmax(0,1.1fr) minmax(0,1fr)}h1{left:28px;top:26px}}
+@media(max-height:480px){button{min-height:44px}#msg,#send{height:44px}#bar,#ideas{padding-block:4px}#ideas{flex-wrap:nowrap;overflow-x:auto}#ideas button{flex:none}#log p{font-size:16px;padding:6px 12px}form{padding-block:4px 8px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style><!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head><body>
+<section id="scene" aria-label="うみべの せんろに いる ポルカ">
+<h1>ポルカ<small>ほしなみせんの ゆうびん れっしゃ</small></h1>
+<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f9b384"/><stop offset="1" stop-color="#ffe3a6"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#5fb8ae"/><stop offset="1" stop-color="#0f6b70"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0h800v400H0z"/><circle cx="590" cy="235" r="58" fill="#fff3d6"/>
+<path fill="#fff3d6" opacity=".7" d="M40 190q30-40 70-15 40-30 70 15zM610 130q25-32 58-10 34-22 56 10z"/>
+<path fill="url(#sea)" d="M0 310h800v290H0z"/><path stroke="#fff3d6" stroke-width="5" stroke-linecap="round" d="M540 330h100M560 348h65M575 366h36"/>
+<path fill="#4f9c86" d="M0 330V270q90-55 180-5 60 30 100 65z"/>
+<path fill="#fff" d="M86 262l8-82h24l8 82z"/><path fill="#e8542b" d="M91 212h30l2 20H89zM90 180l16-20 16 20z"/>
+<path fill="#2f7d63" d="M0 440q200-60 400-45t400 25v180H0z"/><path fill="#236850" d="M0 520q180-60 330-60h180q160 10 290 50v90H0z"/>
+</svg>
+<svg id="train" viewBox="0 0 400 440" preserveAspectRatio="xMidYMax meet" role="img" aria-label="まるい ライトの めを した かきいろの れっしゃ、ポルカ">
+<path fill="#b98d62" d="M130 345h140l110 95H20z"/><path stroke="#6d4a35" stroke-width="10" d="M105 382h190M75 408h250M45 434h310"/><path stroke="#dfe8e3" stroke-width="8" d="M150 350L92 440M250 350l58 90"/>
+<g id="car"><ellipse cx="200" cy="386" rx="125" ry="12" fill="#12383d" opacity=".35"/>
+<path fill="#12383d" d="M112 335h176v32q0 14-14 14H126q-14 0-14-14z"/>
+<path fill="#fff3d6" d="M92 175q0-85 108-85t108 85v60H92z"/><path fill="#e8542b" d="M88 210h224v112q0 30-30 30H118q-30 0-30-30z"/><path fill="#c23f1b" d="M278 210h34v112q0 30-30 30h-24q20-10 20-30z"/>
+<path fill="#0f6b70" d="M88 206h224v10H88z"/>
+<rect x="142" y="102" width="116" height="27" rx="8" fill="#12383d"/><text x="200" y="121" text-anchor="middle" font-size="16" font-weight="700" fill="#ffd873" id="sign">ほしなみ</text>
+<path fill="#1c5960" d="M108 196v-38q0-20 20-20h66v58zM206 196v-58h66q20 0 20 20v38z"/><path fill="#7fc9c0" d="M118 190l34-46h20l-34 46zM216 190l34-46h12l-34 46z"/>
+<path id="bl" class="brow" stroke="#12383d" stroke-width="8" stroke-linecap="round" d="M124 198L176 190"/><path id="br" class="brow" stroke="#12383d" stroke-width="8" stroke-linecap="round" d="M276 198L224 190"/>
+<g id="eyes"></g>
+<circle cx="112" cy="296" r="11" fill="#ff9b78"/><circle cx="288" cy="296" r="11" fill="#ff9b78"/>
+<path id="mouth" d="M168 298Q200 332 232 298Z" fill="#5a1710" stroke="#5a1710" stroke-width="6" stroke-linejoin="round"/>
+<path fill="#fff3d6" d="M180 338h40v26h-40z"/><path fill="none" stroke="#0f6b70" stroke-width="3" d="M181 339l19 14 19-14"/>
+</g></svg>
+<button id="horn" type="button">きてきを ならす</button>
+</section>
+<main>
+<div id="bar"><button id="voice" type="button" aria-pressed="true">🔊 おと</button><button id="reset" type="button">さいしょから</button><a href="../">🏠 メニュー</a></div>
+<div id="log" role="log" aria-live="polite"></div>
+<div id="ideas"></div>
+<form id="form"><button id="mic" type="button" aria-pressed="false" hidden aria-label="こえで はなす">🎤</button><input id="msg" aria-label="ポルカへの ことば" placeholder="ここに かいてね" maxlength="400" autocomplete="off"><button id="send">おくる</button></form>
+</main>
+<script src="brain.js?v=458e9b6"></script>
+<script>
+{
+const $=i=>document.getElementById(i),KEY='polka-talk-v1';
+const FACES={ // 口, 左まゆ, 右まゆ
+'にこ':['M168 298Q200 332 232 298Z','M124 198L176 190','M276 198L224 190'],
+'わくわく':['M160 294Q200 350 240 294Z','M124 188L176 178','M276 188L224 178'],
+'びっくり':['M184 308Q200 276 216 308Q200 340 184 308Z','M126 176L174 172','M274 176L226 172'],
+'しょんぼり':['M172 316Q200 292 228 316Q200 300 172 316Z','M124 202L174 180','M276 202L226 180'],
+'かんがえ':['M180 308Q200 304 222 300Q200 312 180 308Z','M124 194L176 198','M276 184L224 178']};
+let sound=true,brain,log=[],ac,timer;
+$('eyes').innerHTML=[146,254].map(x=>`<circle cx="${x}" cy="250" r="34" fill="#12383d"/><circle cx="${x}" cy="250" r="28" fill="#fffbe9"/><g class="pupil"><circle cx="${x+(x<200?4:-4)}" cy="252" r="14" fill="#12383d"/><circle cx="${x+(x<200?-1:-9)}" cy="246" r="5" fill="#fff"/></g><circle class="lid" cx="${x}" cy="250" r="29" fill="#c23f1b"/>`).join('');
+const face=f=>['mouth','bl','br'].forEach((id,i)=>$(id).setAttribute('d',FACES[f][i]));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({sound,log:log.slice(-40)}))}catch(e){}};
+const bubble=m=>{const p=document.createElement('p');p.className=m.role;p.textContent=m.text;$('log').append(p);$('log').scrollTop=1e9};
+const chips=list=>{$('ideas').replaceChildren(...list.map(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>talk(t);return b}));$('log').scrollTop=1e9};
+const hush=()=>{try{speechSynthesis.cancel()}catch(e){}};
+function speak(t){
+  hush();if(!sound||!('speechSynthesis' in window))return;
+  try{const u=new SpeechSynthesisUtterance(t.replace(/ /g,''));u.lang='ja-JP';u.pitch=1.35;u.rate=.95;
+  const v=speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}
+}
+function answer(r){const m={role:'assistant',text:r.text};log.push(m);bubble(m);face(r.face);chips(r.chips);save();speak(r.text)}
+function talk(t){
+  t=t.trim();if(!t||timer)return;
+  hush();const m={role:'user',text:t};log.push(m);bubble(m);face('かんがえ');
+  timer=setTimeout(()=>{timer=0;answer(brain.reply(t))},450);
+}
+function start(keep){
+  clearTimeout(timer);timer=0;hush();brain=PolkaBrain.create();
+  if(!keep||!log.length)log=[{role:'assistant',text:brain.hello.text}];
+  $('log').replaceChildren();log.forEach(bubble);face('にこ');chips(brain.hello.chips);save();
+}
+function horn(){
+  if(sound)try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();const t=ac.currentTime;
+  [[0,.22],[.3,.8]].forEach(([d,l])=>[392,494,587].forEach(f=>{const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.09,t+d+.04);g.gain.setValueAtTime(.09,t+d+l-.1);g.gain.linearRampToValueAtTime(0,t+d+l);o.connect(g).connect(ac.destination);o.start(t+d);o.stop(t+d+l)}))}catch(e){}
+  face('わくわく');$('sign').textContent='ポルルン！';setTimeout(()=>$('sign').textContent='ほしなみ',1300);
+}
+$('horn').onclick=$('car').onclick=horn;
+$('form').onsubmit=e=>{e.preventDefault();if(timer)return;const t=$('msg').value;$('msg').value='';talk(t)};
+const showSound=()=>{$('voice').setAttribute('aria-pressed',sound);$('voice').textContent=sound?'🔊 おと':'🔇 おと'};
+$('voice').onclick=()=>{sound=!sound;showSound();save();if(sound)speak(log[log.length-1].text);else hush()};
+$('reset').onclick=()=>start(false);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){
+  $('mic').hidden=false;let rec=null;
+  $('mic').onclick=()=>{
+    if(rec)return rec.stop();
+    hush();const r=new SR();r.lang='ja-JP';r.interimResults=true;let heard='',err='';
+    r.onresult=e=>{heard=[...e.results].map(x=>x[0].transcript).join('');$('msg').value=heard};
+    r.onerror=e=>{err=e.error};
+    r.onend=()=>{rec=null;$('mic').setAttribute('aria-pressed',false);$('msg').placeholder='ここに かいてね';
+      if(heard){$('msg').value='';talk(heard)}
+      else if(/not-allowed|service/.test(err))answer({face:'しょんぼり',text:'マイクが つかえない みたい。ボタンか もじで はなしてね。',chips:PolkaBrain.TOP.slice(0,4)})};
+    try{r.start();rec=r;$('mic').setAttribute('aria-pressed',true);$('msg').placeholder='きいて いるよ…'}catch(e){rec=null}
+  };
+}
+addEventListener('pagehide',hush);
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s){sound=s.sound!==false;log=Array.isArray(s.log)?s.log:[]}}catch(e){}
+if(log.length&&log[log.length-1].role==='user')log.pop();
+showSound();start(true);
+}
+</script></body></html>
