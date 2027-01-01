@@ -10,13 +10,28 @@
    * 本のデータ → IndexedDB（books: 情報と表紙 / files: PDFそのもの）
    * 読んだ場所・しおり・設定 → localStorage（画面を閉じる瞬間でも確実に書ける） */
   const KEY = "manga-hondana-v1";
-  const save = { prog: {}, set: { layout: "auto", turn: "slide", look: "std", trim: "on", skew: "on", step: "off", sort: "recent", guide: false } };
+  const save = { log: null, prog: {}, set: { layout: "auto", turn: "slide", look: "std", trim: "on", skew: "on", step: "off", dim: "soft", pace: 5, sort: "recent", guide: false } };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     Object.assign(save.prog, s.prog); Object.assign(save.set, s.set);
+    if (s.log && typeof s.log === "object") save.log = s.log;
   } catch (e) { /* 読めなければ初期値 */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* 保存できなくても読める */ } };
   const prog = id => save.prog[id] || (save.prog[id] = { p: 0, t: 0, marks: [], shift: 0, dir: "rtl", done: false });
+
+  /* 読書の記録: 日づけ → { p: めくったページ数, b: 読んだ本, d: 読み終えた本 } */
+  const dayKey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const dayOf = k => save.log[k] || (save.log[k] = { p: 0, b: [], d: [] });
+  const put = (list, v) => { if (!list.includes(v)) list.push(v); };
+  if (!save.log) {                                   // 記録の機能ができる前に読んだ本は、最後に読んだ日に入れておく
+    save.log = {};
+    for (const id in save.prog) if (save.prog[id].t) { const e = dayOf(dayKey(save.prog[id].t)); put(e.b, id); if (save.prog[id].done) put(e.d, id); }
+  }
+  function record(pages, end) {
+    const e = dayOf(dayKey(Date.now()));
+    e.p += pages; put(e.b, R.b.id);
+    if (end) put(e.d, R.b.id);
+  }
 
   let dbp = null;
   const tempFiles = new Map(), tempBooks = new Map();   // 端末に保存できなかった本（この画面を閉じるまで）
@@ -264,7 +279,7 @@
     if (!n) return toast("まだ読んだ記録がありません");
     const day = new Date(), z = v => String(v).padStart(2, "0");
     const name = "manga-hondana-" + day.getFullYear() + z(day.getMonth() + 1) + z(day.getDate()) + ".json";
-    const f = new File([JSON.stringify({ app: "manga-hondana", v: 1, prog })], name, { type: "application/json" });
+    const f = new File([JSON.stringify({ app: "manga-hondana", v: 1, prog, log: save.log })], name, { type: "application/json" });
     const load = () => {
       const a = el("a"), u = URL.createObjectURL(f);
       a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
@@ -288,6 +303,15 @@
       const marks = [...new Set(p.marks.concat(Array.isArray(r.marks) ? r.marks.filter(page) : []))].sort((a, b) => a - b);
       if (r.t > p.t) { Object.assign(p, { p: r.p, t: r.t, done: r.done === true, shift: r.shift ? 1 : 0, dir: r.dir === "ltr" ? "ltr" : "rtl" }); n++; }
       p.marks = marks;
+      const ko = cleanKoma(r.koma);
+      if (ko) p.koma = r.t >= p.t ? Object.assign({}, p.koma, ko) : Object.assign(ko, p.koma);
+    }
+    if (src.log && typeof src.log === "object") for (const [k, e] of Object.entries(src.log)) {   // 日ごとに、多いほう・両方の本を残す
+      if (!/^\d{4}-\d\d-\d\d$/.test(k) || !e) continue;
+      const t = dayOf(k), ids = v => Array.isArray(v) ? v.filter(x => typeof x === "string").map(x => mine.get(norm(x)) || norm(x)) : [];
+      if (page(e.p)) t.p = Math.max(t.p, e.p);
+      for (const x of ids(e.b)) put(t.b, x);
+      for (const x of ids(e.d)) put(t.d, x);
     }
     store(); closeSheet(); renderShelf();
     toast(n ? n + "冊の読んだ場所を新しくしました" : "この端末の記録のほうが新しいため、変更はありません");
@@ -303,6 +327,45 @@
       el("p", "note", "読んだ場所としおりをファイルに書き出し、もう一方の端末で読み込みます。本ごとに新しいほうの記録が残ります。PDFは含まれないので、同じPDFを両方の端末に入れてください（ファイル名を変えると別の本になります）。"), a,
       el("h3", "", "容量を空ける"),
       el("p", "note", "読み終えた本のPDFだけを消します。表紙と記録は残ります。1冊ずつ消すときは、本の「⋯」から。"), c);
+  }));
+
+  /* 読書の記録（カレンダー） */
+  const nameOf = id => { const b = shelf.find(x => x.id === id); return b ? label(b) : id.replace(/\|\d+$/, "").replace(/\.pdf$/i, ""); };
+  $("log").addEventListener("click", () => sheet("読書の記録", box => {
+    const now = new Date(), today = dayKey(now), head = el("div", "cal-h"), sum = el("p", "cal-sum"), cal = el("div", "cal"), list = el("div", "cal-l");
+    let y = now.getFullYear(), m = now.getMonth(), at = today;
+    const prev = btn("", "‹", () => move(-1)), next = btn("", "›", () => move(1)), name = el("b");
+    prev.setAttribute("aria-label", "前の月"); next.setAttribute("aria-label", "次の月");
+    head.append(prev, name, next);
+    const first = Object.keys(save.log).sort()[0] || today;
+    function move(d) { m += d; const t = new Date(y, m, 1); y = t.getFullYear(); m = t.getMonth(); at = null; draw(); }
+    function draw() {
+      const key = d => dayKey(new Date(y, m, d)), n = new Date(y, m + 1, 0).getDate(), ym = key(1).slice(0, 7);
+      const days = Object.entries(save.log).filter(([k, e]) => k.startsWith(ym) && (e.p || e.b.length));
+      name.textContent = y + "年" + (m + 1) + "月";
+      prev.disabled = ym <= first.slice(0, 7); next.disabled = ym >= today.slice(0, 7);
+      const done = days.reduce((a, [, e]) => a + e.d.length, 0), pg = days.reduce((a, [, e]) => a + e.p, 0);
+      sum.replaceChildren(...[["読んだ日", days.length, "日"], ["読み終えた本", done, "冊"], ["ページ", pg.toLocaleString(), ""]].map(([t, v, u]) => { const s = el("span", "", t), b = el("b", "", String(v)); if (u) b.append(el("small", "", u)); s.append(b); return s; }));
+      cal.replaceChildren(..."日月火水木金土".split("").map(w => el("i", "", w)));
+      for (let k = new Date(y, m, 1).getDay(); k > 0; k--) cal.append(el("span"));
+      for (let d = 1; d <= n; d++) {
+        const k = key(d), e = save.log[k], read = e && (e.p || e.b.length), c = btn("", String(d), () => { at = k; draw(); });
+        if (read) c.dataset.n = e.p >= 200 ? 3 : e.p >= 60 ? 2 : 1;
+        if (read && e.d.length) c.append(el("small", "", e.d.length + "冊"));
+        c.disabled = k > today;
+        c.classList.toggle("today", k === today); c.setAttribute("aria-pressed", k === at);
+        c.setAttribute("aria-label", (m + 1) + "月" + d + "日 " + (read ? e.p + "ページ" + (e.d.length ? "、" + e.d.length + "冊読了" : "") : "記録なし"));
+        cal.append(c);
+      }
+      list.replaceChildren();
+      if (!at) return;
+      const e = save.log[at], [, mm, dd] = at.split("-");
+      list.append(el("h3", "", +mm + "月" + +dd + "日" + (e && e.p ? "　" + e.p + "ページ" : "")));
+      if (!e || !e.b.length) list.append(el("p", "note", "この日の記録はありません。"));
+      else for (const id of e.b) { const p = el("p", "", nameOf(id)); if (e.d.includes(id)) p.append(el("em", "", "読了")); list.append(p); }
+    }
+    draw();
+    box.append(head, sum, cal, list, el("p", "note", "この端末で読んだ分の記録です。別の端末と合わせるときは、「データの管理」の書き出し・読み込みを使ってください。"));
   }));
 
   function bookSheet(b) {
@@ -403,6 +466,7 @@
   }
   function shut() {                                  // 後かたづけ（画面は閉じない）
     if (!R) return;
+    setAuto(false); closeEdit();
     store();
     for (const u of R.cache.values()) u.then(URL.revokeObjectURL, () => {});
     if (R.io) R.io.disconnect();
@@ -630,6 +694,16 @@
     });
   }
 
+  /* 手で直したコマ（この本の記録に、ページ番号 → [[x0,y0,x1,y1]…] で残す。空の配列はページ全体） */
+  function cleanKoma(k) {
+    if (!k || typeof k !== "object") return null;
+    const o = {};
+    for (const [i, v] of Object.entries(k)) if (/^\d{1,5}$/.test(i) && Array.isArray(v) && v.length <= 40 && v.every(q => Array.isArray(q) && q.length === 4 && q.every(n => n >= 0 && n <= 1) && q[0] < q[2] && q[1] < q[3])) o[i] = v;
+    return Object.keys(o).length ? o : null;
+  }
+  const fixed = i => R.pr.koma && R.pr.koma[i];
+  const komaAt = (i, look) => fixed(i) ? fixed(i).map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 })) : look.koma.length > 1 ? look.koma : [];
+
   /* コマ送り: いまの見開きの中で、順に大きく見せる場所（画面の座標、拡大していないとき） */
   const stepping = () => save.set.step !== "off" && !vertical();
   function viewsOf(boxes, pages, looks, cs) {
@@ -637,11 +711,11 @@
     let base = 0;
     const left = new Map();
     for (const n of rtl() ? pages.map((_, k) => k).reverse() : pages.keys()) { left.set(n, base); base += parseFloat(boxes[n].style.width); }
-    pages.forEach((_, n) => {
+    pages.forEach((i, n) => {
       const w = parseFloat(boxes[n].style.width), h = parseFloat(boxes[n].style.height), c = cs[n], X = v => left.get(n) + (v - c.l) / (1 - c.l - c.r) * w, Y = v => (v - c.t) / (1 - c.t - c.b) * h;
       const add = (x0, y0, x1, y1) => out.push({ x0: Math.max(left.get(n), x0), y0: Math.max(0, y0), x1: Math.min(left.get(n) + w, x1), y1: Math.min(h, y1) });
       if (save.set.step === "half") for (const q of half) { const f = rtl() ? q : [1 - q[2], q[1], 1 - q[0], q[3]]; add(left.get(n) + f[0] * w, f[1] * h, left.get(n) + f[2] * w, f[3] * h); }
-      else if (looks[n].koma.length > 1) for (const k of looks[n].koma) add(X(k.x0), Y(k.y0), X(k.x1), Y(k.y1));
+      else if (komaAt(i, looks[n]).length) for (const k of komaAt(i, looks[n])) add(X(k.x0), Y(k.y0), X(k.x1), Y(k.y1));
       else add(left.get(n), 0, left.get(n) + w, h);
     });
     return out;
@@ -656,6 +730,14 @@
     R.y = R.H / 2 - (q.y0 + h / 2) * R.z - (R.H - z.offsetHeight) / 2;
     R.fit = true;
     applyZoom(anim, true);
+    let d = z.querySelector(".dim");
+    if (save.set.step === "koma" && save.set.dim !== "off" && vs.length > 1) {
+      if (!d) { d = el("div", "dim"); z.append(d); }
+      const g = 5 / R.z, s = d.style;
+      d.classList.toggle("dark", save.set.dim === "dark"); d.classList.toggle("anim", !!anim);
+      s.left = q.x0 - g + "px"; s.top = q.y0 - g + "px"; s.width = w + g * 2 + "px"; s.height = h + g * 2 + "px";
+      s.opacity = 1;
+    } else if (d) d.remove();
     status();
   }
 
@@ -762,7 +844,37 @@
       if (step) { R.v = 0; R.want = view || 0; if (R.views.has(k)) { const v = R.want; R.want = null; showView(v, false); } }
     } else place(0);
   }
+  /* 自動で進む: 決めた秒数ごとに次へ。メニューや設定を開いている間・拡大して見ている間は待つ */
+  const auto = { on: false, left: 0, last: 0, raf: 0, px: 0 };
+  const calm = () => !reader.classList.contains("menu") && $("sheet").hidden && $("edit").hidden && $("guide").hidden && !g && !document.hidden && (vertical() || R.z === 1 || R.fit);
+  function setAuto(on) {
+    if (on && R.ended) { toast("最後のページです"); on = false; }
+    cancelAnimationFrame(auto.raf);
+    auto.on = on; auto.left = save.set.pace * 1000; auto.last = performance.now(); auto.px = 0;
+    $("auto").hidden = !on; $("b-auto").setAttribute("aria-pressed", on);
+    $("b-auto").lastChild.textContent = on ? "自動を止める" : "自動で進む";
+    if (on) auto.raf = requestAnimationFrame(tick);
+  }
+  function tick(t) {
+    if (!auto.on || !R) return;
+    auto.raf = requestAnimationFrame(tick);
+    const dt = Math.min(200, Math.max(0, t - auto.last)), all = save.set.pace * 1000;
+    auto.last = t;
+    if (R.ended) return setAuto(false);
+    if (!calm()) return;
+    if (vertical()) {                                // 縦読みは、画面1つ分を決めた秒数の2倍でゆっくり流す
+      auto.px += R.H / all / 2 * dt;
+      const n = Math.floor(auto.px);
+      if (n) { scroller.scrollTop += n; auto.px -= n; }
+      return;
+    }
+    auto.left -= dt;
+    $("auto").style.setProperty("--k", clamp(1 - auto.left / all, 0, 1));
+    if (auto.left <= 0) turn(1);
+  }
+
   function turn(d) {
+    auto.left = save.set.pace * 1000;
     menu(false);
     const vs = stepping() && R.views.get(R.u);
     if (vs && vs[R.v + d]) return showView(R.v + d, true);   // コマ送り: まだこのページに続きがある
@@ -770,6 +882,8 @@
   }
 
   function setPage(p, ended) {
+    const d = p - R.page, end = !!ended && !R.ended;
+    if (d > 0 && d <= 2 || end) record(Math.max(0, d <= 2 ? d : 0) + (end ? 1 : 0), end);   // とびとびの移動は数えない
     R.page = p; R.ended = !!ended;
     R.pr.p = p; R.pr.t = Date.now();
     if (ended) R.pr.done = true; else R.pr.done = false;
@@ -849,13 +963,14 @@
     const z = zoomEl();
     if (!z) return;
     nz = clamp(nz, 1, 5);
-    R.fit = false;
+    R.fit = false; undim();
     const l = (R.W - z.offsetWidth) / 2, t = (R.H - z.offsetHeight) / 2, k = nz / R.z;
     R.x = cx - l - (cx - l - R.x) * k; R.y = cy - t - (cy - t - R.y) * k;
     R.z = nz;
     applyZoom(anim);
   }
-  function resetZoom(anim) { R.fit = false; R.z = 1; R.x = R.y = 0; applyZoom(anim); }
+  const undim = () => { const z = zoomEl(), d = z && z.querySelector(".dim"); if (d) d.style.opacity = 0; };
+  function resetZoom(anim) { R.fit = false; undim(); R.z = 1; R.x = R.y = 0; applyZoom(anim); }
 
   const pts = new Map();
   let g = null, lastTap = null, tapT = 0;
@@ -947,6 +1062,7 @@
 
   addEventListener("keydown", e => {
     if (!$("sheet").hidden) { if (e.key === "Escape") closeSheet(); return; }
+    if (!$("edit").hidden) { if (e.key === "Escape") closeEdit(); return; }
     if (!R || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!$("guide").hidden) return endGuide();
     const k = e.key, onUi = e.target.closest && e.target.closest("button, input");
@@ -955,6 +1071,7 @@
     else if (k === "Enter" || k === "m") menu();
     else if (k === "f") full();
     else if (k === "b") toggleMark();
+    else if (k === "a") setAuto(!auto.on);
     else if (k === "Home") jump(0);
     else if (k === "End") jump(R.n - 1);
     else if (vertical()) {
@@ -972,7 +1089,7 @@
   let rsT = 0;
   function resized() {
     clearTimeout(rsT);
-    rsT = setTimeout(() => { if (R && (reader.clientWidth !== R.W || reader.clientHeight !== R.H)) { R.z = 1; R.x = R.y = 0; pts.clear(); g = null; layout(); } }, 120);
+    rsT = setTimeout(() => { if (R && (reader.clientWidth !== R.W || reader.clientHeight !== R.H)) { R.z = 1; R.x = R.y = 0; pts.clear(); g = null; layout(); fitEdit(); } }, 120);
   }
   if (window.ResizeObserver) new ResizeObserver(resized).observe(reader); else addEventListener("resize", resized);
 
@@ -1079,6 +1196,9 @@
     const S = (k, name, list) => opt(name, () => save.set[k], v => { save.set[k] = v; }, list);
     S("layout", "ページの並べ方（自動: 縦持ちは1ページ、横持ちは見開き）", [["auto", "自動"], ["one", "1ページ"], ["two", "見開き"], ["scroll", "縦読み"]]);
     S("step", "コマ送り（タップするたびに次のコマを大きく表示。縦読み以外）", [["off", "しない"], ["koma", "コマごと"], ["half", "ページを等分"]]);
+    S("dim", "コマ送りのとき、ほかのコマを暗くする", [["off", "しない"], ["soft", "うすく"], ["dark", "まっくらに"]]);
+    if (save.set.step === "koma" && !vertical() && shown().length) box.append(btn("sub fix", "このページのコマを直す", () => { closeSheet(); menu(false); openEdit(); }));
+    opt("自動で進む速さ（コマ・ページごと）", () => save.set.pace, v => { save.set.pace = v; }, [[3, "3秒"], [5, "5秒"], [8, "8秒"], [12, "12秒"], [20, "20秒"]]);
     S("look", "画質", [["std", "そのまま"], ["clear", "くっきり"], ["paper", "紙の色"], ["night", "夜"]]);
     S("trim", "余白カット（ページのまわりの白い部分を切って大きく表示。縦読み以外）", [["on", "する"], ["off", "しない"]]);
     S("skew", "傾きの補正（曲がってスキャンされたページをまっすぐに。縦読み以外）", [["on", "する"], ["off", "しない"]]);
@@ -1091,6 +1211,115 @@
   if (!reqFull) $("b-full").hidden = true;           // iPhone は非対応（ホーム画面に追加すれば全画面になる）
   function full() { if (!reqFull) return; (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {}); }
   $("b-full").addEventListener("click", full);
+  $("b-auto").addEventListener("click", () => { const on = !auto.on; setAuto(on); if (on && auto.on) { menu(false); toast(save.set.pace + "秒ごとに進みます。右下のボタンで止まります", 2200); } });
+  $("auto").addEventListener("click", () => { setAuto(false); toast("自動を止めました", 1200); });
+
+  /* ---------- コマの手直し ---------- */
+  let E = null;
+  const plane = $("edit-p");
+  async function openEdit(i) {
+    const r = R;
+    if (i == null) i = shown()[0];
+    const [look, url] = await Promise.all([lookAt(i), pageURL(i)]).catch(() => []);
+    if (R !== r || !url) return;
+    E = { i, rot: look.rot, auto: look.koma, sel: -1, order: null, ks: komaAt(i, look).map(k => [k.x0, k.y0, k.x1, k.y1]), dirty: false };
+    $("edit").hidden = false;
+    $("edit-img").src = url; $("edit-img").style.transform = E.rot ? "rotate(" + E.rot + "deg)" : "";
+    const u = R.units[R.u];
+    $("e-other").hidden = u.length < 2;
+    fitEdit(); drawEdit();
+  }
+  function closeEdit() { E = null; $("edit").hidden = true; $("edit-img").removeAttribute("src"); }
+  function fitEdit() {
+    if (!E) return;
+    const a = $("edit-a"), p = R.pdf.pages[E.i], k = Math.min((a.clientWidth - 28) / p.w, (a.clientHeight - 28) / p.h);
+    plane.style.width = Math.round(p.w * k) + "px"; plane.style.height = Math.round(p.h * k) + "px";
+  }
+  function drawEdit() {
+    $("edit-t").textContent = (E.i + 1) + "ページのコマ（" + (E.ks.length || "ページ全体") + (E.ks.length ? "個" : "") + "）";
+    $("e-msg").textContent = E.order ? "読む順に、コマをタップしてください（" + E.order.length + "/" + E.ks.length + "）" : E.sel >= 0 ? "中をドラッグで移動、角の丸で大きさを変えます。" : "直したいコマをタップしてください。番号が読む順です。";
+    plane.querySelectorAll(".kb").forEach(e => e.remove());
+    E.ks.forEach((k, n) => {
+      const b = el("div", "kb" + (n === E.sel ? " on" : "") + (E.order && E.order.includes(k) ? " ok" : "")), s = b.style;
+      s.left = k[0] * 100 + "%"; s.top = k[1] * 100 + "%"; s.width = (k[2] - k[0]) * 100 + "%"; s.height = (k[3] - k[1]) * 100 + "%";
+      b.dataset.n = n;
+      const no = E.order ? E.order.indexOf(k) + 1 : n + 1;
+      b.append(el("b", "", no ? String(no) : "?"));
+      if (n === E.sel && !E.order) for (const h of ["00", "10", "01", "11"]) { const c = el("i"); c.dataset.h = h; c.style.left = h[0] * 100 + "%"; c.style.top = h[1] * 100 + "%"; b.append(c); }
+      plane.append(b);
+    });
+    $("e-del").disabled = $("e-cut").disabled = E.sel < 0 || !!E.order;
+    $("e-add").disabled = !!E.order || E.ks.length >= 40;
+    $("e-order").disabled = E.ks.length < 2; $("e-order").setAttribute("aria-pressed", !!E.order);
+  }
+  const hit = (x, y) => {                            // 重なっているときは、小さいコマを優先
+    let at = -1, size = 9;
+    E.ks.forEach((k, n) => { const a = (k[2] - k[0]) * (k[3] - k[1]); if (x >= k[0] && x <= k[2] && y >= k[1] && y <= k[3] && a < size) { at = n; size = a; } });
+    return at;
+  };
+  let ed = null;
+  plane.addEventListener("pointerdown", e => {
+    if (!E || ed) return;
+    const q = plane.getBoundingClientRect(), x = (e.clientX - q.left) / q.width, y = (e.clientY - q.top) / q.height, h = e.target.dataset.h;
+    if (E.order) {
+      const n = hit(x, y);
+      if (n >= 0 && !E.order.includes(E.ks[n])) {
+        E.order.push(E.ks[n]);
+        if (E.order.length === E.ks.length) { E.ks = E.order; E.order = null; E.sel = -1; E.dirty = true; toast("順番をつけ直しました", 1400); }
+        drawEdit();
+      }
+      return;
+    }
+    const keep = E.sel >= 0 && E.ks[E.sel], inKeep = keep && x >= keep[0] && x <= keep[2] && y >= keep[1] && y <= keep[3];
+    if (!h && !inKeep) { E.sel = hit(x, y); drawEdit(); }
+    if (E.sel < 0) return;
+    ed = { id: e.pointerId, x, y, h, k: E.ks[E.sel].slice(), q, moved: false, tap: !h && inKeep };
+    try { plane.setPointerCapture(e.pointerId); } catch (err) { /* すでに離れた指 */ }
+  });
+  plane.addEventListener("pointermove", e => {
+    if (!E || !ed || e.pointerId !== ed.id) return;
+    const dx = (e.clientX - ed.q.left) / ed.q.width - ed.x, dy = (e.clientY - ed.q.top) / ed.q.height - ed.y, o = ed.k, k = E.ks[E.sel], min = .05;
+    if (!ed.moved && Math.hypot(dx * ed.q.width, dy * ed.q.height) < 5) return;
+    ed.moved = E.dirty = true;
+    if (ed.h) {
+      if (ed.h[0] === "0") k[0] = clamp(o[0] + dx, 0, o[2] - min); else k[2] = clamp(o[2] + dx, o[0] + min, 1);
+      if (ed.h[1] === "0") k[1] = clamp(o[1] + dy, 0, o[3] - min); else k[3] = clamp(o[3] + dy, o[1] + min, 1);
+    } else {
+      const mx = clamp(dx, -o[0], 1 - o[2]), my = clamp(dy, -o[1], 1 - o[3]);
+      k[0] = o[0] + mx; k[2] = o[2] + mx; k[1] = o[1] + my; k[3] = o[3] + my;
+    }
+    const s = plane.querySelector(".kb.on").style;
+    s.left = k[0] * 100 + "%"; s.top = k[1] * 100 + "%"; s.width = (k[2] - k[0]) * 100 + "%"; s.height = (k[3] - k[1]) * 100 + "%";
+  });
+  const edUp = e => {
+    if (!ed || e.pointerId !== ed.id) return;
+    const was = ed; ed = null;
+    if (E && was.tap && !was.moved) { const n = hit(was.x, was.y); if (n >= 0 && n !== E.sel) { E.sel = n; drawEdit(); } }   // 中にある小さいコマへ選びかえ
+  };
+  plane.addEventListener("pointerup", edUp); plane.addEventListener("pointercancel", edUp);
+  $("e-add").addEventListener("click", () => { E.ks.push([.25, .35, .75, .65]); E.sel = E.ks.length - 1; E.dirty = true; drawEdit(); });
+  $("e-del").addEventListener("click", () => { E.ks.splice(E.sel, 1); E.sel = -1; E.dirty = true; drawEdit(); });
+  $("e-cut").addEventListener("click", () => {       // 長いほうの辺で半分に
+    const k = E.ks[E.sel], p = R.pdf.pages[E.i], wide = (k[2] - k[0]) * p.w > (k[3] - k[1]) * p.h;
+    let a, b;
+    if (wide) { const c = (k[0] + k[2]) / 2; a = [k[0], k[1], c, k[3]]; b = [c, k[1], k[2], k[3]]; if (rtl()) [a, b] = [b, a]; }
+    else { const c = (k[1] + k[3]) / 2; a = [k[0], k[1], k[2], c]; b = [k[0], c, k[2], k[3]]; }
+    E.ks.splice(E.sel, 1, a, b); E.dirty = true; drawEdit();
+  });
+  $("e-order").addEventListener("click", () => { E.order = E.order ? null : []; E.sel = -1; drawEdit(); });
+  const redo = () => { const i = E.i; closeEdit(); R.page = i; R.z = 1; R.x = R.y = 0; R.v = 0; layout(); };
+  $("e-auto").addEventListener("click", () => {
+    if (R.pr.koma) { delete R.pr.koma[E.i]; if (!Object.keys(R.pr.koma).length) delete R.pr.koma; }
+    store(); redo(); toast("自動で見つけたコマにもどしました", 1600);
+  });
+  const keepEdit = () => {
+    if (!E.dirty) return;
+    (R.pr.koma || (R.pr.koma = {}))[E.i] = E.ks.map(k => k.map(v => Math.round(clamp(v, 0, 1) * 1000) / 1000));
+    store();
+  };
+  $("e-save").addEventListener("click", () => { const d = E.dirty; keepEdit(); redo(); if (d) toast("コマを保存しました", 1400); });
+  $("e-other").addEventListener("click", () => { keepEdit(); const u = R.units[R.u]; openEdit(u.find(i => i !== E.i)); });
+  $("e-x").addEventListener("click", closeEdit);
 
   function guide() {
     const [l, , r] = $("guide").children, f = rtl() ? l : r, b = rtl() ? r : l;
