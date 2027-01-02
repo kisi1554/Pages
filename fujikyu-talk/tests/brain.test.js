@@ -40,4 +40,7 @@ assert(B.create().hello('yoru').text.startsWith('こんばんは')); assert(B.cr
 { const b = B.create(); assert.strictEqual(B.KANJI.length, 18);
   for (let i = 0; i < 40; i++) { const r = b.reply(i ? 'つぎの かんじ' : 'かんじ クイズ'), y = B.STATIONS[B.KANJI.indexOf(r.kanji.k)][0]; assert(!r.say.includes(r.kanji.k) && !r.kanji.y && r.chips.includes(y));
     const no = r.chips.find(x => x !== y && x !== 'ヒント'), q = b.reply(no); assert(q.kanji && !q.kanji.y && !q.chips.includes(no), no); assert(b.reply('ヒント').text.includes(y[0])); const a = b.reply(y); assert(a.text.includes('せいかい') && a.kanji.y === y); } assert(!b.reply('えきの たびに いく').kanji); }
+{ const m = { likes: [] }, b = B.create(null, m); let r = b.reply('しかくい えは なあに？'); assert(r.show === 'tower' && r.chips.includes('しんごう')); r = b.reply('しんごう'); assert.strictEqual(m.tower, 'しんごう'); assert.strictEqual(r.show, 'tower');
+  assert(b.reply('しかくい えは なあに？').text.includes('{h}')); b.reply('しかくい えの なまえを かえる'); b.reply('ひみつの おしろ'); assert.strictEqual(m.tower, 'ひみつの おしろ');
+  for (let i = 0; i < 10; i++) { const q = b.reply(i % 2 ? 'もっと さんだいで' : 'さんだいで おしゃべり'); assert(q.action === 'all' && q.lines.some(x => x.who === 'tonari') && q.lines.some(x => x.who === 'naga')); } }
 console.log('OK');
