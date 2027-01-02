@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ふじさん でんしゃと おはなし</title>
+<meta name="claude:search" content="クレヨンの絵から生まれた、おなかに富士山の顔がある電車キャラクターとおしゃべりするアプリ。文字・声・ボタンで話しかけると、絵の口やまゆげが動いて返事をする。富士急行線18駅の旅、なぞなぞ、お話つき。青い空と緑の丘、子ども向けの会話アプリ。">
+<meta name="description" content="クレヨンの えから うまれた ふじきゅうこうせんの でんしゃと おしゃべりする アプリ">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+:root{--ink:#1d1d22;--sky:#3f9fe6;--blue:#0f5da8;--red:#c4161c;--paper:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{color-scheme:light;height:100dvh;margin:0;background:var(--paper);color:var(--ink);font:500 17px/1.6 "Hiragino Maru Gothic ProN","Zen Maru Gothic","Yu Gothic","Meiryo",sans-serif;display:grid;grid-template:minmax(0,46%) minmax(0,1fr)/minmax(0,1fr);overflow:hidden}
+#scene{position:relative;overflow:hidden;background:var(--sky)}
+#scene>svg{position:absolute;inset:0;width:100%;height:100%}
+#train{pointer-events:none;overflow:visible}
+#car{pointer-events:auto;cursor:pointer;transform-origin:750px 1180px;animation:sway 2.6s ease-in-out infinite}
+h1{position:absolute;z-index:1;margin:0;left:16px;top:10px;font-size:clamp(24px,4vw,42px);line-height:1.1;font-weight:900;color:#fff}
+#horn{position:absolute;z-index:1;right:12px;bottom:12px;background:#ffd93b}
+#board{position:absolute;z-index:1;right:12px;top:10px;width:min(56%,300px);background:#fff;border:3px solid var(--ink);border-radius:8px;text-align:center;font-weight:900;font-size:clamp(17px,2.4vw,24px);line-height:1.25;padding-top:6px;overflow:hidden}
+#board small{display:flex;white-space:nowrap;letter-spacing:-.04em;justify-content:space-between;gap:8px;background:var(--blue);color:#fff;font-size:13px;line-height:1.3;padding:4px 8px;margin-top:5px}
+main{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0}
+button{font:inherit;font-weight:700;font-size:16px;color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:22px;min-height:50px;padding:0 15px;cursor:pointer;white-space:nowrap}
+#voice[aria-pressed=true]{background:var(--blue);color:#fff}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+[hidden]{display:none!important}
+#bar{display:flex;gap:7px;padding:8px 14px;align-items:center;overflow-x:auto}
+#bar button{flex:none;padding:0 12px}
+#bar a{flex:none;margin-left:auto;color:inherit;font-size:15px;font-weight:700;padding:12px 0;white-space:nowrap}
+#log{overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:10px}
+#log p{margin:0;max-width:86%;padding:9px 15px;border-radius:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant{background:#dcefff;align-self:flex-start;border-bottom-left-radius:4px!important}
+.user{background:#17703a;color:#fff;align-self:flex-end;border-bottom-right-radius:4px!important}
+#ideas{display:flex;flex-wrap:wrap;gap:7px;padding:8px 14px}
+form{display:flex;gap:8px;padding:4px 14px calc(12px + env(safe-area-inset-bottom))}
+#msg{flex:1}
+input{font:inherit;color:inherit;background:#fff;border:2.5px solid var(--ink);border-radius:24px;padding:0 16px;height:52px;width:100%}
+#mic,#send{flex:none;height:52px}
+#send,#ok{background:var(--red);color:#fff}
+#mic[aria-pressed=true]{background:var(--red)}
+dialog{border:3px solid var(--ink);border-radius:24px;padding:20px;width:min(340px,90vw);color:var(--ink);background:#fff}
+dialog::backdrop{background:#0f5da8aa}
+dialog label{display:block;font-weight:900;font-size:19px;margin-bottom:10px}
+dialog div{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.p{transform-box:fill-box;transform-origin:center;transition:transform .2s}
+.e{animation:blink 4.6s infinite}.w{animation-delay:1.3s}
+.talk #mouth{animation:talk .32s ease-in-out infinite alternate}
+.glow{opacity:0;transition:opacity .25s}.beam .glow{opacity:.85}
+.run #car{animation:run .28s ease-in-out infinite}
+#land{transition:transform 2.2s ease-in-out}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}
+@keyframes talk{from{transform:scale(1,.72)}to{transform:scale(1.04,1.2)}}
+@keyframes sway{50%{transform:translateY(-10px) rotate(.7deg)}}
+@keyframes run{50%{transform:translateY(-12px) rotate(-.6deg)}}
+@media(orientation:landscape) and (min-width:560px){body{grid-template:minmax(0,1fr)/minmax(0,1.15fr) minmax(0,1fr)}h1{left:24px;top:20px}}
+@media(max-height:480px){button,#msg,#mic,#send{min-height:44px;height:44px}#bar,#ideas{padding-block:4px}#ideas{flex-wrap:nowrap;overflow-x:auto}#ideas button{flex:none}#log p{font-size:16px;padding:6px 12px}form{padding-block:2px 6px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style><!-- NO-ZOOM:start（tools/no-zoom.py が かきかえる。てで なおさない） -->
+<style>
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { touch-action: manipulation; }
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+</style>
+<script>
+(function () {
+  function stop(e) { if (e.cancelable) e.preventDefault(); }
+  // ピンチ（iOS は user-scalable=no を むしするので JS でも とめる）
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+    document.addEventListener(ev, stop, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) {
+    if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) stop(e);
+  }, { passive: false });
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // ダブルタップ: 2かいめの タップを とめて、かわりに click を おこす（れんだを とりこぼさない）
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var now = Date.now();
+    var quick = now - lastT < 400 && Math.abs(t.clientX - lastX) < 50 && Math.abs(t.clientY - lastY) < 50;
+    lastT = now; lastX = t.clientX; lastY = t.clientY;
+    if (!quick || !e.cancelable || e.defaultPrevented || (e.touches && e.touches.length)) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    // ボタン・リンク・入力欄は touch-action で ズームしないので、ほんものの タップの まま とおす
+    if (!el || !el.closest || el.closest("a, button, label, summary, input, textarea, select, [contenteditable], [role=button]")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY }));
+  }, { passive: false });
+  document.addEventListener("dblclick", stop, { passive: false });
+  // それでも ズームして しまったら、もとの おおきさに もどす
+  var vp = document.querySelector('meta[name="viewport"]');
+  var vv = window.visualViewport;
+  if (vp && vv) {
+    var base = vp.content, fixing = false;
+    var reset = function () {
+      if (fixing || vv.scale <= 1.01) return;
+      fixing = true;
+      vp.content = base + ", minimum-scale=1";
+      setTimeout(function () { vp.content = base; fixing = false; }, 300);
+    };
+    vv.addEventListener("resize", reset);
+    vv.addEventListener("scroll", reset);
+  }
+})();
+</script>
+<!-- NO-ZOOM:end -->
+</head><body>
+<section id="scene" aria-label="ふじさんの みえる せんろに いる でんしゃ">
+<h1 id="title">ふじぽん</h1>
+<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs>
+<pattern id="cr" width="46" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><path d="M-4 6q14-5 26 0t28-1M-4 17q16 5 27 0t27 2M-4 28q12-4 25 1t29-2" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".2"/></pattern>
+</defs>
+<path fill="url(#cr)" d="M0 0h800v600H0z"/>
+<circle cx="690" cy="118" r="44" fill="#ffd93b"/>
+<path fill="#1c6fc0" d="M30 430L300 150q50-34 104 0l320 280z"/>
+<path fill="#fff" d="M300 150q50-34 104 0l58 51-24 18-22-18-22 40-26-38-22 32-20-30-34 20-24-34z"/>
+<path fill="url(#cr)" d="M30 430L300 150q50-34 104 0l320 280z"/>
+<g id="land"><path id="hills" fill="#2fa557"/><path fill="url(#cr)" d="M-900 400h2600v200h-2600z"/><g id="trees"></g></g>
+<path fill="#17703a" d="M0 524q400-26 800 0v76H0z"/>
+<path fill="#b98d62" d="M0 552h800v48H0z"/><g id="ties" stroke="#5d3d2a" stroke-width="10"></g><path stroke="#e9eef0" stroke-width="6" d="M0 562h800M0 582h800"/>
+</svg>
+<svg id="train" viewBox="-60 -190 1620 1440" preserveAspectRatio="xMidYMax meet" role="img" aria-label="クレヨンで かいた、おなかに ふじさんの かおが ある でんしゃ">
+<defs><radialGradient id="g"><stop stop-color="#fff04a"/><stop offset=".45" stop-color="#ffe23b" stop-opacity=".8"/><stop offset="1" stop-color="#ffe23b" stop-opacity="0"/></radialGradient></defs>
+<g id="car">
+<image href="body.webp" x="0" y="0" width="1500" height="1180"/>
+<g class="glow"><circle cx="412" cy="1010" r="150" fill="url(#g)" style="mix-blend-mode:multiply"/><circle cx="1310" cy="902" r="150" fill="url(#g)" style="mix-blend-mode:multiply"/></g>
+<g id="parts"></g>
+</g></svg>
+<div id="board" hidden><span id="st"></span><small><span id="pv"></span><span id="nx"></span></small></div>
+<button id="horn" type="button">📯 プアーン！</button>
+</section>
+<main>
+<div id="bar"><button id="voice" type="button" aria-pressed="true">🔊 おと</button><button id="rename" type="button">✏️ なまえ</button><button id="reset" type="button" aria-label="さいしょから">🔄</button><a id="menu" href="../" aria-label="あそびメニュー">🏠 メニュー</a></div>
+<div id="log" role="log" aria-live="polite"></div>
+<div id="ideas"></div>
+<form id="form"><button id="mic" type="button" aria-pressed="false" hidden aria-label="こえで はなす">🎤</button><input id="msg" aria-label="でんしゃへの ことば" placeholder="ここに かいてね" maxlength="300" autocomplete="off"><button id="send">おくる</button></form>
+</main>
+<dialog id="dlg"><form id="nform" style="display:block;padding:0"><label for="nm">でんしゃの なまえは？</label><input id="nm" maxlength="10" autocomplete="off"><div><button type="button" id="no">やめる</button><button id="ok">きめた！</button></div></form></dialog>
+<script src="brain.js?v=ddc6c86"></script>
+<script>
+{
+const $=i=>document.getElementById(i),KEY='fujikyu-talk-v1',AI=!!(window.claude&&window.claude.use);
+// えの 部品（もとの えから きりとった もの）: なまえ, x, y, 幅, 高さ, クラス
+const PARTS=[['mouth',619,763,300,180,'p'],['eyeL',622,586,66,64,'p e'],['eyeR',795,590,65,92,'p e'],['winL',544,298,46,58,'p e w'],['winR',806,261,58,79,'p e w'],['browL',501,501,161,54,'p'],['browR',699,472,144,73,'p']];
+$('parts').innerHTML=PARTS.map(([n,x,y,w,h,c])=>`<image id="${n}" class="${c}" href="${n}.webp" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
+const FACES={ // くち, ひだりまゆ, みぎまゆ
+'にこ':['none','none','none'],
+'わくわく':['scale(1.12,1.22)','translateY(-26px)','translateY(-26px)'],
+'びっくり':['scale(.66,1.3)','translateY(-56px) rotate(-14deg)','translateY(-50px) rotate(-26deg)'],
+'しょんぼり':['scale(.72,.55)','translateY(14px) rotate(-40deg)','translateY(24px) rotate(6deg)'],
+'かんがえ':['translateX(36px) scale(.7,.6)','translateY(-44px) rotate(-8deg)','translateY(22px)']};
+// けしき
+$('hills').setAttribute('d','M-900 600V450'+Array.from({length:13},(_,i)=>`q100 ${i%2?-70:-34} 200 0`).join('')+'V600z');
+$('trees').innerHTML=Array.from({length:24},(_,i)=>{const x=-860+i*108+(i*37)%40,y=462+(i*29)%34;return`<path d="M${x} ${y}v34" stroke="#6b4630" stroke-width="8"/><path d="M${x-24} ${y+6}q-6-30 20-36 30-8 32 18 6 26-24 26-20 2-28-8z" fill="${i%5==2?'#f29bb7':'#17703a'}"/>`}).join('');
+$('ties').innerHTML=Array.from({length:21},(_,i)=>`<path d="M${i*40+6} 556l-8 34"/>`).join('');
+
+let sound=true,name='ふじぽん',brain,log=[],busy=false,ctl,ac,tts=null,sample=null,talkT,boardAt=0;
+const fill=t=>t.split('{n}').join(name);
+const face=f=>['mouth','browL','browR'].forEach((id,i)=>$(id).style.transform=(FACES[f]||FACES['にこ'])[i]);
+const mouth=(on,ms)=>{clearTimeout(talkT);$('scene').classList.toggle('talk',on);if(on)talkT=setTimeout(()=>mouth(false),ms)};
+const down=()=>{$('log').scrollTop=1e9};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({sound,name,log:log.slice(-40),draft:$('msg').value}))}catch(e){}};
+const bubble=m=>{const p=document.createElement('p');p.className=m.role;p.textContent=m.text;$('log').append(p);down();return p};
+const chips=list=>{$('ideas').replaceChildren(...list.map(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>talk(t);return b}));down()};
+const hush=()=>{mouth(false);if(tts)tts.stop();try{speechSynthesis.cancel()}catch(e){}};
+function speak(t){
+  hush();mouth(true,Math.min(9000,500+t.length*130));
+  if(!sound)return;
+  const say=t.replace(/([^、。！？\n]) /g,'$1');
+  if(tts){mouth(true,60000);tts.speak(say.slice(0,1900),{voice:'rounded'}).catch(e=>{if(e&&e.code=='not_granted')tts=null}).then(()=>mouth(false));return}
+  if(!('speechSynthesis' in window))return;
+  try{const u=new SpeechSynthesisUtterance(say);u.lang='ja-JP';u.pitch=1.4;u.rate=.95;
+  const v=speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));if(v)u.voice=v;u.onstart=()=>mouth(true,60000);u.onend=()=>mouth(false);speechSynthesis.speak(u)}catch(e){}
+}
+function board(b){
+  $('board').hidden=!b;if(!b)return;
+  $('st').textContent=b.name;$('pv').textContent=b.prev?'◀ '+b.prev:'しゅっぱつ';$('nx').textContent=b.next?b.next+' ▶':'しゅうてん';
+  $('land').style.transform=`translateX(${700-(b.n-1)*82}px)`;
+  $('scene').classList.add('run');clearTimeout(boardAt);boardAt=setTimeout(()=>$('scene').classList.remove('run'),2200);
+}
+function answer(r,p){
+  const m={role:'assistant',text:fill(r.text),face:r.face};log.push(m);
+  if(p){p.textContent=m.text;down()}else bubble(m);
+  face(r.face);chips(r.chips);board(r.board);busy=false;save();speak(m.text);
+}
+// AI（claude.ai の なかで ひらいた ときだけ）
+const PERSONA=()=>`あなたは、子どもがクレヨンで描いた電車のキャラクターです。以後ずっとこのキャラクターとして日本語で会話してください。
+名前: 「${name}」。一人称は「ぼく」。
+すがた: 白い四角い電車。おなかに青い富士山の顔(きりっとしたまゆ毛、赤いほっぺ、大きな赤い口)。大きな窓にも、みどりのもじゃもじゃと、にっこり顔がある。赤いライトが2つ。横に赤い丸が2つ。窓の顔がだれなのかは決まっていないので、子どもに決めてもらい、言われたことに合わせる。
+仕事: 富士急行線(大月から河口湖まで18駅)を走る。富士山駅では向きが反対になる。好きなものはのぼり坂と朝やけ。うれしいと「プアーン！」と言う(毎回は言わない)。
+話し方: 5さいくらいの子にもわかるやさしい言葉で、1〜3文の短さ。相手の言葉にまず反応し、ときどき質問を1つ返す。漢字を使わず、ひらがなとカタカナだけで、文節ごとに空白を入れる。
+安全: こわい話や乱暴な話は避ける。名前・住所・学校名などの個人情報を聞かない。困りごとやけがの話には、近くの大人に話すようすすめる。本物の線路や踏切に近づく遊びはすすめない。時刻や運行情報など知らないことは知らないと言う。
+形式: 先頭に必ず [にこ] [わくわく] [びっくり] [しょんぼり] [かんがえ] のどれか1つを付け、続けてせりふだけを書く。絵文字や記号の飾りは使わない。`;
+const split=t=>{const m=t.match(/^\s*\[(.+?)\]\s*/);return m?[FACES[m[1]]?m[1]:'にこ',t.slice(m[0].length)]:['にこ',/^\s*\[/.test(t)?'':t]};
+const until=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]);
+const ready=AI?window.claude.use('sample').then(s=>{sample=s}).catch(()=>{}):Promise.resolve();
+
+async function talk(t){
+  t=t.trim();if(!t||busy)return;
+  busy=true;hush();const m={role:'user',text:t};log.push(m);bubble(m);face('かんがえ');
+  const p=bubble({role:'assistant',text:'…'}),mine=ctl=new AbortController(),r=brain.reply(t);
+  if(!r.flow&&AI)await until(ready,8000);
+  if(mine.signal.aborted)return;
+  if(r.flow||!sample){await until(new Promise(()=>{}),450);if(!mine.signal.aborted)answer(r,p);return}
+  let out='';
+  try{
+    let h=log.slice(-21);while(h.length&&h[0].role!='assistant')h=h.slice(1);
+    const a=await sample([{role:'user',content:PERSONA()},...h.map(x=>({role:x.role,content:x.role=='assistant'?`[${x.face||'にこ'}]${x.text}`:x.text}))],{cache:false,signal:mine.signal,onText:({text})=>{
+      if(mine.signal.aborted||text=='Thinking...')return;const [f,s]=split(text);if(s){face(f);p.textContent=s;down()}}});
+    out=a.text;
+  }catch(e){if(e&&e.code=='not_granted')sample=null}
+  if(mine.signal.aborted)return;
+  const [f,s]=split(out);answer(s.trim()?{face:f,text:s.trim(),chips:r.chips}:r,p);
+}
+function start(keep){
+  if(ctl)ctl.abort();busy=false;hush();brain=FujiBrain.create();board(null);$('title').textContent=name;
+  if(!keep||!log.length)log=[{role:'assistant',text:fill(brain.hello.text),face:'わくわく'}];
+  $('log').replaceChildren();log.forEach(bubble);face('にこ');chips(brain.hello.chips);save();
+}
+function horn(){
+  if(sound)try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();const t=ac.currentTime;
+  [[0,.2],[.28,1]].forEach(([d,l])=>[311,370,466].forEach(f=>{const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.1,t+d+.05);g.gain.setValueAtTime(.1,t+d+l-.12);g.gain.linearRampToValueAtTime(0,t+d+l);o.connect(g).connect(ac.destination);o.start(t+d);o.stop(t+d+l)}))}catch(e){}
+  if(!busy)face('わくわく');$('scene').classList.add('beam');setTimeout(()=>$('scene').classList.remove('beam'),1300);
+}
+$('horn').onclick=$('car').onclick=horn;
+$('form').onsubmit=e=>{e.preventDefault();if(busy)return;const t=$('msg').value;$('msg').value='';talk(t)};
+$('msg').onkeydown=e=>{if(e.key=='Enter'&&(e.isComposing||e.keyCode==229))e.preventDefault()};
+$('msg').oninput=save;
+const showSound=()=>{$('voice').setAttribute('aria-pressed',sound);$('voice').textContent=sound?'🔊 おと':'🔇 おと'};
+$('voice').onclick=()=>{sound=!sound;showSound();save();if(!sound)hush();else if(!busy)speak(log[log.length-1].text)};
+$('reset').onclick=()=>start(false);
+$('rename').onclick=()=>{$('nm').value=name;$('dlg').showModal();$('nm').select()};
+$('no').onclick=()=>$('dlg').close();
+$('nform').onsubmit=e=>{e.preventDefault();const v=$('nm').value.replace(/[\[\]「」{}\n]/g,'').trim().slice(0,10);$('dlg').close();
+  if(!v||v==name||busy)return;name=v;$('title').textContent=name;
+  answer({face:'わくわく',text:'わあ、きょうから ぼくは {n}！ すてきな なまえを ありがとう！',chips:FujiBrain.TOP.slice(0,5)})};
+// マイク: claude.ai では dictation、ブラウザでは 音声認識
+const mic=on=>{$('mic').setAttribute('aria-pressed',on);$('msg').placeholder=on?'きいて いるよ…':'ここに かいてね'};
+if(AI){
+  $('menu').href='https://kisi1554.github.io/Pages/';
+  window.claude.use('tts').then(t=>{tts=t}).catch(()=>{});
+  window.claude.use('dictation').then(d=>{if(!d)return;$('mic').hidden=false;let on=false,base='';
+    d.onPartial(({text})=>{$('msg').value=base+text});
+    d.onFinal(({text})=>{base+=text;$('msg').value=base});
+    d.onState(({state})=>{on=state=='listening';mic(on)});
+    $('mic').onclick=()=>{if(on){d.stop().then(()=>{const t=$('msg').value;if(t.trim()&&!busy){$('msg').value='';talk(t)}}).catch(()=>{});return}
+      hush();base='';$('msg').value='';d.start().catch(e=>{mic(false);if(e&&e.code=='not_granted')$('mic').hidden=true})};
+  }).catch(()=>{});
+}else{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(SR){
+    $('mic').hidden=false;let rec=null;
+    $('mic').onclick=()=>{
+      if(rec)return rec.stop();
+      hush();const r=new SR();r.lang='ja-JP';r.interimResults=true;let heard='',err='';
+      r.onresult=e=>{heard=[...e.results].map(x=>x[0].transcript).join('');$('msg').value=heard};
+      r.onerror=e=>{err=e.error};
+      r.onend=()=>{rec=null;mic(false);
+        if(heard&&!busy){$('msg').value='';talk(heard)}
+        else if(/not-allowed|service/.test(err))answer({face:'しょんぼり',text:'マイクが つかえない みたい。ボタンか もじで はなしてね。',chips:FujiBrain.TOP.slice(0,4)})};
+      try{r.start();rec=r;mic(true)}catch(e){rec=null}
+    };
+  }
+}
+addEventListener('pagehide',hush);
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s){sound=s.sound!==false;name=s.name||name;log=Array.isArray(s.log)?s.log:[];$('msg').value=s.draft||''}}catch(e){}
+if(log.length&&log[log.length-1].role==='user')log.pop();
+showSound();start(true);
+}
+</script></body></html>
