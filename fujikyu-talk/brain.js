@@ -2,12 +2,12 @@
  * FujiBrain.create().reply(もじ) → { face, text, chips, flow, board }
  *   flow … なぞなぞ・たび・おはなし・あんぜんの へんじ（AI が つかえる ときも この へんじを つかう）
  *   lines … つづけて しゃべる ひとたち [{ who: 'mado', text }]  （'mado' は まどの かお、'tonari' は となりの でんしゃ）
- *   action … ひらく がめん。'friend' なかまを ふやす / 'dress' きせかえ / 'cert' しょうじょう / 'race' きょうそう / 'duo' となりの でんしゃを よぶ
+ *   action … ひらく がめん。'friend' なかまを ふやす / 'dress' きせかえ / 'cert' しょうじょう / 'race' きょうそう / 'drive' うんてん / 'duo' となりの でんしゃを よぶ
  *   {n} は でんしゃ、{m} は まどの かお、{t} は となりの でんしゃの なまえ。よびだし側で おきかえる
  * create(random, mem) の mem = { mado: なまえ, tonari: なまえ, likes: [すきな もの] } に おぼえた ことを かきこむ */
 (function (root) {
   'use strict';
-  const TOP = ['えきの たびに いく', 'なぞなぞ だして', 'なかまを ふやす', 'ふたりで おしゃべり', 'となりの でんしゃは だれ？', 'きょうそう する', 'おはなし きかせて', 'まどの かおは だれ？', 'すきな ものは？', 'どこを はしるの？', 'きせかえ する'];
+  const TOP = ['えきの たびに いく', 'なぞなぞ だして', 'なかまを ふやす', 'きょうそう する', 'うんてん する', 'ふたりで おしゃべり', 'となりの でんしゃは だれ？', 'おはなし きかせて', 'まどの かおは だれ？', 'すきな ものは？', 'どこを はしるの？', 'きせかえ する'];
 
   // 富士急行線 18えき（大月 → 河口湖）: [えき, ひとこと]
   const STATIONS = [
@@ -172,9 +172,10 @@
       const s = draw('duet', DUETS), f = s[0];
       return flow(f.face || 'にこ', f.who ? 'うん？ {m}が なにか いってるよ。' : f.text, ['もっと おしゃべり', 'まどの なまえを かえる', 'えきの たびに いく'], { lines: f.who ? s : s.slice(1) });
     }
-    function hello() {
+    const HI = { asa: 'おはよう！ あさの そらは きもちいいね。', hiru: 'こんにちは！ あいに きて くれたんだね。', yugata: 'もう ゆうがただね。', yoru: 'こんばんは！ もう よるだね。' };
+    function hello(time) {
       const x = mem.likes[mem.likes.length - 1];
-      return (last = { face: 'わくわく', text: x ? 'プアーン！ また あえたね！ 「' + x + '」が すきって おしえて くれたの、おぼえてるよ。きょうは なにして あそぶ？' : HELLO.text, chips: HELLO.chips });
+      return (last = { face: 'わくわく', text: (HI[time] ? HI[time] + ' ' : '') + (x ? 'プアーン！ また あえたね！ 「' + x + '」が すきって おしえて くれたの、おぼえてるよ。きょうは なにして あそぶ？' : HELLO.text), chips: HELLO.chips });
     }
     const go = i => { stop(); trip = i - 1; return ride(); };
     const mado = () => ({ who: 'mado', text: draw('mado', MADO) });
@@ -196,6 +197,7 @@
       if (/となりのでんしゃ/.test(t)) { stop(); return flow('にこ', 'となりの でんしゃは {t}！ きみが なまえを つけて くれたんだよ。', ['となりの でんしゃと はなす', 'となりの なまえを かえる'], { lines: [tonari()], action: 'duo' }); }
       if (/なかまをふやす|ともだちをふやす|あたらしいなかま/.test(t)) { stop(); return flow('わくわく', 'やった、あたらしい なかまだ！ かいた えを しゃしんに とって、ゆびで ぐるっと かこんでね。', null, { action: 'friend' }); }
       if (/きせかえ|きがえ|着替え|ぼうしを|帽子を|いろをかえ|色を変え/.test(t)) { stop(); return flow('わくわく', 'おしゃれ する！ ぼうしと からだの いろを えらんでね。', null, { action: 'dress' }); }
+      if (/うんてん(する|したい|しよう|ごっこ|させて)|運転(する|したい|しよう|ごっこ|させて)/.test(t)) { stop(); return flow('わくわく', 'きみが うんてんしさんだ！ えきに ぴったり とめてね。', null, { action: 'drive' }); }
       if (/きょうそう|競走|競争|かけっこ|れーす/.test(t)) { stop(); return flow('わくわく', 'いいね、{t}と きょうそうだ！ ボタンを いっぱい おしてね。', null, { lines: [o('まけないぞー！')], action: 'race' }); }
       if (/しょうじょう|賞状|めだる/.test(t)) { stop(); return flow('にこ', 'えきスタンプを 18こ ぜんぶ あつめると、しょうじょうが もらえるよ！', ['えきの たびに いく', 'なぞなぞ だして'], { action: 'cert' }); }
       if (/(まど|窓)の?なまえをかえ/.test(t) || (/まどのかお|窓の顔|まどのなか|うえのかお|上の顔/.test(t) && !mem.mado)) return askMado();

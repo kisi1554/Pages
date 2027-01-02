@@ -34,4 +34,6 @@ assert.strictEqual(B.create().reply('ぼうしを かぶって').action, 'dress'
 { const m = { mado: '', likes: [] }, b = B.create(null, m); b.reply('となりの でんしゃは だれ？'); const r = b.reply('みかんくん'); assert.strictEqual(m.tonari, 'みかんくん'); assert.strictEqual(r.lines[0].who, 'tonari');
   for (let i = 0; i < 9; i++) { const q = b.reply('となりの でんしゃと はなす'); assert(q.lines.some(x => x.who === 'tonari') && q.lines.length >= 3); } assert(b.reply('もっと ふたりで').lines); assert(b.reply('となりの でんしゃは だれ？').lines); }
 assert.strictEqual(B.create().reply('きょうそう する').action, 'race');
+assert.strictEqual(B.create().reply('うんてん する').action, 'drive');
+assert(B.create().hello('yoru').text.startsWith('こんばんは')); assert(B.create().hello().text.startsWith('プアーン'));
 console.log('OK');
