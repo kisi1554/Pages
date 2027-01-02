@@ -1,13 +1,14 @@
 /* ふじさん でんしゃの あたま。DOM には さわらない（node でも うごく）。
  * FujiBrain.create().reply(もじ) → { face, text, chips, flow, board }
  *   flow … なぞなぞ・たび・おはなし・あんぜんの へんじ（AI が つかえる ときも この へんじを つかう）
- *   lines … つづけて しゃべる ひとたち [{ who: 'mado', text }]  （'mado' は まどの かお、'tonari' は となりの でんしゃ）
- *   action … ひらく がめん。'friend' なかまを ふやす / 'dress' きせかえ / 'cert' しょうじょう / 'race' きょうそう / 'drive' うんてん / 'duo' となりの でんしゃを よぶ
- *   {n} は でんしゃ、{m} は まどの かお、{t} は となりの でんしゃの なまえ。よびだし側で おきかえる
- * create(random, mem) の mem = { mado: なまえ, tonari: なまえ, likes: [すきな もの] } に おぼえた ことを かきこむ */
+ *   lines … つづけて しゃべる ひとたち [{ who: 'mado', text }]  （'mado' は まどの かお、'tonari' は となりの でんしゃ、'naga' は はしの ながい でんしゃ）
+ *   action … ひらく がめん。'friend' なかまを ふやす / 'dress' きせかえ / 'cert' しょうじょう / 'race' きょうそう / 'drive' うんてん / 'duo' となりの でんしゃを よぶ / 'naga' はしの でんしゃを よぶ
+ *   kanji … えきの かんばん { k: かんじ, y: よみ（まだ ひみつなら ''） }、 say … よみあげる ことば（こたえを いわない ため）
+ *   {n} は でんしゃ、{m} は まどの かお、{t} は となりの でんしゃ、{g} は はしの ながい でんしゃの なまえ。よびだし側で おきかえる
+ * create(random, mem) の mem = { mado: なまえ, tonari: なまえ, naga: なまえ, likes: [すきな もの] } に おぼえた ことを かきこむ */
 (function (root) {
   'use strict';
-  const TOP = ['えきの たびに いく', 'なぞなぞ だして', 'なかまを ふやす', 'きょうそう する', 'うんてん する', 'ふたりで おしゃべり', 'となりの でんしゃは だれ？', 'おはなし きかせて', 'まどの かおは だれ？', 'すきな ものは？', 'どこを はしるの？', 'きせかえ する'];
+  const TOP = ['えきの たびに いく', 'なぞなぞ だして', 'なかまを ふやす', 'きょうそう する', 'うんてん する', 'ふたりで おしゃべり', 'となりの でんしゃは だれ？', 'はしの でんしゃは だれ？', 'かんじ クイズ', 'おはなし きかせて', 'まどの かおは だれ？', 'すきな ものは？', 'どこを はしるの？', 'きせかえ する'];
 
   // 富士急行線 18えき（大月 → 河口湖）: [えき, ひとこと]
   const STATIONS = [
@@ -80,6 +81,16 @@
     [d('にこ', 'えきで おとなりに とまると、うれしいね。'), o('うん。「またね」って いうのは ちょっと さみしいけど。'), d('わくわく', 'でも、また ならべるよ。'), o('やくそくだよ！')]
   ];
   const TONARI = ['やあ！ となりの {t}だよ。いっしょに はしろう！', 'ぼくの オレンジの せん、ずーっと つづいて いるんだ。', 'ぼくは どこから きた でんしゃだと おもう？ きみが きめて！', 'おおきな おめめで、まえを しっかり みてるよ。', 'となりに ふじさんが いるって、いい きぶん！', 'オレンジの まどには、いきさきが かいて あるんだ。きみは どこへ いきたい？', 'にこーっ。おおきな おくちで わらうのが とくいだよ。'];
+  const g = t => ({ who: 'naga', text: t });
+  const DUETS3 = [
+    [d('びっくり', '{g}、きょうも ながいねえ！'), g('ぼくも うしろが よく みえないんだ。おーい、いちばん うしろさーん！'), d('にこ', 'へんじ、きこえた？'), g('うーん、もう おひるねしてるみたい。')],
+    [g('したの せんろの きみー！ おーい！'), d('わくわく', 'おーい！ はしの うえは どんな きもち？'), g('かぜが すーっとして、とりさんに なったみたい！')],
+    [d('かんがえ', '{g}の せんは、みどりと オレンジの 2ほんなんだね。'), g('うん！ にんじんと はっぱの いろだよ。'), o('ぼくも オレンジ！ おそろいだね。')],
+    [g('ぼくの タイヤ、いくつ あるか しってる？'), d('かんがえ', 'いーち、にー、さーん…たくさん！'), g('ぼくも かぞえると、とちゅうで えきに ついちゃうんだ。')]
+  ];
+  const NAGA = ['やあ！ はしの うえの {g}だよ。したから みえるかな？', 'みどりと オレンジの せんが ぼくの じまん！', 'あおい まどから、そらが よーく みえるよ。', 'ながーい からだに、まどが いっぱい。どの まどに すわる？', 'ガタンゴトン、ガタンゴトン。はしを わたると、いい おとが するんだ。', 'ぼくは どこから きた でんしゃだと おもう？ きみが きめて！'];
+  // えきの かんじ（STATIONS と おなじ じゅんばん）
+  const KANJI = ['大月', '上大月', '田野倉', '禾生', '赤坂', '都留市', '谷村町', '都留文科大学前', '十日市場', '東桂', '三つ峠', '寿', '葭池温泉前', '下吉田', '月江寺', '富士山', '富士急ハイランド', '河口湖'];
   const MADO = ['やっほー！ まどから よんだ？ ここは とっても みはらしが いいよ。', 'みどりの もじゃもじゃ、きょうも ふわふわ だよ。', 'したの ふじさん、まゆげが きりっと してて かっこいいでしょ。', 'まどを ふくと、せかいが ぴかぴかに みえるんだ。', 'しーっ。いま、とりが やねに とまって いるよ。', 'ぼくに むかって てを ふって！ …みえた みえた！', 'トンネルに はいると、ぼくの かおが まどに うつるんだ。ふたりに なっちゃう！'];
   const AIZUCHI = ['ぼくも まどから きいてたよ！', 'うんうん、いいね いいね。', 'それ、ぼくにも おしえて！', 'わあ、もじゃもじゃが ゆれちゃう。', 'なるほどー！'];
 
@@ -139,17 +150,23 @@
   function create(random, memory) {
     const rnd = random || Math.random, bags = {}, mem = memory || { mado: '', likes: [] };
     let wait = '';   // こたえを まって いる こと: 'mado' | 'like'
-    let riddle = null, story = null, trip = -1, last = HELLO;
+    let riddle = null, quiz = null, story = null, trip = -1, last = HELLO;
     const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const draw = (key, list) => { if (!bags[key] || !bags[key].length) bags[key] = shuffle(list); return bags[key].pop(); };
     const say = (face, text, chips, more) => (last = Object.assign({ face, text, chips: chips || shuffle(TOP).slice(0, 4) }, more));
     const flow = (face, text, chips, more) => say(face, text, chips, Object.assign({ flow: true }, more));
-    const stop = () => { wait = ''; riddle = story = null; trip = -1; };
+    const stop = () => { wait = ''; riddle = quiz = story = null; trip = -1; };
 
     function ask() {
       const q = draw('riddle', RIDDLES);
       riddle = { q, chips: shuffle([q[1], q[2], q[3]]).concat('ヒント') };
       return flow('かんがえ', 'いくよ。' + q[0], riddle.chips);
+    }
+    const kanji = more => { const { k, chips } = quiz; return flow('かんがえ', (more || '') + 'えきの かんばんだよ。「' + k + '」は なんて よむ？', chips, { kanji: { k, y: '' }, say: (more || '') + 'えきの かんばんだよ。なんて よむ？' }); };
+    function askKanji() {
+      const i = draw('kanji', KANJI.map((_, n) => n)), y = STATIONS[i][0];
+      quiz = { i, k: KANJI[i], y, chips: shuffle([y].concat(shuffle(STATIONS.map(x => x[0]).filter(x => x !== y)).slice(0, 2))).concat('ヒント') };
+      return kanji();
     }
     function page() {
       const [face, text] = story.s[1][story.n++], end = story.n >= story.s[1].length;
@@ -159,6 +176,8 @@
     }
     const tonari = () => ({ who: 'tonari', text: draw('tonari', TONARI) });
     const askTonari = () => { stop(); wait = 'tonari'; return flow('わくわく', 'オレンジの せんの おおきな でんしゃ、ぼくの なかよし なんだ。なまえを つけて！', ['みかんくん', 'オレンジごう', 'にこにこごう'], { action: 'duo' }); };
+    const naga = () => ({ who: 'naga', text: draw('naga', NAGA) });
+    const askNaga = () => { stop(); wait = 'naga'; return flow('わくわく', 'はしの うえの ながーい でんしゃ！ あおい まどと、みどりと オレンジの せんが あるよ。なまえを つけて！', ['あおくん', 'ながながごう', 'にじいろくん'], { action: 'naga' }); };
     const askMado = () => { stop(); wait = 'mado'; return flow('びっくり', 'まどにも にっこり かおが いるんだ。みどりの もじゃもじゃも あるよ。だれだと おもう？ なまえを つけて！', ['もじゃくん', 'うんてんしさん', 'みどりちゃん']); };
     const addLike = x => { mem.likes = mem.likes.filter(y => y !== x).concat(x).slice(-8); };
     const tidy = raw => String(raw).replace(/[\[\]「」{}\n。！!、]/g, '').replace(/(だよ|です|がいい|に\s*する)$/, '').trim().slice(0, 10).trim();
@@ -190,15 +209,26 @@
       const t = norm(raw), safe = SAFE.find(x => x[0].test(t));
       if (safe) { stop(); return flow(...safe[1]); }
       if (/^(もういちど|もういっかい|もう一回|もう一度)(いって|きかせて)?$/.test(t)) return last;
+      if (quiz) {
+        const { k, y, chips } = quiz, rest = ['つぎの かんじ', 'えきの たびに いく', 'なぞなぞ だして'];
+        if (norm(y) === t) { quiz = null; return flow('わくわく', 'プアーン、せいかい！ 「' + k + '」は 「' + y + '」って よむんだ。すごいね！', rest, { kanji: { k, y }, say: 'プアーン、せいかい！ ' + y + 'って よむんだ。すごいね！' }); }
+        if (/ひんと/.test(t)) return kanji('さいしょの もじは 「' + y[0] + '」。');
+        if (/こたえ|答え|わからない|分からない|こうさん|降参/.test(t)) { quiz = null; return flow('にこ', 'これは 「' + y + '」って よむよ。つぎは わかるかも！', rest, { kanji: { k, y } }); }
+        if (chips.some(x => norm(x) === t)) { quiz.chips = chips.filter(x => norm(x) !== t); return kanji('おしい！ もう いちど みてみよう。'); }
+      }
+      if (/かんじ(の)?くいず|漢字|つぎのかんじ/.test(t)) { stop(); return askKanji(); }
+      if (/(はしの|ながい)でんしゃとはなす|もっとはしの/.test(t)) { stop(); const s = draw('duet3', DUETS3), f = s[0]; return flow(f.face || 'にこ', f.who ? 'あっ、はしの うえから こえが するよ。' : f.text, ['はしの でんしゃと はなす', 'はしの なまえを かえる', 'えきの たびに いく'], { lines: f.who ? s : s.slice(1), action: 'naga' }); }
+      if (/はしのなまえをかえ/.test(t) || (/(はしの|ながい)でんしゃ/.test(t) && !mem.naga)) return askNaga();
+      if (/(はしの|ながい)でんしゃ/.test(t)) { stop(); return flow('にこ', 'はしの でんしゃは {g}！ きみが なまえを つけて くれたんだよ。', ['はしの でんしゃと はなす', 'はしの なまえを かえる'], { lines: [naga()], action: 'naga' }); }
       if (/たびにいく|たびしよう|旅に/.test(t)) { stop(); return ride(); }
       if (/(ふたりで|もっと)おしゃべり|かけあい/.test(t)) { stop(); return duet(); }
       if (/となりのでんしゃ(と|のはなし)|もっとふたりで/.test(t)) { stop(); const s = draw('duet2', DUETS2), f = s[0]; return flow(f.face || 'にこ', f.who ? 'あっ、{t}が なにか いってるよ。' : f.text, ['もっと ふたりで', 'となりの なまえを かえる', 'えきの たびに いく'], { lines: f.who ? s : s.slice(1), action: 'duo' }); }
       if (/となりのなまえをかえ/.test(t) || (/となりのでんしゃ/.test(t) && !mem.tonari)) return askTonari();
       if (/となりのでんしゃ/.test(t)) { stop(); return flow('にこ', 'となりの でんしゃは {t}！ きみが なまえを つけて くれたんだよ。', ['となりの でんしゃと はなす', 'となりの なまえを かえる'], { lines: [tonari()], action: 'duo' }); }
-      if (/なかまをふやす|ともだちをふやす|あたらしいなかま/.test(t)) { stop(); return flow('わくわく', 'やった、あたらしい なかまだ！ かいた えを しゃしんに とって、ゆびで ぐるっと かこんでね。', null, { action: 'friend' }); }
+      if (/なかまをふやす|ともだちをふやす|あたらしいなかま/.test(t)) { stop(); return flow('わくわく', 'やった、あたらしい なかまだ！ かいた えの しゃしんでも、ゆびで かいても いいよ。', null, { action: 'friend' }); }
       if (/きせかえ|きがえ|着替え|ぼうしを|帽子を|いろをかえ|色を変え/.test(t)) { stop(); return flow('わくわく', 'おしゃれ する！ ぼうしと からだの いろを えらんでね。', null, { action: 'dress' }); }
       if (/うんてん(する|したい|しよう|ごっこ|させて)|運転(する|したい|しよう|ごっこ|させて)/.test(t)) { stop(); return flow('わくわく', 'きみが うんてんしさんだ！ えきに ぴったり とめてね。', null, { action: 'drive' }); }
-      if (/きょうそう|競走|競争|かけっこ|れーす/.test(t)) { stop(); return flow('わくわく', 'いいね、{t}と きょうそうだ！ ボタンを いっぱい おしてね。', null, { lines: [o('まけないぞー！')], action: 'race' }); }
+      if (/きょうそう|競走|競争|かけっこ|れーす/.test(t)) { stop(); return flow('わくわく', 'いいね、きょうそうだ！ だれが はしるか えらんで、ボタンを いっぱい おしてね。', null, { lines: [o('まけないぞー！')], action: 'race' }); }
       if (/しょうじょう|賞状|めだる/.test(t)) { stop(); return flow('にこ', 'えきスタンプを 18こ ぜんぶ あつめると、しょうじょうが もらえるよ！', ['えきの たびに いく', 'なぞなぞ だして'], { action: 'cert' }); }
       if (/(まど|窓)の?なまえをかえ/.test(t) || (/まどのかお|窓の顔|まどのなか|うえのかお|上の顔/.test(t) && !mem.mado)) return askMado();
       if (/まどのかお|窓の顔|まどのなか|うえのかお|上の顔/.test(t)) { stop(); return flow('にこ', 'まどの かおは {m}！ きみが なまえを つけて くれたんだよ。', ['ふたりで おしゃべり', 'まどの なまえを かえる'], { lines: [mado()] }); }
@@ -213,6 +243,11 @@
           const x = tidy(raw); if (!x) return askTonari();
           mem.tonari = x;
           return flow('わくわく', 'きめた！ となりの でんしゃは 「{t}」！', ['となりの でんしゃと はなす', 'えきの たびに いく', 'なぞなぞ だして'], { lines: [o('やったあ、ぼく {t}！ これからも となりで はしるね！')] });
+        }
+        if (kind === 'naga') {
+          const x = tidy(raw); if (!x) return askNaga();
+          mem.naga = x;
+          return flow('わくわく', 'きめた！ はしの でんしゃは 「{g}」！', ['はしの でんしゃと はなす', 'きょうそう する', 'えきの たびに いく'], { lines: [g('わーい、ぼく {g}！ はしの うえから いつも みてるよ！')], action: 'naga' });
         }
         if (kind === 'mado') {
           const x = tidy(raw); if (!x) return askMado();
@@ -231,7 +266,7 @@
         const { q, chips } = riddle;
         if (/ひんと/.test(t)) return flow('にこ', 'ヒントだよ。' + q[4], chips.slice(0, 3));
         if (/こたえ|答え|わからない|分からない|こうさん|降参/.test(t)) { riddle = null; return flow('にこ', 'こたえは 「' + q[1] + '」だよ。つぎは わかるかも！', ['つぎの もんだい', 'おはなし きかせて']); }
-        if (q[5].test(t)) { riddle = null; return flow('わくわく', 'プアーン、せいかい！ 「' + q[1] + '」だよ。すごいね！', ['つぎの もんだい', 'えきの たびに いく', 'おはなし きかせて']); }
+        if (q[5].test(t)) { riddle = null; return flow('わくわく', 'プアーン、せいかい！ 「' + q[1] + '」だよ。すごいね！', ['つぎの もんだい', 'かんじ クイズ', 'えきの たびに いく', 'おはなし きかせて']); }
         if ([q[2], q[3]].some(x => norm(x) === t)) return flow('かんがえ', 'おしい！ もう いちど かんがえて みよう。' + q[4], chips.slice(0, 3));
         riddle = null;
       }
@@ -247,8 +282,8 @@
       if (r.face !== 'しょんぼり' && rnd() < 0.35) r.lines = [w(draw('ai', AIZUCHI))];
       return r;
     }
-    return { reply, hello, go, mado, tonari };
+    return { reply, hello, go, mado, tonari, naga };
   }
-  const api = { create, RIDDLES, STORIES, STATIONS, TOPICS, SAFE, TOP, OTHER, DUETS };
+  const api = { create, RIDDLES, STORIES, STATIONS, KANJI, TOPICS, SAFE, TOP, OTHER, DUETS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FujiBrain = api;
 })(this);
