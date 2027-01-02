@@ -1,10 +1,13 @@
 /* ふじさん でんしゃの あたま。DOM には さわらない（node でも うごく）。
  * FujiBrain.create().reply(もじ) → { face, text, chips, flow, board }
  *   flow … なぞなぞ・たび・おはなし・あんぜんの へんじ（AI が つかえる ときも この へんじを つかう）
- *   {n} は よびだし側で キャラの なまえに おきかえる */
+ *   lines … つづけて しゃべる ひとたち [{ who: 'mado', text }]  （'mado' は まどの かお）
+ *   action … 'friend' なら なかまを ふやす がめんを ひらく
+ *   {n} は でんしゃ、{m} は まどの かおの なまえ。よびだし側で おきかえる
+ * create(random, mem) の mem = { mado: なまえ, likes: [すきな もの] } に おぼえた ことを かきこむ */
 (function (root) {
   'use strict';
-  const TOP = ['えきの たびに いく', 'なぞなぞ だして', 'おはなし きかせて', 'どこを はしるの？', 'すきな ものは？', 'まどの かおは だれ？'];
+  const TOP = ['えきの たびに いく', 'なぞなぞ だして', 'おはなし きかせて', 'ふたりで おしゃべり', 'まどの かおは だれ？', 'なかまを ふやす', 'すきな ものは？', 'どこを はしるの？'];
 
   // 富士急行線 18えき（大月 → 河口湖）: [えき, ひとこと]
   const STATIONS = [
@@ -58,6 +61,19 @@
       ['にこ', 'かぜが やむと、また にっこり。「またね」って ふたりで いったんだ。おしまい。']]]
   ];
 
+  // ふたりの かけあい。文字だけ なら でんしゃ、{w:…} は まどの かお
+  const w = t => ({ who: 'mado', text: t });
+  const d = (face, text) => ({ face, text });
+  const DUETS = [
+    [d('わくわく', 'ねえ {m}、うえからは なにが みえる？'), w('ふじさんと、くもが 3つ！ ひとつは おにぎりの かたちだよ。'), d('びっくり', 'おにぎり！ おなかが すいて きちゃった。'), w('ぼくの おなかは きみの おなかだよ？')],
+    [w('ぼく、きょうは うんてんしさん！ しゅっぱつ しんこう！'), d('わくわく', 'プアーン！ …あれ、うごかない。'), w('ごめん、ブレーキ かけた ままだった。'), d('にこ', 'あはは。だいじな ゆびさし かくにん、わすれずにね！')],
+    [d('かんがえ', 'しりとり しよう。「ふじさん」！'), w('「ん」で おわっちゃったよ！'), d('びっくり', 'ほんとだ！ じゃあ 「ふじやま」。'), w('「まど」！ えへへ、ぼくの おうち。')],
+    [w('ねえねえ、ほっぺ あかいよ。ねつ？'), d('にこ', 'ううん、うれしいと あかく なるんだ。'), w('なにが うれしいの？'), d('わくわく', 'おはなしを きいて くれる ひとが いる こと！')],
+    [d('にこ', '{m}の みどりの もじゃもじゃ、なあに？'), w('ひみつ！ もりかも しれないし、かみのけかも しれない。'), d('かんがえ', 'うーん、ブロッコリー？'), w('たべないでね！')]
+  ];
+  const MADO = ['やっほー！ まどから よんだ？ ここは とっても みはらしが いいよ。', 'みどりの もじゃもじゃ、きょうも ふわふわ だよ。', 'したの ふじさん、まゆげが きりっと してて かっこいいでしょ。', 'まどを ふくと、せかいが ぴかぴかに みえるんだ。', 'しーっ。いま、とりが やねに とまって いるよ。', 'ぼくに むかって てを ふって！ …みえた みえた！', 'トンネルに はいると、ぼくの かおが まどに うつるんだ。ふたりに なっちゃう！'];
+  const AIZUCHI = ['ぼくも まどから きいてたよ！', 'うんうん、いいね いいね。', 'それ、ぼくにも おしえて！', 'わあ、もじゃもじゃが ゆれちゃう。', 'なるほどー！'];
+
   // [正規表現, [かお, へんじ], ...]。上から順に調べる。SAFE は AI が あっても かならず この へんじ
   const SAFE = [
     [/いじめ|たたかれ|叩かれ|なぐられ|殴られ|けられ|しにたい|死にたい|きえたい|消えたい|たすけて|助けて/, ['しょんぼり', 'はなして くれて ありがとう。とても だいじな ことだから、おうちの ひとか せんせいに、いま すぐ はなしてね。きみは わるくないよ。']],
@@ -65,8 +81,6 @@
     [/せんろであそ|線路で遊|せんろにはい|線路に入|ふみきりであそ|踏切で遊/, ['かんがえ', 'ほんとうの せんろや ふみきりは、あそぶ ところじゃ ないんだ。カンカン なったら とまって、はなれて まってね。ぼくとの やくそくだよ。']]
   ];
   const TOPICS = [
-    [/まどのかお|窓の顔|まどのなか|もうひとつのかお|うえのかお|上の顔/, ['びっくり', 'きづいた？ まどにも にっこり かおが いるんだ。みどりの もじゃもじゃも あるよ。だれだと おもう？ きみが きめて！', ['うんてんしさん', 'ともだち', 'ひみつの かお']]],
-    [/うんてんしさん|ひみつのかお|^ともだち$/, ['わくわく', 'そうか！ じゃあ きょうから そういう ことに するね。いっしょに 「しゅっぱつ しんこう！」']],
     [/かなし|悲し|さみし|さびし|寂し|ないちゃ|泣いちゃ|つらい|おこられ|怒られ|けんか|喧嘩/, ['しょんぼり', 'そうだったんだね。おはなし して くれて ありがとう。ぼくは ここに いるよ。おうちの ひとにも はなして みてね。']],
     [/つかれ|疲れ|ねむい|眠い/, ['にこ', 'きょうも いっぱい がんばったんだね。でんしゃも えきで やすむんだよ。ひとやすみ しよう。']],
     [/こわい|怖い|おばけ/, ['かんがえ', 'こわい とき、あるよね。そんな ときは すきな ものを 3つ いって みるんだ。きみなら なにを いう？']],
@@ -83,11 +97,10 @@
     [/みずうみ|湖|かわぐちこ|河口湖/, ['にこ', 'かわぐちこは おおきな みずうみ。かぜの ない ひは、さかさまの ふじさんが うつるんだ。']],
     [/じぇっとこーすたー|ゆうえんち|遊園地|はいらんど/, ['びっくり', 'えきから ジェットコースターが みえるよ。キャーッて こえも きこえるんだ。きみは のれる？']],
     [/だれがかいた|えをかいた|絵|おえかき|くれよん/, ['わくわく', 'ぼくは クレヨンの えから うまれたんだ！ かいて もらって とっても うれしい。つぎは だれを かく？']],
-    [/ともだち|友達|友だち|なかま|仲間/, ['にこ', 'ぼくの ともだちは、おなかの ふじさんと、まどの かお。それから きみ！']],
+    [/ともだち|友達|友だち|なかま|仲間/, ['にこ', 'ぼくの ともだちは、おなかの ふじさんと、まどの {m}。それから きみ！ えを かいたら、もっと ふやせるよ。', ['なかまを ふやす', 'ふたりで おしゃべり']]],
     [/なんさい|何歳|いくつ|たんじょうび|誕生日/, ['かんがえ', 'えを かいて もらった ひが、ぼくの たんじょうび。まだ うまれたてだよ！']],
-    [/なまえ|名前|だれ|誰/, ['にこ', 'ぼくは {n}！ おなかに ふじさんが いる でんしゃだよ。うえの 「なまえ」ボタンで、すきな なまえに かえられるよ。']],
+    [/なまえ|名前|だれ|誰/, ['にこ', 'ぼくは {n}！ おなかに ふじさんが いる でんしゃだよ。うえの 「てちょう」で、すきな なまえに かえられるよ。']],
     [/にがて|苦手|きらい|嫌い/, ['しょんぼり', 'くもが おおくて、ふじさんが みえない ひは ちょっと しょんぼり。きみの にがては なあに？']],
-    [/すきなもの|なにがすき|何が好き/, ['わくわく', 'のぼりざかと、まっかな あさやけ！ きみの すきな ものも おしえて。']],
     [/すき|好き/, ['わくわく', 'いいね！ どんな ところが すき？'], ['にこ', 'すてきだね。ぼくも すきに なりそう！']],
     [/ごはん|おなかすい|おやつ|たべ|食べ|うどん/, ['わくわく', 'ぼくの はしる まちは うどんが ゆうめいなんだ。こしが つよくて もちもち！ きみは なにが たべたい？']],
     [/がっこう|学校|ようちえん|幼稚園|ほいくえん|保育園/, ['にこ', 'いろんな ことが あったんだろうな。きょう、いちばん わらった ことは なあに？']],
@@ -112,14 +125,15 @@
   // カタカナを ひらがなに。くうはくは とる
   const norm = t => String(t).replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s　。、！？!?]/g, '');
 
-  function create(random) {
-    const rnd = random || Math.random, bags = {};
+  function create(random, memory) {
+    const rnd = random || Math.random, bags = {}, mem = memory || { mado: '', likes: [] };
+    let wait = '';   // こたえを まって いる こと: 'mado' | 'like'
     let riddle = null, story = null, trip = -1, last = HELLO;
     const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const draw = (key, list) => { if (!bags[key] || !bags[key].length) bags[key] = shuffle(list); return bags[key].pop(); };
     const say = (face, text, chips, more) => (last = Object.assign({ face, text, chips: chips || shuffle(TOP).slice(0, 4) }, more));
     const flow = (face, text, chips, more) => say(face, text, chips, Object.assign({ flow: true }, more));
-    const stop = () => { riddle = story = null; trip = -1; };
+    const stop = () => { wait = ''; riddle = story = null; trip = -1; };
 
     function ask() {
       const q = draw('riddle', RIDDLES);
@@ -132,6 +146,25 @@
       if (end) story = null;
       return flow(face, head + text, end ? ['べつの おはなし きかせて', 'なぞなぞ だして', 'えきの たびに いく'] : ['つづき', 'おしまいに する']);
     }
+    const askMado = () => { stop(); wait = 'mado'; return flow('びっくり', 'まどにも にっこり かおが いるんだ。みどりの もじゃもじゃも あるよ。だれだと おもう？ なまえを つけて！', ['もじゃくん', 'うんてんしさん', 'みどりちゃん']); };
+    const addLike = x => { mem.likes = mem.likes.filter(y => y !== x).concat(x).slice(-8); };
+    const tidy = raw => String(raw).replace(/[\[\]「」{}\n。！!、]/g, '').replace(/(だよ|です|がいい|に\s*する)$/, '').trim().slice(0, 10).trim();
+    // 「〇〇が すき」を みつける
+    function findLike(raw) {
+      if (/なに|だれ|どれ|どこ|何|誰|[?？]|か$|じゃ\s*な|く\s*な|おぼえ/.test(raw)) return '';
+      const m = String(raw).match(/^\s*(?:(?:ぼく|わたし|おれ|あたし|僕|私)\s*(?:は|も|ね)?[、\s]*)?(.{1,10}?)\s*(?:が|は|も)\s*(?:だい|大)?\s*(?:すき|好き)/);
+      return m ? tidy(m[1]) : '';
+    }
+    function duet() {
+      const s = draw('duet', DUETS), f = s[0];
+      return flow(f.face || 'にこ', f.who ? 'うん？ {m}が なにか いってるよ。' : f.text, ['もっと おしゃべり', 'まどの なまえを かえる', 'えきの たびに いく'], { lines: f.who ? s : s.slice(1) });
+    }
+    function hello() {
+      const x = mem.likes[mem.likes.length - 1];
+      return (last = { face: 'わくわく', text: x ? 'プアーン！ また あえたね！ 「' + x + '」が すきって おしえて くれたの、おぼえてるよ。きょうは なにして あそぶ？' : HELLO.text, chips: HELLO.chips });
+    }
+    const go = i => { stop(); trip = i - 1; return ride(); };
+    const mado = () => ({ who: 'mado', text: draw('mado', MADO) });
     function ride() {
       const i = ++trip, s = STATIONS[i], next = STATIONS[i + 1];
       if (!next) trip = -1;
@@ -144,8 +177,25 @@
       if (safe) { stop(); return flow(...safe[1]); }
       if (/^(もういちど|もういっかい|もう一回|もう一度)(いって|きかせて)?$/.test(t)) return last;
       if (/たびにいく|たびしよう|旅に/.test(t)) { stop(); return ride(); }
+      if (/(ふたりで|もっと)おしゃべり|かけあい/.test(t)) { stop(); return duet(); }
+      if (/なかまをふやす|ともだちをふやす|あたらしいなかま/.test(t)) { stop(); return flow('わくわく', 'やった、あたらしい なかまだ！ かいた えを しゃしんに とって、ゆびで ぐるっと かこんでね。', null, { action: 'friend' }); }
+      if (/(まど|窓)の?なまえをかえ/.test(t) || (/まどのかお|窓の顔|まどのなか|うえのかお|上の顔/.test(t) && !mem.mado)) return askMado();
+      if (/まどのかお|窓の顔|まどのなか|うえのかお|上の顔/.test(t)) { stop(); return flow('にこ', 'まどの かおは {m}！ きみが なまえを つけて くれたんだよ。', ['ふたりで おしゃべり', 'まどの なまえを かえる'], { lines: [mado()] }); }
+      if (/(すきなもの|好きなもの)(は|って|を|$)|なにがすき|何が好き/.test(t) && !/おぼえ|覚え/.test(t)) { stop(); wait = 'like'; return flow('わくわく', 'ぼくは のぼりざかと、まっかな あさやけ！ きみの すきな ものは なあに？', ['でんしゃ', 'ふじさん', 'おえかき', 'アイス']); }
+      if (/おぼえて|覚えて/.test(t)) { stop(); return mem.likes.length ? flow('わくわく', 'もちろん！ きみの すきな ものは、' + mem.likes.map(x => '「' + x + '」').join('と ') + ' だよね。') : flow('かんがえ', 'えーと、まだ きいて いないかも。「すきな ものは？」を おして おしえてね！', ['すきな ものは？', 'なぞなぞ だして']); }
       if (/なぞなぞ|くいず|つぎのもんだい|次の問題/.test(t)) { stop(); return ask(); }
       if (/おはなし(きかせて|して|よんで)|お話(聞|して|を)|物語|えほん|絵本/.test(t)) { stop(); story = { s: draw('story', STORIES), n: 0 }; return page(); }
+      if (wait) {
+        const kind = wait; wait = '';
+        if (/わからない|ない$|やめ|ひみつ$/.test(t)) return flow('にこ', 'いいよ。きまったら おしえてね。');
+        if (kind === 'mado') {
+          const x = tidy(raw); if (!x) return askMado();
+          mem.mado = x;
+          return flow('わくわく', 'きめた！ まどの かおは 「{m}」！', ['ふたりで おしゃべり', 'えきの たびに いく', 'なぞなぞ だして'], { lines: [{ who: 'mado', text: 'わあい、ぼく {m}！ すてきな なまえを ありがとう！' }] });
+        }
+        const x = findLike(raw) || tidy(String(raw).replace(/\s*(が|は)?\s*(だい|大)?\s*(すき|好き).*$/, ''));
+        if (x) { addLike(x); return flow('わくわく', '「' + x + '」が すきなんだね！ てちょうに かいて、ずっと おぼえて おくね。', null, { lines: [w('ぼくも おぼえた！')] }); }
+      }
       if (trip >= 0) {
         if (/つぎ|次|しゅっぱつ|出発|すすむ|^うん$/.test(t)) return ride();
         if (/おりる|降りる|おしまい|やめ/.test(t)) { const at = STATIONS[trip][0]; trip = -1; return flow('にこ', at + 'で おりたよ。また いっしょに のろうね！'); }
@@ -164,11 +214,15 @@
         story = null;
         if (/おしまい|やめ/.test(t)) return flow('にこ', 'わかった。つづきは また こんどね。');
       }
+      const like = findLike(raw);
+      if (like) { addLike(like); return say('わくわく', '「' + like + '」が すきなんだね！ おぼえて おくね。どんな ところが すき？'); }
       const hit = TOPICS.find(x => x[0].test(t));
-      return say(...(hit ? draw('t' + TOPICS.indexOf(hit), hit.slice(1)) : draw('other', OTHER)));
+      const r = say(...(hit ? draw('t' + TOPICS.indexOf(hit), hit.slice(1)) : draw('other', OTHER)));
+      if (r.face !== 'しょんぼり' && rnd() < 0.35) r.lines = [w(draw('ai', AIZUCHI))];
+      return r;
     }
-    return { reply, hello: HELLO };
+    return { reply, hello, go, mado };
   }
-  const api = { create, RIDDLES, STORIES, STATIONS, TOPICS, SAFE, TOP, OTHER };
+  const api = { create, RIDDLES, STORIES, STATIONS, TOPICS, SAFE, TOP, OTHER, DUETS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FujiBrain = api;
 })(this);

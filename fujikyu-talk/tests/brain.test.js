@@ -19,4 +19,14 @@ for (const q of B.RIDDLES) {
   assert.strictEqual(r.chips.length, 4); assert(/ヒント/.test(b.reply('ヒント').text)); assert(/おしい/.test(b.reply(q[2]).text), q[2]); assert(/せいかい/.test(b.reply(q[1]).text), q[1]);
 }
 for (let i = 0; i < 6; i++) { const b = B.create(); let r = b.reply('おはなし きかせて'), n = 1; while (r.chips.includes('つづき')) { r = b.reply('つづき'); n++; } assert.strictEqual(n, 4); assert(/おしまい。$/.test(r.text)); }
+// まどの なまえ・すきな ものを おぼえる
+{ const m = { mado: '', likes: [] }, b = B.create(null, m);
+  b.reply('まどの かおは だれ？'); let r = b.reply('ブロッコリーくん だよ！'); assert.strictEqual(m.mado, 'ブロッコリーくん'); assert.strictEqual(r.lines[0].who, 'mado');
+  b.reply('すきな ものは？'); b.reply('アイス'); b.reply('ぼくは ぞうさんが だいすき！'); assert.deepStrictEqual(m.likes, ['アイス', 'ぞうさん']);
+  for (const t of ['なにが すき？', 'にんじんは すきじゃない', 'だれが すき？']) b.reply(t); assert.strictEqual(m.likes.length, 2);
+  assert(/アイス.*ぞうさん/.test(b.reply('おぼえてる？').text)); assert(/ぞうさん/.test(b.hello().text));
+  b.reply('すきな ものは？'); assert(b.reply('なぞなぞ だして').chips.includes('ヒント')); b.reply('すきな ものは？'); assert(/おうちの ひと/.test(b.reply('たすけて').text)); assert.strictEqual(m.likes.length, 2);
+  b.reply('すきな ものは？'); b.reply('えきの たびに いく'); assert.strictEqual(m.likes.length, 2); assert.strictEqual(b.go(15).board.name, 'ふじさん'); assert.strictEqual(b.reply('つぎの えきへ').board.n, 17); }
+for (let i = 0; i < 9; i++) { const r = B.create().reply('ふたりで おしゃべり'); assert(r.lines.some(x => x.who === 'mado') && r.lines.length >= 3); }
+assert.strictEqual(B.create().reply('なかまを ふやす').action, 'friend');
 console.log('OK');
