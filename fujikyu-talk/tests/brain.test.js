@@ -46,4 +46,6 @@ assert(B.create().hello('yoru').text.startsWith('こんばんは')); assert(B.cr
 for (const k in B.LINES) { const m = { likes: [] }, b = B.create(null, m), L = B.LINES[k]; let r = b.reply(L.at + ' でんしゃは だれ？'); assert.strictEqual(r.action, k); r = b.reply(L.names[0]); assert.strictEqual(m[k], L.names[0]); assert.strictEqual(r.lines[0].who, k);
   for (let i = 0; i < 6; i++) assert(b.reply(L.at + ' でんしゃと はなす').lines.some(x => x.who === k)); assert(b.reply(L.at + ' でんしゃは だれ？').lines); b.reply(L.at + ' なまえを かえる'); b.reply('ぴかぴか'); assert.strictEqual(m[k], 'ぴかぴか'); assert.strictEqual(b.line(k).who, k); }
 { const m = { likes: [] }, b = B.create(null, m); b.reply('まるい おみみは だれ？'); b.reply('くまさん'); assert.strictEqual(m.mimi, 'くまさん'); assert(b.reply('まるい おみみは だれ？').text.includes('{u}')); }
+for (const [t, a] of [['おきゃくさんを のせる', 'load'], ['2かいだての はし', 'deck'], ['でんしゃ ずかん', 'zukan']]) assert.strictEqual(B.create().reply(t).action, a);
+{ const b = B.create(), c = b.reply('ほかの あそび').chips; assert(c.length === 8); c.forEach(x => assert(B.create().reply(x).flow, x)); }
 console.log('OK');
