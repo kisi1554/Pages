@@ -12,7 +12,7 @@ for (const c of chips) assert(!lost.includes(one(c)), c);
 for (const t of ['いじめられた', 'たすけて', 'ちがでた', '線路で遊びたい']) { const b = B.create(); b.reply('なぞなぞ だして'); const r = b.reply(t); assert(r.flow, t); assert(/おとな|おうちの ひと|やくそく/.test(r.text), t); }
 // たび: 18えき
 { const b = B.create(); let r = b.reply('えきの たびに いく'), n = 1; while (r.chips.includes('つぎの えきへ')) { r = b.reply('つぎの えきへ'); assert.strictEqual(r.board.n, ++n); }
-  assert.strictEqual(n, 18); assert.strictEqual(r.board.name, 'かわぐちこ'); assert.strictEqual(b.reply('もう いちど たびに いく').board.n, 1); assert(/おりたよ/.test(b.reply('ここで おりる').text)); }
+  assert.strictEqual(n, 18); assert.strictEqual(r.board.name, 'かわぐちこ'); assert.strictEqual(b.reply('また たびに いく').board.n, 1); assert(/おりたよ/.test(b.reply('ここで おりる').text)); }
 for (const q of B.RIDDLES) {
   for (const w of [q[2], q[3]]) assert(!q[5].test(w), w);
   const b = B.create(); let r; do r = b.reply('つぎの もんだい'); while (!r.text.includes(q[0]));
@@ -29,4 +29,6 @@ for (let i = 0; i < 6; i++) { const b = B.create(); let r = b.reply('おはな�
   b.reply('すきな ものは？'); b.reply('えきの たびに いく'); assert.strictEqual(m.likes.length, 2); assert.strictEqual(b.go(15).board.name, 'ふじさん'); assert.strictEqual(b.reply('つぎの えきへ').board.n, 17); }
 for (let i = 0; i < 9; i++) { const r = B.create().reply('ふたりで おしゃべり'); assert(r.lines.some(x => x.who === 'mado') && r.lines.length >= 3); }
 assert.strictEqual(B.create().reply('なかまを ふやす').action, 'friend');
+assert.strictEqual(B.create().reply('きせかえ する').action, 'dress'); assert.strictEqual(B.create().reply('しょうじょう みせて').action, 'cert');
+assert.strictEqual(B.create().reply('ぼうしを かぶって').action, 'dress');
 console.log('OK');
