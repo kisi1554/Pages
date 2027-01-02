@@ -43,4 +43,7 @@ assert(B.create().hello('yoru').text.startsWith('こんばんは')); assert(B.cr
 { const m = { likes: [] }, b = B.create(null, m); let r = b.reply('しかくい えは なあに？'); assert(r.show === 'tower' && r.chips.includes('しんごう')); r = b.reply('しんごう'); assert.strictEqual(m.tower, 'しんごう'); assert.strictEqual(r.show, 'tower');
   assert(b.reply('しかくい えは なあに？').text.includes('{h}')); b.reply('しかくい えの なまえを かえる'); b.reply('ひみつの おしろ'); assert.strictEqual(m.tower, 'ひみつの おしろ');
   for (let i = 0; i < 10; i++) { const q = b.reply(i % 2 ? 'もっと さんだいで' : 'さんだいで おしゃべり'); assert(q.action === 'all' && q.lines.some(x => x.who === 'tonari') && q.lines.some(x => x.who === 'naga')); } }
+for (const k in B.LINES) { const m = { likes: [] }, b = B.create(null, m), L = B.LINES[k]; let r = b.reply(L.at + ' でんしゃは だれ？'); assert.strictEqual(r.action, k); r = b.reply(L.names[0]); assert.strictEqual(m[k], L.names[0]); assert.strictEqual(r.lines[0].who, k);
+  for (let i = 0; i < 6; i++) assert(b.reply(L.at + ' でんしゃと はなす').lines.some(x => x.who === k)); assert(b.reply(L.at + ' でんしゃは だれ？').lines); b.reply(L.at + ' なまえを かえる'); b.reply('ぴかぴか'); assert.strictEqual(m[k], 'ぴかぴか'); assert.strictEqual(b.line(k).who, k); }
+{ const m = { likes: [] }, b = B.create(null, m); b.reply('まるい おみみは だれ？'); b.reply('くまさん'); assert.strictEqual(m.mimi, 'くまさん'); assert(b.reply('まるい おみみは だれ？').text.includes('{u}')); }
 console.log('OK');
